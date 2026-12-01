@@ -6,6 +6,20 @@
   "author": "MrKoby07 (https://home.master3307.org)",
   "repository": "github:Master3307/master-music-manager",
   "homepage": "https://github.com/Master3307/master-music-manager",
+  "bugs": {
+    "url": "https://github.com/Master3307/master-music-manager/issues"
+  },
+  "keywords": [
+    "music",
+    "navidrome",
+    "jellyfin",
+    "opensubsonic",
+    "tag-editor",
+    "music-player",
+    "radio",
+    "midi",
+    "self-hosted"
+  ],
   "publishConfig": {
     "registry": "https://npm.pkg.github.com"
   },

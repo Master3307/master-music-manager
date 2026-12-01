@@ -37,8 +37,10 @@ export async function checkUpdate({ force = false } = {}) {
   try {
     const r = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=10`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'MasterMusicManager' }, signal: AbortSignal.timeout(10000) }).then((x) => x.json());
     const list = Array.isArray(r) ? r.filter((x) => !x.draft && (u.channel === 'beta' || !x.prerelease)) : [];
-    const app = list.find((x) => /^v\d/.test(x.tag_name)) || null;
-    const plugin = list.find((x) => /^plugin-v/.test(x.tag_name)) || null;
+    // The highest version, not the newest release on the list (older versions can be released later, e.g. when tags are added afterwards).
+    const newest = (re) => list.filter((x) => re.test(x.tag_name)).sort((a, b) => cmpVer(b.tag_name.replace(/^plugin-/, ''), a.tag_name.replace(/^plugin-/, '')))[0] || null;
+    const app = newest(/^v\d/);
+    const plugin = newest(/^plugin-v/);
     const latest = app ? { version: app.tag_name.replace(/^v/, ''), name: app.name, notes: app.body, url: app.html_url, date: app.published_at, plugin: plugin ? { version: plugin.tag_name.replace(/^plugin-v/, ''), url: plugin.html_url, asset: plugin.assets?.find((x) => x.name.endsWith('.ndp'))?.browser_download_url } : null } : null;
     settings.set('updates', { lastChecked: now(), latest });
     return { version: VERSION, latest, update: latest && cmpVer(latest.version, VERSION) > 0 };

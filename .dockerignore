@@ -1,3 +1,4 @@
+# Kept out of the image build context: dependencies and the built site are made inside the build, the rest is not needed to run.
 node_modules
 web/dist
 .git

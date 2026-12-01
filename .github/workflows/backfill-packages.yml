@@ -62,6 +62,14 @@ jobs:
           labels: |
             org.opencontainers.image.source=https://github.com/Master3307/master-music-manager
             org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.description=Manage, tag, play and share your music library (Navidrome, Jellyfin, OpenSubsonic or a folder). The whole app in one container: FFmpeg, FluidSynth, Chromaprint and archive tools included.
+          # The package page on GitHub shows the description from the image index (multi-platform images have one).
+          annotations: |
+            index:org.opencontainers.image.title=Master Music Manager
+            index:org.opencontainers.image.description=Manage, tag, play and share your music library (Navidrome, Jellyfin, OpenSubsonic or a folder). The whole app in one container: FFmpeg, FluidSynth, Chromaprint and archive tools included.
+            index:org.opencontainers.image.source=https://github.com/Master3307/master-music-manager
+            index:org.opencontainers.image.licenses=Apache-2.0
+            index:org.opencontainers.image.version=${{ env.VERSION }}
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: src/package.json

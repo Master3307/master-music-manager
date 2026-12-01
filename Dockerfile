@@ -15,7 +15,7 @@ RUN pnpm build && pnpm prune --prod
 FROM node:22-bookworm-slim
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="Master Music Manager" \
-      org.opencontainers.image.description="Manage, tag, play and share your music library (Navidrome, Jellyfin, OpenSubsonic or a folder)" \
+      org.opencontainers.image.description="Manage, tag, play and share your music library (Navidrome, Jellyfin, OpenSubsonic or a folder). The whole app in one container: FFmpeg, FluidSynth, Chromaprint and archive tools included." \
       org.opencontainers.image.source="https://github.com/Master3307/master-music-manager" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="${VERSION}"

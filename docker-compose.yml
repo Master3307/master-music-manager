@@ -1,4 +1,7 @@
-# docker compose up -d   →   http://localhost:4545
+# Master Music Manager: manage, tag, play and share your music library (Navidrome, Jellyfin, OpenSubsonic or a folder).
+# This file runs the ready-made container image from GitHub Packages.
+#   docker compose up -d   →   http://localhost:4545
+#   update: docker compose pull && docker compose up -d
 services:
   mmm:
     image: ghcr.io/master3307/master-music-manager:latest
