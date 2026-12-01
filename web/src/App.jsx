@@ -33,6 +33,7 @@ const Radio = page(() => import('./pages/Browse.jsx').then((m) => ({ default: m.
 const Playlists = page(() => import('./pages/Playlists.jsx').then((m) => ({ default: m.Playlists })));
 const Playlist = page(() => import('./pages/Playlists.jsx').then((m) => ({ default: m.Playlist })));
 const Library = page(() => import('./pages/Library.jsx'));
+const RadioBrowse = page(() => import('./pages/RadioBrowse.jsx'));
 const MidiEditor = page(() => import('./pages/MidiEditor.jsx'));
 const Duplicates = page(() => import('./pages/Duplicates.jsx'));
 const Organize = page(() => import('./pages/Tools.jsx').then((m) => ({ default: m.Organize })));
@@ -124,6 +125,7 @@ function Shell() {
               <Route path="/folders" element={<Folders />} />
               <Route path="/favorites" element={<Favorites />} />
               <Route path="/radio" element={<Radio />} />
+              <Route path="/radio/browse" element={<RadioBrowse />} />
               <Route path="/playlists" element={<Playlists />} />
               <Route path="/playlist/:id/:slug?" element={<Playlist />} />
               <Route path="/smart" element={<Navigate to="/playlists" replace />} />

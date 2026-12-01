@@ -393,6 +393,7 @@ export function Radio() {
             ? <button className="btn" onClick={() => findLogos(false)} disabled={logos} title="Looks for each station’s logo: the radio directory, the station’s website, the usual icon addresses"><Wand2 /> {logos ? 'Looking…' : `Find ${missing === 1 ? 'a logo' : `${missing} logos`}`}</button>
             : <button className="btn ghost" onClick={async () => { if (await confirm({ title: 'Look for every logo again?', body: 'Pictures you chose yourself are replaced too.', confirm: 'Look again' })) findLogos(true); }} disabled={logos}><Wand2 /> Redo logos</button>;
         })()}
+        <Link className="btn" to="/radio/browse"><Search /> Browse stations</Link>
         <button className="btn" onClick={() => setImp({ url: '', text: '' })}>From a playlist</button>
         <button className="btn primary" onClick={() => setEdit({ name: '', streamUrl: '', homepageUrl: '' })}><Plus /> Add a station</button>
       </div>

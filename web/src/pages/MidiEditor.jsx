@@ -257,7 +257,7 @@ export default function MidiEditor() {
         <button className="btn small" onClick={undo} disabled={!hist.past.length}><Undo2 /> Undo</button>
         <button className="btn small" onClick={redo} disabled={!hist.future.length}><Redo2 /> Redo</button>
         <span className="faint">Grid</span>
-        <select value={grid} onChange={(e) => setGrid(Number(e.target.value))}>{GRIDS.map(([l, v]) => <option key={v} value={v}>{l}</option>)}</select>
+        <select className="select" value={grid} onChange={(e) => setGrid(Number(e.target.value))}>{GRIDS.map(([l, v]) => <option key={v} value={v}>{l}</option>)}</select>
         <span className="faint">Zoom</span>
         <input type="range" min="20" max="200" value={zoom} onChange={(e) => setZoom(Number(e.target.value))} />
         <span className="spacer" />
@@ -265,7 +265,7 @@ export default function MidiEditor() {
         <button className="btn small" onClick={() => shift(-1)}><ArrowDown /> Semitone</button>
         <button className="btn small" onClick={() => shift(12)}><ChevronsUp /> Octave</button>
         <button className="btn small" onClick={() => shift(-12)}><ChevronsDown /> Octave</button>
-        <label className="row" style={{ gap: 6 }}>Tempo <select value={tempo} onChange={(e) => setTempo(Number(e.target.value))}>{[0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2].map((v) => <option key={v} value={v}>×{v}</option>)}</select></label>
+        <label className="row" style={{ gap: 6 }}>Tempo <select className="select" value={tempo} onChange={(e) => setTempo(Number(e.target.value))}>{[0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2].map((v) => <option key={v} value={v}>×{v}</option>)}</select></label>
         {sel.size > 0 && <><label className="row" style={{ gap: 6 }}>Loudness <input type="range" min="1" max="127" value={[...notes].find((n) => sel.has(n.key))?.velocity || 90} onChange={(e) => changeSel((n) => ({ ...n, velocity: Number(e.target.value) }))} /></label><button className="btn small danger" onClick={remove}><Trash2 /> Delete {sel.size}</button></>}
       </div>
       <div ref={box} onScroll={draw} style={{ position: 'relative', height: 'min(58vh, 640px)', overflow: 'auto', border: '1px solid var(--line)', borderRadius: 12, touchAction: 'none' }}>
@@ -279,7 +279,7 @@ export default function MidiEditor() {
             <span style={{ width: 10, height: 10, borderRadius: 3, background: `hsl(${hue(i)} 60% 48%)` }} />
             <b className="grow ellipsis">{t.name || `Track ${i + 1}`} <small className="faint">{t.notes} notes{t.channels[0] === 9 ? ' · drums' : ''}</small></b>
             {t.channels.length > 0 && t.channels[0] !== 9 && (
-              <select value={programs[`${i}:${t.channels[0]}`] ?? 0} onChange={(e) => setPrograms({ ...programs, [`${i}:${t.channels[0]}`]: Number(e.target.value) })} aria-label="Instrument">
+              <select className="select" value={programs[`${i}:${t.channels[0]}`] ?? 0} onChange={(e) => setPrograms({ ...programs, [`${i}:${t.channels[0]}`]: Number(e.target.value) })} aria-label="Instrument">
                 {GM.map((g, n) => <option key={g} value={n}>{n + 1}. {g}</option>)}
               </select>
             )}
