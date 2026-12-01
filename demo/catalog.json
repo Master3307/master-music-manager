@@ -25,7 +25,8 @@
       "n": 3,
       "year": 2019,
       "genre": "Electronic",
-      "cover": "feel-good"
+      "cover": "feel-good",
+      "lyrics": "newer"
     },
     {
       "src": "Sneaky Snitch",
@@ -42,7 +43,8 @@
       "n": 2,
       "year": 2021,
       "genre": "Cinematic",
-      "cover": "sneaky-business"
+      "cover": "sneaky-business",
+      "lyrics": "investigations"
     },
     {
       "src": "Fluffing a Duck",
@@ -50,7 +52,8 @@
       "n": 3,
       "year": 2021,
       "genre": "Comedy",
-      "cover": "sneaky-business"
+      "cover": "sneaky-business",
+      "lyrics": "duck"
     },
     {
       "src": "Local Forecast - Elevator",
@@ -58,7 +61,8 @@
       "n": 1,
       "year": 2017,
       "genre": "Easy Listening",
-      "cover": "elevator-hits"
+      "cover": "elevator-hits",
+      "lyrics": "forecast"
     },
     {
       "src": "Monkeys Spinning Monkeys",
@@ -66,58 +70,11 @@
       "n": 2,
       "year": 2017,
       "genre": "Easy Listening",
-      "cover": "elevator-hits"
+      "cover": "elevator-hits",
+      "lyrics": "monkeys"
     }
   ],
-  "unsorted": [
-    {
-      "file": "Untitled recording 1.mp3",
-      "from": "Wallpaper",
-      "tags": {},
-      "answer": {
-        "title": "Morning Light",
-        "artist": "Kevin MacLeod",
-        "album": "Morning Light",
-        "year": "2020",
-        "genre": "Ambient",
-        "track": "1"
-      },
-      "cover": "morning-light",
-      "lyrics": "morning"
-    },
-    {
-      "file": "track07.mp3",
-      "from": "Local Forecast - Elevator",
-      "tags": {
-        "title": "Night Drive"
-      },
-      "answer": {
-        "title": "Night Drive",
-        "artist": "Kevin MacLeod",
-        "album": "Night Drive",
-        "year": "2020",
-        "genre": "Electronic",
-        "track": "1"
-      },
-      "cover": "night-drive"
-    },
-    {
-      "file": "Recording (2).mp3",
-      "from": "Newer Wave",
-      "tags": {
-        "artist": "Kevin MacLeod"
-      },
-      "answer": {
-        "title": "Slow Orbit",
-        "artist": "Kevin MacLeod",
-        "album": "Slow Orbit",
-        "year": "2022",
-        "genre": "Chill",
-        "track": "1"
-      },
-      "cover": "slow-orbit"
-    }
-  ],
+  "unsorted": [],
   "trashed": [
     {
       "file": "Old demo take.mp3",
@@ -125,7 +82,9 @@
       "tags": {
         "title": "Old demo take",
         "artist": "Kevin MacLeod",
-        "album": "Scratch"
+        "album": "Scratch",
+        "genre": "Pop",
+        "date": "2019"
       }
     },
     {
@@ -134,7 +93,9 @@
       "tags": {
         "title": "Carefree (copy)",
         "artist": "Kevin MacLeod",
-        "album": "Feel Good Mix"
+        "album": "Feel Good Mix",
+        "genre": "Pop",
+        "date": "2019"
       }
     }
   ],
@@ -225,8 +186,7 @@
   "addedDaysAgo": {
     "Feel Good Mix": 3,
     "Sneaky Business": 15,
-    "Elevator Hits": 55,
-    "Unsorted": 1
+    "Elevator Hits": 55
   },
   "notPlayedLately": [
     "Local Forecast - Elevator",

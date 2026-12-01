@@ -27,32 +27,7 @@ export const resetAt = () => STARTED + LIMITS.resetHours * 3600_000;
 
 export const CATALOG = JSON.parse(fs.readFileSync(path.join(ROOT, 'demo/catalog.json'), 'utf8'));
 export const SEED_KEY = crypto.randomBytes(16).toString('hex'); // lets the demo's own start-up requests through the walls
-const DEMO_FILES = path.join(ROOT, 'demo');
-const asDataUrl = (name) => `data:image/jpeg;base64,${fs.readFileSync(path.join(DEMO_FILES, 'covers', `${name}.jpg`)).toString('base64')}`;
 const stations = new Set(CATALOG.radios.map((r) => r.streamUrl));
-
-/** The songs in "Unsorted" are answered from the catalog (instant, always the same); any other song goes to the real lookup. */
-async function lookup(req) {
-  const lib = await import('./library/index.js');
-  const t = req.body?.track?.id ? lib.byId(req.body.track.pid, req.body.track.id) : null;
-  const base = (t?.filename || t?.path || '').split('/').pop().toLowerCase();
-  const hit = CATALOG.unsorted.find((u) => u.file.toLowerCase() === base);
-  if (!hit) return null; // anything else is looked up for real (rate limited)
-  const fields = { ...hit.answer, year: Number(hit.answer.year), track: Number(hit.answer.track) };
-  const text = fs.existsSync(path.join(DEMO_FILES, 'lyrics', `${hit.lyrics}.lrc`)) ? fs.readFileSync(path.join(DEMO_FILES, 'lyrics', `${hit.lyrics}.lrc`), 'utf8') : null;
-  return {
-    fields,
-    from: Object.fromEntries(Object.keys(fields).map((k) => [k, 'Demo catalog'])),
-    conflicts: [],
-    covers: [{ url: asDataUrl(hit.cover), from: 'Demo catalog' }],
-    custom: {},
-    lyrics: text ? { provider: 'Demo catalog', score: 100, synced: true, text } : null,
-    current: Object.fromEntries(Object.keys(fields).map((k) => [k, t?.[k] ?? null])),
-    link: null,
-    sources: [{ label: 'Demo catalog', url: null, auto: true, fields: Object.keys(fields).length }],
-    errors: [],
-  };
-}
 
 // ---------- what may be changed ----------
 const NO = { error: 'This is not available in the public demo.', demo: true };
@@ -154,7 +129,7 @@ export function guard(req, res, next) {
     if (p === '/api/fetch-image') return next(); // an address given by the lookup's own cover picks; the server refuses private addresses
     // No pasted links and no listening to the song: the search by title and artist only.
     req.body = { query: String(req.body?.query || '').slice(0, 120), track: req.body?.track, inbox: req.body?.inbox, urls: [], recognize: false };
-    return lookup(req).then((c) => (c ? res.json(c) : next()), (e) => res.status(500).json({ error: e.message }));
+    return next();
   }
   if (p === '/api/radios/stream' && !stations.has(String(req.query.url || ''))) return res.status(403).json(NO);
   if (!allowed(req.method, p)) return res.status(403).json(NO);

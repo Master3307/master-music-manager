@@ -13,4 +13,4 @@ Make the seed with `node scripts/demo-seed.mjs <folder>`, then run with `MMM_DEM
 
 ## What is in it
 
-The account looks used: three albums with covers, lyrics on three songs, favourites, playlists, six weeks of listens (some songs untouched for months, so "Not played in a while" has something to show), radio stations, items in the trash, shares that open, and a custom theme to play with. Three songs in "Unsorted" are missing their tags on purpose; open one and use the information lookup, which answers those three from `demo/catalog.json`; every other song is looked up for real. Settings pages that could change the machine are shown greyed out. Everything is rebuilt on every start.
+The account looks used: three albums with covers, every song fully tagged with lyrics, favourites, playlists, six weeks of listens (some songs untouched for months, so "Not played in a while" has something to show), radio stations, items in the trash, shares that open, and a custom theme to play with. The information lookup searches online for real (see the limits above). Settings pages that could change the machine are shown greyed out. Everything is rebuilt on every start.

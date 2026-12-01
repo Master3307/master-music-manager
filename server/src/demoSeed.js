@@ -48,13 +48,13 @@ export async function seedMock({ profile, userId, username, port }) {
   // When things arrived: albums over the last weeks, the unsorted clips yesterday, a few hours apart inside an album.
   const addedAt = db.prepare('UPDATE tracks SET added_at = ? WHERE id = ?');
   for (const t of lib.all(pid)) {
-    const days = CATALOG.addedDaysAgo[t.path.startsWith('Unsorted/') ? 'Unsorted' : t.album] ?? 30;
+    const days = CATALOG.addedDaysAgo[t.album] ?? 30;
     addedAt.run(now() - days * DAY + (t.track || 0) * 3600_000, t.id);
   }
   lib.invalidate(pid);
   const tracks = lib.all(pid);
   const find = (src) => tracks.find((t) => t.path.endsWith(`${src}.mp3`));
-  const ids = (names) => (names === 'all' ? tracks.filter((t) => !t.path.startsWith('Unsorted/')) : names.map(find).filter(Boolean)).map((t) => t.id);
+  const ids = (names) => (names === 'all' ? tracks.filter(Boolean) : names.map(find).filter(Boolean)).map((t) => t.id);
 
   // 2. Favourites, ratings, play counts.
   const ann = db.prepare('INSERT OR REPLACE INTO local_annotations (profile_id, user_key, track_path, starred, rating, play_count, last_played) VALUES (?, ?, ?, ?, ?, ?, ?)');

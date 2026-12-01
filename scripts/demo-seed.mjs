@@ -42,13 +42,13 @@ for (const t of cat.tracks) {
   const file = path.join(dir, `${String(t.n).padStart(2, '0')} ${t.src}.mp3`);
   const text = lrc(t.lyrics);
   ff(['-i', src, '-i', path.join(DEMO, 'covers', `${t.cover}.jpg`), '-map', '0:a', '-map', '1', '-c', 'copy', '-id3v2_version', '3', '-map_metadata', '-1',
-    ...meta({ title: t.src.replace('Local Forecast - Elevator', 'Local Forecast (Elevator)'), artist: cat.artist, album_artist: cat.artist, album: t.album, track: t.n, date: t.year, genre: t.genre, lyrics: plain(text) }),
+    ...meta({ title: t.src.replace('Local Forecast - Elevator', 'Local Forecast (Elevator)'), artist: cat.artist, album_artist: cat.artist, album: t.album, track: `${t.n}/${cat.tracks.filter((x) => x.album === t.album).length}`, disc: '1/1', date: t.year, genre: t.genre, lyrics: plain(text) }),
     '-metadata:s:v', 'title=Album cover', '-metadata:s:v', 'comment=Cover (front)', file]);
   if (text) fs.writeFileSync(file.replace(/\.mp3$/, '.lrc'), text);
 }
-// Missing data on purpose: short clips, tags stripped (the lookup in the demo knows what they are).
+// Songs with missing tags, if the catalog lists any (none for now: the demo has nothing that looks broken).
 const unsorted = path.join(lib, 'Unsorted');
-fs.mkdirSync(unsorted, { recursive: true });
+if (cat.unsorted.length) fs.mkdirSync(unsorted, { recursive: true });
 for (const u of cat.unsorted) {
   const src = path.join(raw, `${u.from}.mp3`);
   if (fs.existsSync(src)) ff(['-ss', '20', '-t', '40', '-i', src, '-map', '0:a', '-c', 'copy', '-map_metadata', '-1', '-write_id3v1', '0', '-write_id3v2', '0', ...(Object.keys(u.tags).length ? ['-id3v2_version', '3', '-write_id3v2', '1', ...meta(u.tags)] : []), path.join(unsorted, u.file)]);
