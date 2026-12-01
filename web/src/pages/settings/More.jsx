@@ -477,12 +477,13 @@ export function System() {
         {u && !u.canInstall && <Notice kind="info">{u.why}</Notice>}
         {u?.pinned && <Notice kind="info">This copy is held at {u.pinned}, so no update notices appear. <button className="btn small" style={{ marginLeft: 8 }} onClick={async () => { await post('update/pin', { version: null }).catch(fail); upd.reload(); }}><PinOff /> Follow new versions again</button></Notice>}
         {u?.update && (
-          <details className="details" open>
-            <summary>What’s new since {u.version}</summary>
+          <div className="details" style={{ padding: '12px 14px' }}>
+            <b style={{ fontSize: 13 }}>What’s new since {u.version}</b>
+            {!vs.data && !u.latest?.notes && <p className="faint" style={{ margin: '8px 0 0' }}>Loading what changed…</p>}
             {(vs.data?.releases.filter((r) => r.relation === 'newer') || [{ version: u.latest.version, notes: u.latest.notes }]).map((r) => (
               <div key={r.version}><h4 style={{ margin: '10px 0 2px' }}>{r.version} <span className="faint" style={{ fontWeight: 400 }}>{date(r.date)}</span></h4><Changelog text={r.notes} skipTitle /></div>
             ))}
-          </details>
+          </div>
         )}
         {job && <UpdateProgress jobId={job.id} target={job.target} onClose={() => setJob(null)} />}
       </Section>
