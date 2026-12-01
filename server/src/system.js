@@ -431,8 +431,10 @@ export function register(app) {
     if (cmpVer(target, VERSION) === 0) throw httpError(400, `${VERSION} is what is installed already`);
     if (cmpVer(target, VERSION) < 0 && !bool(req.body.downgrade)) throw httpError(409, 'Going back to an older version needs your confirmation', { code: 'downgrade' });
     if (u.pinned && u.pinned !== target && !bool(req.body.unpin)) throw httpError(409, `This copy is held at ${u.pinned}. Lift that first, or choose to leave it.`, { code: 'pinned' });
-    const known = await releases().catch(() => null);
-    if (known && !known.some((r) => r.version === target)) throw httpError(404, `There is no release ${target}`);
+    let known = await releases().catch(() => null);
+    // The list is cached for an hour and a release may be newer than that: look again before saying it doesn't exist.
+    if (known?.length && !known.some((r) => r.version === target)) known = await releases({ force: true }).catch(() => null);
+    if (known?.length && !known.some((r) => r.version === target)) throw httpError(404, `There is no release ${target}`);
     audit(req.user.id, 'update.install', { from: VERSION, to: target, downgrade: cmpVer(target, VERSION) < 0, pin: bool(req.body.pin) });
     return { job: jobs.start('update', `${cmpVer(target, VERSION) < 0 ? 'Going back to' : 'Updating to'} ${target}`, runUpdate({ version: target, pin: bool(req.body.pin) }), { userId: req.user.id }), target };
   }));
