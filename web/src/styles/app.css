@@ -1211,3 +1211,4 @@ button, a, input, select, textarea, label { touch-action: manipulation; }
 .station-type { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
 .station-type .badge.q-high { color: var(--ok, #22c55e); }
 .station-type .badge.q-low { color: var(--warn, #f59e0b); }
+.modal:focus { outline: none; }

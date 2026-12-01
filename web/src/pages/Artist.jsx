@@ -6,7 +6,7 @@ import { useCanonicalPath } from '../lib/useLinks.js';
 import { useApp, useLoad } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { get, post, put, api } from '../lib/api.js';
-import { coverUrl, plural, cx } from '../lib/util.js';
+import { coverUrl, plural, cx, shuffled } from '../lib/util.js';
 import { Cover, Notice, Stars, Modal, Field, Empty, Loading } from '../components/ui.jsx';
 import { SongList, ShareDialog } from '../components/Songs.jsx';
 import { ImageEditor } from '../components/ImageEditor.jsx';
@@ -121,7 +121,7 @@ export default function Artist() {
           </div>
           <div className="hero-actions">
             <button className="btn round-play" onClick={async () => p.playList(await playAll(), 0, pid)} aria-label="Play everything"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M8 5v14l11-7z" fill="currentColor" /></svg></button>
-            <button className="btn icon" onClick={async () => p.playList((await playAll()).sort(() => Math.random() - 0.5), 0, pid)} aria-label="Shuffle"><Shuffle /></button>
+            <button className="btn icon" onClick={async () => p.playList(shuffled(await playAll()), 0, pid)} aria-label="Shuffle"><Shuffle /></button>
             <button className="btn icon" onClick={startRadio} aria-label="Artist radio" title="Artist radio: similar songs"><RadioIcon /></button>
             <button className="btn icon" onClick={() => setShare(true)} aria-label="Share"><Share2 /></button>
             <button className="btn" onClick={() => setEdit(true)}><Pencil /> Edit</button>

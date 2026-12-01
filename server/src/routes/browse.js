@@ -12,7 +12,7 @@ import * as settings from '../settings.js';
 import * as lib from '../library/index.js';
 import { getProfile, canUse, forProfile, svc, status, features } from '../services/index.js';
 import { requireUser } from '../auth.js';
-import { httpError, json, str, bool } from '../lib/http.js';
+import { httpError, json, str, bool, shuffled } from '../lib/http.js';
 import { sha256, uuid } from '../lib/crypto.js';
 import * as tags from '../library/tags.js';
 import { compile } from '../library/query.js';
@@ -114,7 +114,7 @@ export function register(app) {
         source: 'local',
         offline: hasService(p),
         newest: albums.slice().sort((a, b) => b.created - a.created).slice(0, 20),
-        random: albums.sort(() => Math.random() - 0.5).slice(0, 12),
+        random: shuffled(albums).slice(0, 12),
         recent: [],
         frequent: [],
         genres: [...genres].sort((a, b) => b[1] - a[1]).slice(0, 18).map(([name, songCount]) => ({ name, songCount })),
@@ -134,8 +134,8 @@ export function register(app) {
       let list = localAlbums(p).map((a) => ({ ...a, rating: stars.get(a.id) || 0 }));
       if (q.genre) list = list.filter((a) => a.genre === q.genre);
       if (q.type === 'highest') list = list.filter((a) => a.rating > 0); // only what you rated, best first
-      const by = { highest: (a, b) => b.rating - a.rating || String(a.name).localeCompare(String(b.name)), newest: (a, b) => b.created - a.created, alphabeticalByArtist: (a, b) => String(a.artist).localeCompare(String(b.artist)), byYear: (a, b) => (b.year || 0) - (a.year || 0), random: () => Math.random() - 0.5 }[q.type] || ((a, b) => String(a.name).localeCompare(String(b.name)));
-      return list.sort(by).slice(q.offset, q.offset + q.size);
+      const by = { highest: (a, b) => b.rating - a.rating || String(a.name).localeCompare(String(b.name)), newest: (a, b) => b.created - a.created, alphabeticalByArtist: (a, b) => String(a.artist).localeCompare(String(b.artist)), byYear: (a, b) => (b.year || 0) - (a.year || 0) }[q.type] || ((a, b) => String(a.name).localeCompare(String(b.name)));
+      return (q.type === 'random' ? shuffled(list) : list.sort(by)).slice(q.offset, q.offset + q.size);
     }),
   );
 
@@ -234,7 +234,7 @@ export function register(app) {
       const p = prof(req);
       const n = Math.min(Number(req.query.size) || 50, 500);
       if (await serviceUp(p)) return svc(() => forProfile(p).random(n, req.query.genre));
-      return lib.all(p.id).slice().sort(() => Math.random() - 0.5).slice(0, n).map(localSong);
+      return shuffled(lib.all(p.id)).slice(0, n).map(localSong);
     }),
   );
 

@@ -4,7 +4,7 @@ import { Play, ListPlus, ListEnd, ListMusic, Share2, Pencil, Heart, Disc3, User,
 import { useApp, useLoad } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { get, post, patch } from '../lib/api.js';
-import { fmtTime, cx, copy } from '../lib/util.js';
+import { fmtTime, cx, copy, isEnter } from '../lib/util.js';
 import { ArtistLinks, AlbumLink } from './Links.jsx';
 import { Cover, Menu, MenuItem, MenuSep, Modal, Field, Toggle, Segmented, Notice, CopyField, useConfirm, Loading } from './ui.jsx';
 
@@ -83,7 +83,7 @@ export function AddToPlaylist({ songs, pid, onClose }) {
   return (
     <Modal title={`Add ${songs.length === 1 ? `“${songs[0].title}”` : `${songs.length} songs`} to a playlist`} onClose={onClose}>
       <div className="row">
-        <input className="input" placeholder="New playlist name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && name && create()} />
+        <input className="input" placeholder="New playlist name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => isEnter(e) && name && create()} />
         <button className="btn primary" disabled={!name} onClick={create}><Plus /> Create</button>
       </div>
       {loading && <Loading />}

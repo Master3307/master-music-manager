@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Search, X, CornerDownLeft } from 'lucide-react';
 import { searchSettings, PAGES } from '../../lib/settingsIndex.js';
-import { cx } from '../../lib/util.js';
+import { cx, isEnter } from '../../lib/util.js';
 
 /** Find any setting by what it is called or by other words for it; opens its page and lights it up. */
 export function SettingsSearch({ admin }) {
@@ -48,7 +48,7 @@ export function SettingsSearch({ admin }) {
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') { e.preventDefault(); setAt((a) => Math.min(results.length - 1, a + 1)); }
           else if (e.key === 'ArrowUp') { e.preventDefault(); setAt((a) => Math.max(0, a - 1)); }
-          else if (e.key === 'Enter') go(results[at]);
+          else if (isEnter(e)) go(results[at]);
           else if (e.key === 'Escape') { setQ(''); e.currentTarget.blur(); }
         }}
       />

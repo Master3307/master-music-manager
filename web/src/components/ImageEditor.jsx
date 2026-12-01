@@ -1,4 +1,4 @@
-import { fmtSize } from '../lib/util.js';
+import { fmtSize, isEnter } from '../lib/util.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Upload, Link2, RotateCw, FlipHorizontal2, FlipVertical2, Crop, RefreshCcw, Check, Clipboard } from 'lucide-react';
 import { Modal, Field, Notice, Segmented, Spinner } from './ui.jsx';
@@ -201,7 +201,7 @@ export function ImageEditor({ title = 'Picture', onClose, onSave, allowAnimated 
           <input type="file" accept="image/*" hidden onChange={(e) => e.target.files[0] && load(e.target.files[0])} />
         </label>
         <div className="row grow" style={{ minWidth: 260 }}>
-          <input className="input mono" placeholder="…or paste an image address" value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && url && fromUrl()} />
+          <input className="input mono" placeholder="…or paste an image address" value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => isEnter(e) && url && fromUrl()} />
           <button className="btn" onClick={fromUrl} disabled={!url || busy}><Link2 /> Load</button>
         </div>
         <span className="faint" style={{ fontSize: 12.5 }}><Clipboard size={13} /> Ctrl V pastes a copied picture</span>

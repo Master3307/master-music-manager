@@ -3,7 +3,7 @@ import { Tags, Captions, Image, AudioWaveform, FileAudio, Plus, Trash2, Check, R
 import { useNavigate } from 'react-router';
 import { useApp } from '../lib/app.jsx';
 import { get, post, patch, del, api } from '../lib/api.js';
-import { fmtTime, fmtSize, date, ago, cx, plural } from '../lib/util.js';
+import { fmtTime, fmtSize, date, ago, cx, plural, isEnter } from '../lib/util.js';
 import { Modal, Tabs, Field, Notice, Spinner, Toggle, useConfirm, JobProgress } from './ui.jsx';
 import { ImageEditor } from './ImageEditor.jsx';
 import { LyricsEditor } from './LyricsEditor.jsx';
@@ -314,7 +314,7 @@ function FileTab({ track, detail, onChanged }) {
     <div className="col" style={{ gap: 16 }}>
       <Field label="File name and folder" hint="Change anything: the name, or the folders (with /). The file moves on Save.">
         <div className="row">
-          <input className="input mono" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && name !== track.path && rename()} />
+          <input className="input mono" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => isEnter(e) && name !== track.path && rename()} />
           <button className="btn primary" disabled={!name || name === track.path} onClick={() => rename()}><Save /> Save</button>
         </div>
       </Field>

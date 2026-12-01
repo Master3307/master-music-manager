@@ -9,7 +9,7 @@ import { YouTubeCookies } from './Cookies.jsx';
 import { useApp } from '../../lib/app.jsx';
 import { get, post, del, patch } from '../../lib/api.js';
 import { previewDoc, resolvedMode } from '../../lib/theme.js';
-import { cx, ago } from '../../lib/util.js';
+import { cx, ago, isEnter } from '../../lib/util.js';
 import { Field, Toggle, Notice, Segmented, Modal, Spinner, useConfirm, CopyField } from '../../components/ui.jsx';
 import { ProfileForm, useDetect } from '../../components/ProfileForm.jsx';
 import { Account, Instances, Plugin, Backup, Logs, System } from './More.jsx';
@@ -462,7 +462,7 @@ function ListEditor({ value, onChange, placeholder }) {
         ))}
       </div>
       <div className="row">
-        <input className="input" value={t} onChange={(e) => setT(e.target.value)} placeholder={placeholder} onKeyDown={(e) => { if (e.key === 'Enter' && t) { onChange([...(value || []), t]); setT(''); } }} />
+        <input className="input" value={t} onChange={(e) => setT(e.target.value)} placeholder={placeholder} onKeyDown={(e) => { if (isEnter(e) && t) { onChange([...(value || []), t]); setT(''); } }} />
         <button className="btn" disabled={!t} onClick={() => { onChange([...(value || []), t]); setT(''); }}>Add</button>
       </div>
     </div>

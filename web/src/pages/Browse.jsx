@@ -7,7 +7,7 @@ import { useApp, useLoad } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { get, post, del, api } from '../lib/api.js';
 import { ImageEditor } from '../components/ImageEditor.jsx';
-import { coverUrl, fmtLong, plural, cx } from '../lib/util.js';
+import { coverUrl, fmtLong, plural, cx, isEnter, shuffled } from '../lib/util.js';
 import { StationType } from '../components/StationType.jsx';
 import { Cover, Empty, Notice, Spinner, Stars, Modal, Field, Tabs, useConfirm, Loading } from '../components/ui.jsx';
 import { SongList, PlayAll, ShareDialog } from '../components/Songs.jsx';
@@ -119,7 +119,7 @@ export function Album() {
           </div>
           <div className="hero-actions">
             <PlayAll songs={songs} pid={pid} />
-            <button className="btn icon" onClick={() => p.playList([...songs].sort(() => Math.random() - 0.5), 0, pid)} aria-label="Shuffle"><Shuffle /></button>
+            <button className="btn icon" onClick={() => p.playList(shuffled(songs), 0, pid)} aria-label="Shuffle"><Shuffle /></button>
             <button className="btn icon" onClick={() => setShare(true)} aria-label="Share"><Share2 /></button>
             {caps.files && localIds.length > 0 && (
               <button className="btn" onClick={() => nav(`/library?q=${encodeURIComponent(`album:"${a.name}"`)}&edit=all`)}><Pencil /> Edit</button>
@@ -457,7 +457,7 @@ export function Radio() {
             <div className="col grow" style={{ gap: 12 }}>
               <Field label="Name">
                 <div className="row">
-                  <input className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} autoFocus onKeyDown={(e) => e.key === 'Enter' && edit.name && !looking && lookUp()} />
+                  <input className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} autoFocus onKeyDown={(e) => isEnter(e) && edit.name && !looking && lookUp()} />
                   <button className="btn" onClick={lookUp} disabled={!edit.name || looking} title="Find the address, website and logo online">{looking ? <Spinner size={14} /> : <Search />} Look up</button>
                 </div>
               </Field>

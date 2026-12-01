@@ -33,7 +33,7 @@ import {
 import { useApp } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { post, get } from '../lib/api.js';
-import { cx, ago, store } from '../lib/util.js';
+import { cx, ago, store, isEnter } from '../lib/util.js';
 import { Logo, Menu, MenuItem, MenuSep, JobDetails, Progress, Spinner, GithubIcon, Modal } from './ui.jsx';
 import { useInstall } from '../lib/install.js';
 import { useLayout } from '../lib/layout.js';
@@ -169,7 +169,7 @@ export function Omnibar() {
     if (!open || !items.length) return;
     if (e.key === 'ArrowDown') { e.preventDefault(); setAt((a) => (a + 1) % items.length); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setAt((a) => (a <= 0 ? items.length - 1 : a - 1)); }
-    else if (e.key === 'Enter' && at >= 0) { e.preventDefault(); pick(items[at]); }
+    else if (isEnter(e) && at >= 0) { e.preventDefault(); pick(items[at]); }
     else if (e.key === 'Tab' && !e.shiftKey && items[0] && (items[0].kind === 'filter' || items[0].kind === 'cmd')) { e.preventDefault(); pick(items[at >= 0 ? at : 0]); }
   };
   return (

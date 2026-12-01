@@ -6,7 +6,7 @@ import { useCanonicalPath } from '../lib/useLinks.js';
 import { useApp, useLoad } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { get, post, patch, del, api } from '../lib/api.js';
-import { fmtLong, plural, ago } from '../lib/util.js';
+import { fmtLong, plural, ago, isEnter, shuffled } from '../lib/util.js';
 import { Cover, Empty, Notice, Modal, Field, Toggle, Segmented, useConfirm, Loading } from '../components/ui.jsx';
 import { SongList, PlayAll, ShareDialog } from '../components/Songs.jsx';
 import { ImageEditor } from '../components/ImageEditor.jsx';
@@ -91,7 +91,7 @@ export function Playlists() {
       {smartEdit && <SmartEditor playlist={smartEdit.id ? smartEdit : undefined} onClose={() => setSmartEdit(null)} onSaved={reload} />}
       {create && (
         <Modal title="New playlist" onClose={() => setCreate(null)} footer={<><button className="btn ghost" onClick={() => setCreate(null)}>Cancel</button><button className="btn primary" onClick={make} disabled={!create.name}>Create</button></>}>
-          <Field label="Name"><input className="input" value={create.name} onChange={(e) => setCreate({ ...create, name: e.target.value })} autoFocus onKeyDown={(e) => e.key === 'Enter' && create.name && make()} /></Field>
+          <Field label="Name"><input className="input" value={create.name} onChange={(e) => setCreate({ ...create, name: e.target.value })} autoFocus onKeyDown={(e) => isEnter(e) && create.name && make()} /></Field>
           {caps.service && <Toggle checked={create.local} onChange={(v) => setCreate({ ...create, local: v })} label="Keep it only in Master Music Manager" description={`Off: it’s made on ${caps.kindLabel} and shows in every app.`} />}
         </Modal>
       )}
@@ -178,7 +178,7 @@ export function Playlist() {
           </div>
           <div className="hero-actions">
             <PlayAll songs={songs} pid={pid} />
-            <button className="btn icon" onClick={() => p.playList([...songs].sort(() => Math.random() - 0.5), 0, pid)} aria-label="Shuffle"><Shuffle /></button>
+            <button className="btn icon" onClick={() => p.playList(shuffled(songs), 0, pid)} aria-label="Shuffle"><Shuffle /></button>
             <button className="btn icon" onClick={() => setShare(true)} aria-label="Share"><Share2 /></button>
             {pl.smart && <button className="btn" onClick={() => setRules(true)}><Pencil /> Edit rules</button>}
             {!readonly && <button className="btn" onClick={() => setEdit({ name: pl.name, comment: pl.comment || '', public: Boolean(pl.public) })}><Pencil /> Edit</button>}

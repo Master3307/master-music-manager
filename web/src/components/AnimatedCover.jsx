@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FileVideo, Link2, Film, Trash2, ChevronLeft, Check, Play, Pause } from 'lucide-react';
 import { useApp } from '../lib/app.jsx';
 import { del, post, put, uploadFile, api } from '../lib/api.js';
-import { fmtTime } from '../lib/util.js';
+import { fmtTime, isEnter } from '../lib/util.js';
 import { Modal, Spinner, Notice, Field } from './ui.jsx';
 
 const isPicture = (name = '') => /\.(gif|webp|apng)$/i.test(name);
@@ -79,7 +79,7 @@ export function AnimatedCoverEditor({ pid, track, item, onClose, onChanged }) {
             <b>From a link</b>
             <small>YouTube, Vimeo, TikTok and many more, a video file, or a web page with a video on it.</small>
             <span className="row" style={{ marginTop: 8 }}>
-              <input className="input" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://…" onKeyDown={(e) => e.key === 'Enter' && link.trim() && !busy && fetchLink()} aria-label="Link to a video" />
+              <input className="input" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://…" onKeyDown={(e) => isEnter(e) && link.trim() && !busy && fetchLink()} aria-label="Link to a video" />
               <button className="btn primary" onClick={fetchLink} disabled={!link.trim() || Boolean(busy)}>{busy ? <Spinner size={14} /> : 'Fetch'}</button>
             </span>
           </span>

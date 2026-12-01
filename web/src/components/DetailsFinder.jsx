@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, Upload, FileAudio, Check, CircleAlert, ChevronDown, Link2, Fingerprint, SkipForward } from 'lucide-react';
 import { useApp } from '../lib/app.jsx';
 import { api, post, put, patch, uploadFile } from '../lib/api.js';
-import { cx, plural, fmtTime } from '../lib/util.js';
+import { cx, plural, fmtTime, isEnter } from '../lib/util.js';
 import { Modal, Spinner, Notice, Toggle, Field } from './ui.jsx';
 
 const GROUPS = [
@@ -146,7 +146,7 @@ export function DetailsFinder({ track, item, pid, onClose, onSaved, queue, onSki
     <>
       <div className="fields" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
         <Field label="Artist"><input className="input" value={q.artist} onChange={(e) => setQ({ ...q, artist: e.target.value })} /></Field>
-        <Field label="Title"><input className="input" value={q.title} onChange={(e) => setQ({ ...q, title: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && !busy && look()} /></Field>
+        <Field label="Title"><input className="input" value={q.title} onChange={(e) => setQ({ ...q, title: e.target.value })} onKeyDown={(e) => isEnter(e) && !busy && look()} /></Field>
         <Field label="Album" hint="Optional"><input className="input" value={q.album} onChange={(e) => setQ({ ...q, album: e.target.value })} /></Field>
       </div>
       <details className="details" open={Boolean(links || file)}>

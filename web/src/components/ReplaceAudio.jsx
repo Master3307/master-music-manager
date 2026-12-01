@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { isEnter } from '../lib/util.js';
 import { FileAudio, Link2, Wand2, Fingerprint, Check, Upload } from 'lucide-react';
 import { useApp } from '../lib/app.jsx';
 import { post, uploadFile } from '../lib/api.js';
@@ -85,7 +86,7 @@ export function ReplaceAudio({ track, pid, onClose, onDone, onFindDetails, onRec
       </div>
       <div className="row" style={{ gap: 8 }}>
         <Link2 size={16} className="faint" />
-        <input className="input grow" value={url} onChange={(e) => { setUrl(e.target.value); if (e.target.value) setFile(null); }} placeholder="…or paste a link: YouTube, SoundCloud, a direct link" onKeyDown={(e) => e.key === 'Enter' && ready && !busy && go()} />
+        <input className="input grow" value={url} onChange={(e) => { setUrl(e.target.value); if (e.target.value) setFile(null); }} placeholder="…or paste a link: YouTube, SoundCloud, a direct link" onKeyDown={(e) => isEnter(e) && ready && !busy && go()} />
       </div>
       {busy && <Notice>{busy} You can close the editor; it goes on in the background.</Notice>}
     </Modal>

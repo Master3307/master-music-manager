@@ -157,7 +157,7 @@ export default function MidiEditor() {
     const y = e.clientY - r.top + box.current.scrollTop;
     return { tick: (x / zoom) * tpb, note: 127 - Math.floor(y / ROW), inside: x >= 0 };
   };
-  const hit = (p) => [...notes].reverse().find((n) => !hidden.has(n.track) && !removed.has(n.track) && n.note === p.note && p.tick >= n.tick && p.tick <= n.tick + n.duration);
+  const hit = (p) => notes.findLast((n) => !hidden.has(n.track) && !removed.has(n.track) && n.note === p.note && p.tick >= n.tick && p.tick <= n.tick + n.duration);
   const down = (e) => {
     if (e.button !== 0) return;
     const p = at(e);

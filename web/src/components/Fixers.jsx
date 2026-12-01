@@ -11,7 +11,7 @@ import { DetailsFinder } from './DetailsFinder.jsx';
 export function MergeDialog({ tracks, onClose, onDone }) {
   const { pid, fail, toast } = useApp();
   const p = usePlayer();
-  const best = useMemo(() => tracks.slice().sort((a, b) => (b.lossless - a.lossless) || (b.bitrate || 0) - (a.bitrate || 0) || (b.cover - a.cover))[0], [tracks]);
+  const best = useMemo(() => tracks.toSorted((a, b) => (b.lossless - a.lossless) || (b.bitrate || 0) - (a.bitrate || 0) || (b.cover - a.cover))[0], [tracks]);
   const [keep, setKeep] = useState(best.id);
   const [fill, setFill] = useState(true);
   const [checks, setChecks] = useState(null);

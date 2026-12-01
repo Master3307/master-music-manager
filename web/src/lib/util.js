@@ -128,3 +128,16 @@ export const store = {
     } catch {}
   },
 };
+
+/** Enter in a text field, but not the Enter that confirms an IME composition (Japanese, Chinese, Korean typing). */
+export const isEnter = (e) => e.key === 'Enter' && !(e.nativeEvent || e).isComposing && e.keyCode !== 229;
+
+/** A fair shuffle (Fisher–Yates) as a new list. `sort(() => Math.random() - 0.5)` is biased: items near the start tend to stay there. */
+export function shuffled(list) {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}

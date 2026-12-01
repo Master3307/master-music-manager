@@ -153,14 +153,27 @@ export function Empty({ icon: I = Music2, title, children, action }) {
   );
 }
 
+const openModals = []; // the dialogs open now, last = on top
 export function Modal({ title, subtitle, onClose, children, footer, size, icon }) {
   const sheet = useRef(null);
   const drag = useRef(null);
+  // Escape closes the top-most dialog only (not every dialog stacked under it); focus moves in, and back where it was on close.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useEffect(() => {
-    const k = (e) => e.key === 'Escape' && onClose?.();
+    const token = {};
+    openModals.push(token);
+    const before = document.activeElement;
+    const el = sheet.current;
+    if (el && !el.contains(document.activeElement)) (el.querySelector('[autofocus], .modal-body input, .modal-body textarea, .modal-body select, .modal-body button') || el).focus({ preventScroll: true });
+    const k = (e) => e.key === 'Escape' && openModals.at(-1) === token && onCloseRef.current?.();
     window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [onClose]);
+    return () => {
+      window.removeEventListener('keydown', k);
+      openModals.splice(openModals.indexOf(token), 1);
+      if (before?.isConnected) before.focus({ preventScroll: true });
+    };
+  }, []);
   // On phones the dialog is a bottom sheet: drag the grabber or header down to dismiss it.
   const move = (y) => {
     const dy = Math.max(0, y - drag.current);
@@ -176,7 +189,7 @@ export function Modal({ title, subtitle, onClose, children, footer, size, icon }
   };
   return createPortal(
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
-      <div ref={sheet} className={cx('modal', size)} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined}>
+      <div ref={sheet} tabIndex={-1} className={cx('modal', size)} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined}>
         <div
           className="modal-head"
           onTouchStart={(e) => { drag.current = e.touches[0].clientY; }}

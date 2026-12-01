@@ -8,7 +8,7 @@ import * as jf from './jellyfin.js';
 import { ServiceError } from './subsonic.js';
 import { db, now, audit } from '../db.js';
 import { seal, unseal, uuid } from '../lib/crypto.js';
-import { httpError, json, str, bool } from '../lib/http.js';
+import { httpError, json, str, bool, shuffled } from '../lib/http.js';
 import { requireUser, requireAdmin } from '../auth.js';
 import { log } from '../lib/log.js';
 
@@ -497,7 +497,7 @@ export async function checkLink(p, folder) {
         const start = Math.floor(Math.random() * Math.max(1, total - 200));
         sample = (await s.c.native('song', { query: { _start: start, _end: start + 200, _sort: 'title' } })) || [];
         if (sample.length < 20) sample = (await s.c.native('song', { query: { _start: 0, _end: 200 } })) || [];
-        sample = sample.sort(() => Math.random() - 0.5).slice(0, 60);
+        sample = shuffled(sample).slice(0, 60);
       } catch {
         sample = await s.random(60);
       }

@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router';
 import { Upload, FolderUp, Check, CircleAlert, Wrench, RefreshCw, X, ClipboardPaste, FileAudio, Monitor, Server, ArrowRight, ChevronRight } from 'lucide-react';
 import { useApp, useLoad, useJob } from '../lib/app.jsx';
 import { get, post } from '../lib/api.js';
-import { fmtSize, cx, plural, ago } from '../lib/util.js';
+import { fmtSize, cx, plural, ago, isEnter } from '../lib/util.js';
 import { Field, Notice, Spinner, Toggle, Progress, Segmented, JobDetails } from '../components/ui.jsx';
 import { JobRow } from '../components/Shell.jsx';
 import { FolderPicker } from '../components/FolderPicker.jsx';
@@ -207,7 +207,7 @@ export default function Add() {
             rows={2}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || (!e.shiftKey && !text.includes('\n')))) { e.preventDefault(); go(); } }}
+            onKeyDown={(e) => { if (isEnter(e) && (e.ctrlKey || e.metaKey || (!e.shiftKey && !text.includes('\n')))) { e.preventDefault(); go(); } }}
             placeholder="Paste a link, type a song name, or give a folder path"
             disabled={privacy && !isAdmin}
             aria-label="Link, song name or folder"
