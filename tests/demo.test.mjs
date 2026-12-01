@@ -4,8 +4,8 @@ process.env.MMM_DATA_DIR = `${process.env.TMPDIR || '/tmp'}/mmm-test-demo-${proc
 const { allowed, makeLimiter } = await import('../server/src/demo.js');
 
 test('the demo allows listening and organising, and refuses what touches the machine', () => {
-  for (const [m, p] of [['GET', '/api/p/x/tracks'], ['GET', '/api/p/x/tracks/1/stream'], ['POST', '/api/p/x/playlists'], ['POST', '/api/uploads'], ['GET', '/share/abc'], ['GET', '/assets/app.js']]) assert.ok(allowed(m, p), `${m} ${p}`);
-  for (const [m, p] of [['GET', '/api/users'], ['GET', '/api/logs'], ['GET', '/api/terminal'], ['GET', '/api/storage'], ['POST', '/api/settings'], ['PUT', '/api/system/update'], ['POST', '/api/auth/users'], ['GET', '/api/p/x/radios'], ['POST', '/api/downloads/start'], ['POST', '/api/backup/run']]) assert.ok(!allowed(m, p), `${m} ${p}`);
+  for (const [m, p] of [['GET', '/api/p/x/tracks'], ['GET', '/api/p/x/radios'], ['GET', '/api/shares'], ['GET', '/api/p/x/tracks/1/stream'], ['POST', '/api/p/x/playlists'], ['POST', '/api/uploads'], ['GET', '/share/abc'], ['GET', '/assets/app.js']]) assert.ok(allowed(m, p), `${m} ${p}`);
+  for (const [m, p] of [['GET', '/api/users'], ['GET', '/api/logs'], ['GET', '/api/terminal'], ['GET', '/api/storage'], ['POST', '/api/settings'], ['PUT', '/api/system/update'], ['POST', '/api/auth/users'], ['POST', '/api/p/x/radios'], ['GET', '/api/nodes/x/anything'], ['POST', '/api/downloads/start'], ['POST', '/api/backup/run']]) assert.ok(!allowed(m, p), `${m} ${p}`);
 });
 
 test('a limiter lets the allowed number through per window, per address, and then lets go again', () => {
