@@ -10,13 +10,14 @@ import * as settings from '../settings.js';
 import * as managed from '../managed.js';
 import * as jobs from '../jobs.js';
 import * as tags from './tags.js';
+import { MIDI_EXT } from '../midi.js'; // empty when MIDI support is removed
 import { targetPath, normalizeArtistTags } from './naming.js';
 import { compile, sorter, parseSort } from './query.js';
 import { log } from '../lib/log.js';
 import { uuid } from '../lib/crypto.js';
 import { readPlan, breathe, inDiskOrder } from '../lib/disk.js';
 
-export const MEDIA_EXT = new Set(['mp3', 'flac', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'wav', 'wv', 'ape', 'wma', 'aif', 'aiff', 'alac', 'dsf', 'dff', 'mpc', 'm4b', 'mka', 'tta', 'caf', 'mid', 'midi', 'kar']);
+export const MEDIA_EXT = new Set(['mp3', 'flac', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'wav', 'wv', 'ape', 'wma', 'aif', 'aiff', 'alac', 'dsf', 'dff', 'mpc', 'm4b', 'mka', 'tta', 'caf', ...MIDI_EXT]);
 export const VIDEO_EXT = new Set(['mp4', 'mkv', 'webm', 'mov', 'avi', 'flv', 'm4v', 'wmv', 'ts', 'mpg', 'mpeg', '3gp']);
 const SKIP_DIRS = new Set(['.originals', '.canvas', '.mmm', '@eaDir', '#recycle', '.Trash', 'lost+found', '.spotify-dl-working']);
 

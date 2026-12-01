@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import * as F from './features.js';
 
 export const REPO = 'Master3307/master-music-manager';
 export const STEPS = ['Checking', 'Backing up your data', 'Downloading', 'Installing what it needs', 'Building the app', 'Restarting'];
@@ -59,7 +60,7 @@ export function run(cmd, args, { cwd, onLine, env } = {}) {
 const which = (bin) => new Promise((res) => run('sh', ['-c', `command -v ${bin}`]).then((o) => res(o.trim().split('\n')[0] || null), () => res(null)));
 
 /** The package manager command: pnpm if it is there, else the one the project asks for through npx. */
-async function pnpmCmd(root) {
+export async function pnpmCmd(root) {
   const have = await which('pnpm');
   if (have) return [have, []];
   let want = 'pnpm';
@@ -93,7 +94,7 @@ async function downloadArchive(root, tag, onLine, onProgress) {
  * `log(line)` for details, and `backup()` (given by the caller: knows where the data is) before anything is changed.
  * If building fails, a git checkout goes back to the version it was on.
  */
-export async function installVersion({ root, version, step = () => {}, log = () => {}, backup }) {
+export async function installVersion({ root, version, step = () => {}, log = () => {}, backup, dataDir }) {
   const tag = `v${String(version).replace(/^v/, '')}`;
   if (!/^v\d+\.\d+\.\d+$/.test(tag)) throw new Error(`“${version}” is not a version number`);
   const kind = installKind(root);
@@ -113,6 +114,11 @@ export async function installVersion({ root, version, step = () => {}, log = () 
   let prev = null;
   if (kind === 'git') {
     prev = (await run('git', ['-C', root, 'rev-parse', 'HEAD'])).trim();
+    // Files of features this install removed are put back for a moment, so that what git sees as "changed" is only what a person changed.
+    if (dataDir) {
+      const st = F.readState(dataDir);
+      for (const f of F.readRegistry(root).features.filter((x) => st.disabled.includes(x.id))) for (const p of f.files || []) await run('git', ['-C', root, 'checkout', 'HEAD', '--', p]).catch(() => {});
+    }
     if ((await run('git', ['-C', root, 'status', '--porcelain'])).trim()) {
       log('Local changes found; keeping them aside (git stash)');
       await run('git', ['-C', root, 'stash', 'push', '-u', '-m', `mmm-update-${Date.now()}`], { onLine: log });
@@ -129,6 +135,11 @@ export async function installVersion({ root, version, step = () => {}, log = () 
     await downloadArchive(root, tag, log, (f) => step(3, `${STEPS[2]} ${tag}`, 0.15 + f * 0.2));
   }
   step(3, `${STEPS[2]} ${tag}`, 0.35);
+  // What this install removed stays removed (and a feature the new version marks "off by default" starts out removed).
+  if (dataDir) {
+    const r = F.applyState({ root, dataDir, log });
+    if (r.changed.length) log(`Left out, as chosen: ${r.changed.join(', ')}`);
+  }
 
   const build = async () => {
     const [pm, pre] = await pnpmCmd(root);

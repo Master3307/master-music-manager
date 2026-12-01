@@ -2,7 +2,7 @@
 // The label has to match the text on the page; it is how the setting is found and highlighted there.
 export const PAGES = {
   general: 'General', look: 'Look', profiles: 'Libraries', library: 'Library & naming', import: 'Import & formats', downloads: 'Downloads', lookup: 'Lookups',
-  player: 'Player', playerui: 'Player layout', midi: 'MIDI sounds', sharing: 'Sharing', privacy: 'Privacy & online', account: 'Account & security', instances: 'Linked instances', sync: 'Keep in sync',
+  player: 'Player', playerui: 'Player layout', midi: 'MIDI sounds', features: 'Features', sharing: 'Sharing', privacy: 'Privacy & online', account: 'Account & security', instances: 'Linked instances', sync: 'Keep in sync',
   plugin: 'Navidrome plugin', storage: 'Storage', backup: 'Backup', terminal: 'Terminal', logs: 'Logs', system: 'System & updates',
 };
 // Pages a person without admin rights can open.
@@ -86,6 +86,7 @@ export const INDEX = [
   E('player', 'Show lyrics and visualizer together', 'merge combine lyrics visualizer one tab'),
   E('player', 'Animated covers in the player', 'canvas video cover moving'),
 
+  E('features', 'Remove features you do not need', 'debloat remove disable uninstall lean modules midi radio sharing terminal webdav bloat features'),
   E('midi', 'Soundfonts', 'midi sf2 sf3 soundfont instruments fluidsynth upload sound'),
   E('playerui', 'Style of the bar', 'miniplayer mini player bar bottom glass neon flat minimal compact cover colour theme look'),
   E('playerui', 'Buttons on the bar', 'customize buttons controls order mini player layout rearrange'),
@@ -155,10 +156,12 @@ const subsequence = (needle, hay) => {
 };
 
 /** Entries that fit what was typed: every word has to be found; the label counts most. */
-export function searchSettings(q, { admin = true } = {}) {
+/** Settings pages that belong to a feature: hidden from the search when it is removed. */
+const PAGE_FEATURE = { midi: 'midi', terminal: 'terminal', instances: 'federation', sync: 'federation', sharing: 'shares' };
+export function searchSettings(q, { admin = true, has = () => true } = {}) {
   const words = norm(q).split(/\s+/).filter(Boolean);
   if (!words.length) return [];
-  const pool = [...INDEX, ...Object.entries(PAGES).map(([page, label]) => ({ page, label, aliases: '', isPage: true }))].filter((e) => admin || PERSONAL.has(e.page));
+  const pool = [...INDEX, ...Object.entries(PAGES).map(([page, label]) => ({ page, label, aliases: '', isPage: true }))].filter((e) => (!PAGE_FEATURE[e.page] || has(PAGE_FEATURE[e.page])) && (admin || PERSONAL.has(e.page)));
   const out = [];
   for (const e of pool) {
     const label = norm(e.label);

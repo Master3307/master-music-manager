@@ -1265,3 +1265,10 @@ button, a, input, select, textarea, label { touch-action: manipulation; }
 .inv-dot.ok { background: var(--accent); color: #fff; } .inv-dot.bad { background: var(--danger, #ef4444); color: #fff; }
 .inv-cmd { display: inline-flex; align-items: center; gap: 4px; } .inv-cmd code { font-size: 12px; background: var(--surface-2); padding: 2px 6px; border-radius: 6px; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .inv-row { flex-wrap: wrap; } }
+
+/* Settings → Features */
+.feat-row { display: flex; align-items: center; gap: 12px; padding: 9px 2px; border-top: 1px solid var(--line); cursor: pointer; }
+.feat-row:first-child { border-top: 0; }
+.feat-row input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+.feat-row.off b { color: var(--text-3); }
+.feat-bar { position: sticky; bottom: 12px; display: flex; align-items: center; gap: 10px; padding: 12px 16px; margin-top: 14px; border-radius: 16px; background: color-mix(in oklab, var(--surface) 88%, transparent); border: 1px solid var(--line); backdrop-filter: blur(16px); }

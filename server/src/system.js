@@ -16,6 +16,7 @@ import { seal, unseal, passphraseKey, sha256, safeEqual, token } from './lib/cry
 import { merge as mergeScrobbles } from './scrobbles.js';
 import { aboutByName } from './artists.js';
 import { THEMES } from './themes.js';
+import { lanUrls } from './lib/lan.js';
 
 import { WebSocketServer } from 'ws';
 import { cmpVer, fetchReleases, installVersion, installKind, STEPS } from './updater.js';
@@ -87,6 +88,7 @@ function runUpdate({ version, pin }) {
     try {
       const r = await installVersion({
         root: ROOT,
+        dataDir: DATA_DIR,
         version,
         backup: backupBeforeUpdate,
         log: (l) => ctx.log(l),
@@ -244,7 +246,7 @@ export function register(app) {
       install: installKind(ROOT),
       supervised: Boolean(process.env.INVOCATION_ID || process.env.MMM_SUPERVISED),
       port: PORT,
-      lanUrls: (await import('./federation.js')).lanUrls(),
+      lanUrls: lanUrls(),
     })),
   );
 

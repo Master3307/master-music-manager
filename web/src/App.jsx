@@ -61,6 +61,7 @@ function Loading() {
 
 function Shell() {
   const { pathname } = useLocation();
+  const { has } = useApp();
   const p = usePlayer();
   const deck = useSidebar().open; // the sidebar: separate from the bar along the bottom
   const setDeck = (v) => setSidebar((s) => ({ open: typeof v === 'function' ? v(s.open) : v }));
@@ -133,13 +134,13 @@ function Shell() {
               <Route path="/folders" element={<Folders />} />
               <Route path="/favorites" element={<Favorites />} />
               <Route path="/radio" element={<Radio />} />
-              <Route path="/radio/browse" element={<RadioBrowse />} />
-              <Route path="/radio/history" element={<RadioHistory />} />
+              {has('radio-directory') && <Route path="/radio/browse" element={<RadioBrowse />} />}
+              {has('radio-capture') && <Route path="/radio/history" element={<RadioHistory />} />}
               <Route path="/playlists" element={<Playlists />} />
               <Route path="/playlist/:id/:slug?" element={<Playlist />} />
               <Route path="/smart" element={<Navigate to="/playlists" replace />} />
               <Route path="/library" element={<Library />} />
-              <Route path="/midi/:id" element={<MidiEditor />} />
+              {has('midi') && <Route path="/midi/:id" element={<MidiEditor />} />}
               <Route path="/duplicates" element={<Duplicates />} />
               <Route path="/organize" element={<Organize />} />
               <Route path="/export" element={<ExportPage />} />
@@ -150,7 +151,7 @@ function Shell() {
               <Route path="/stats/library" element={<LibraryStats />} />
               <Route path="/wrapped" element={<Wrapped />} />
               <Route path="/scrobbles" element={<Scrobbles />} />
-              <Route path="/shares" element={<Shares />} />
+              {has('shares') && <Route path="/shares" element={<Shares />} />}
               <Route path="/everywhere" element={<Everywhere />} />
               <Route path="/settings/*" element={<Settings />} />
               <Route path="*" element={<Unknown />} />
@@ -163,7 +164,7 @@ function Shell() {
       {small ? p.current && !deck && <Capsule onOpen={() => setDeck(true)} /> : !deck && <MiniPlayer onExtras={() => setExtras(true)} />}
       {extras && <ExtrasSheet onClose={() => setExtras(false)} />}
       {full && <FullPlayer onClose={() => setFull(false)} />}
-      {capture && p.current?.radio && <CaptureDialog station={{ url: p.current.radio, name: p.current.station }} onClose={() => setCapture(false)} />}
+      {capture && has('radio-capture') && p.current?.radio && <CaptureDialog station={{ url: p.current.radio, name: p.current.station }} onClose={() => setCapture(false)} />}
       <AddressSync />
       <Toasts />
       <TourOffer />

@@ -101,7 +101,7 @@ export function Playlists() {
 
 export function Playlist() {
   const { id } = useParams();
-  const { pid, caps, fail, toast } = useApp();
+  const { pid, caps, fail, toast, has } = useApp();
   const nav = useNavigate();
   const p = usePlayer();
   const confirm = useConfirm();
@@ -179,7 +179,7 @@ export function Playlist() {
           <div className="hero-actions">
             <PlayAll songs={songs} pid={pid} />
             <button className="btn icon" onClick={() => p.playList(shuffled(songs), 0, pid)} aria-label="Shuffle"><Shuffle /></button>
-            <button className="btn icon" onClick={() => setShare(true)} aria-label="Share"><Share2 /></button>
+            {has('shares') && <button className="btn icon" onClick={() => setShare(true)} aria-label="Share"><Share2 /></button>}
             {pl.smart && <button className="btn" onClick={() => setRules(true)}><Pencil /> Edit rules</button>}
             {!readonly && <button className="btn" onClick={() => setEdit({ name: pl.name, comment: pl.comment || '', public: Boolean(pl.public) })}><Pencil /> Edit</button>}
             <button className="btn icon" onClick={exportM3u} aria-label="Export as M3U8" title="Export as M3U8"><Download /></button>

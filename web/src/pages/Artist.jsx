@@ -49,7 +49,7 @@ export function ExternalLinks({ kind, name, artist, title, mbid, extra = [] }) {
 
 export default function Artist() {
   const { id } = useParams();
-  const { pid, caps, fail, toast } = useApp();
+  const { pid, caps, fail, toast, has } = useApp();
   const nav = useNavigate();
   const p = usePlayer();
   const { data: a, loading, error, reload } = useLoad(() => get(`p/${pid}/artists/${encodeURIComponent(id)}`), [pid, id]);
@@ -123,7 +123,7 @@ export default function Artist() {
             <button className="btn round-play" onClick={async () => p.playList(await playAll(), 0, pid)} aria-label="Play everything"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M8 5v14l11-7z" fill="currentColor" /></svg></button>
             <button className="btn icon" onClick={async () => p.playList(shuffled(await playAll()), 0, pid)} aria-label="Shuffle"><Shuffle /></button>
             <button className="btn icon" onClick={startRadio} aria-label="Artist radio" title="Artist radio: similar songs"><RadioIcon /></button>
-            <button className="btn icon" onClick={() => setShare(true)} aria-label="Share"><Share2 /></button>
+            {has('shares') && <button className="btn icon" onClick={() => setShare(true)} aria-label="Share"><Share2 /></button>}
             <button className="btn" onClick={() => setEdit(true)}><Pencil /> Edit</button>
             <span className="spacer" />
             {caps.ratings && <Stars value={rating} onChange={(v) => { setRating(v); post(`p/${pid}/rate`, { id: a.id, rating: v }).catch(fail); }} />}

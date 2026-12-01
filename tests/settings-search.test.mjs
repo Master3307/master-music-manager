@@ -8,7 +8,7 @@ test('finds a setting by its name and by other words for it', () => {
   assert.equal(top('dark mode'), 'Light or dark');
   assert.equal(top('2fa'), 'Two-step login');
   assert.equal(top('authenticator'), 'Two-step login');
-  assert.ok(searchSettings('feat').slice(0, 3).some((r) => r.label === 'Split artists automatically'));
+  assert.ok(searchSettings('feat').slice(0, 6).some((r) => r.label === 'Split artists automatically'));
   assert.equal(top('cookies'), 'YouTube cookies');
   assert.equal(top('restore'), 'Restore a backup');
 });

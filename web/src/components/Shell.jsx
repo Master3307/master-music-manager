@@ -53,11 +53,12 @@ export const SECTIONS = [
 
 export function Rail({ inboxCount }) {
   const { pathname } = useLocation();
-  const { settings, can, caps } = useApp();
+  const { settings, can, caps, has } = useApp();
   const simple = settings?.appearance?.simple;
   const { hide } = useLayout();
   const show = (s) => {
     if (hide.includes(s.id)) return false;
+    if (s.id === 'share' && !has('shares')) return false;
     if (s.id === 'add') return can('manage');
     if (s.id === 'stats') return !simple && can('personal');
     if (s.id === 'share') return can('share') && !simple;

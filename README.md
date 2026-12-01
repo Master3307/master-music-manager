@@ -103,6 +103,10 @@ npm i -g @master3307/master-music-manager   # also gives you `mmm`
 - Accounts and roles, two-step login, Discord login, Navidrome / Jellyfin login. Installs as an app. Themes (also your own CSS). WebDAV, backups, a privacy mode where nothing leaves your network, API keys for dashboards (Homepage, Homarr …).
 - Links that make sense: `/album/abc123/modal-soul`, `/library?q=artist:nujabes`, and `#now=l:42&t=1:23&queue=…` for “this song, this moment, my queue” on another screen. Settings → Library has an optional `MANAGED_BY` tag; Settings → Storage cleans up disk space; Settings → Terminal runs `mmm` in the browser.
 
+## Take out what you don't want
+
+Everything is on by default. On your own server you can switch off features you never use (Settings → Features, `mmm features`, or `--without` / `--lean` when installing): their code is **deleted from the computer** and not running, and you can put it back any time. It stays removed through updates. See [docs/features.md](docs/features.md).
+
 ## The Navidrome plugin
 
 Optional, recommended. It sends every play to Master Music Manager the moment it happens (from every app), copies Navidrome’s listening history once, and shows the artist texts you write here inside Navidrome. Install it with `mmm plugin` on the Navidrome machine, or download `master-music-manager.ndp` from the [releases](https://github.com/Master3307/master-music-manager/releases?q=plugin); Settings → Navidrome plugin gives you the command.

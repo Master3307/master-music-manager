@@ -10,7 +10,7 @@ import { Cover, Menu, MenuItem, MenuSep, Modal, Field, Toggle, Segmented, Notice
 
 /** Actions for one or more songs (service or local shapes). */
 export function SongMenu({ songs, menu, onClose, onEdit, pid: pidIn, extra }) {
-  const { pid: cur, caps, fail, toast } = useApp();
+  const { pid: cur, caps, fail, toast, has } = useApp();
   const pid = pidIn || cur;
   const p = usePlayer();
   const nav = useNavigate();
@@ -40,7 +40,7 @@ export function SongMenu({ songs, menu, onClose, onEdit, pid: pidIn, extra }) {
               {s.starred ? 'Remove from favorites' : 'Add to favorites'}
             </MenuItem>
           )}
-          <MenuItem icon={Share2} onClick={() => setDialog('share')}>Share…</MenuItem>
+          {has('shares') && <MenuItem icon={Share2} onClick={() => setDialog('share')}>Share…</MenuItem>}
           {caps.files && localIds.length > 0 && onEdit && <MenuItem icon={Pencil} onClick={() => onEdit(localIds)}>Edit {many ? `${localIds.length} songs` : 'details'}</MenuItem>}
           {caps.files && !many && localIds[0] && (
             <MenuItem icon={Download} onClick={() => window.open(`/api/p/${pid}/tracks/${localIds[0]}/file?download=1`)}>Download the file</MenuItem>
@@ -101,7 +101,7 @@ export function AddToPlaylist({ songs, pid, onClose }) {
 export { ShareDialog } from './ShareDialog.jsx';
 
 /** A plain song list (album, playlist, search results). */
-export function SongList({ songs, pid: pidIn, showCover = true, showAlbum = true, numbered = 'track', onReorder, onRemove, onEdit }) {
+export function SongList({ songs, pid: pidIn, showCover = true, showAlbum = true, numbered = 'index', onReorder, onRemove, onEdit }) {
   const { pid: cur } = useApp();
   const pid = pidIn || cur;
   const p = usePlayer();

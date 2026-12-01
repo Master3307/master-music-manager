@@ -54,9 +54,33 @@ sudo tailscale set --exit-node=<home-machine-name>
 
 and use `socks5://127.0.0.1:1055`.
 
-### 4. A VPN with a SOCKS5 address
+### 4. A WireGuard VPN (Mullvad, Proton, your own …)
 
-Many VPNs publish one (Mullvad, Proton and others): paste it as it is.
+The app only takes proxy addresses, it doesn't handle WireGuard keys. The tunnel is set up on the machine, and the app then points at a proxy that leaves through it. This is done by one script, **only for the downloads**: the rest of the machine keeps its normal connection.
+
+Download the WireGuard file from your provider's account page (for Mullvad: *WireGuard configuration*), then:
+
+```bash
+sudo bash scripts/vpn-proxy.sh --wg ~/mullvad-se-got.conf       # or: sudo mmm proxy vpn --wg ~/mullvad-se-got.conf
+```
+
+It brings up the tunnel, starts a small SOCKS5 proxy as its own user, sends **only that user's traffic** through the VPN (and blocks it if the tunnel drops, so nothing leaks), checks that sites see another address, and prints `mmm proxy set socks5://127.0.0.1:1080`. Remove it with `--remove`. To use another country, download the file for another server.
+
+**Mullvad's own SOCKS5 proxy.** Mullvad also runs a SOCKS5 proxy that only answers inside its tunnel (`10.64.0.1:1080`, check their docs). `--mullvad-socks` sets that up: the tunnel only carries that one address, and you use `socks5://10.64.0.1:1080`. If you do it by hand, remember that `Table = off` makes wg-quick add **no routes**, so the file needs
+`PostUp = ip -4 route add 10.64.0.1/32 dev %i` and `AllowedIPs = 10.64.0.1/32`.
+
+**Proxmox.** Put the VPN in a small container of its own so the app's machine stays untouched, and run the script there. A container needs the tunnel device: on the Proxmox host add to `/etc/pve/lxc/<id>.conf`
+
+```
+lxc.cgroup2.devices.allow: c 10:200 rwm
+lxc.mount.entry: /dev/net/tun dev/net/tun none bind,create=file
+```
+
+and restart the container (the host kernel needs WireGuard, which any recent Proxmox has). Then use the line the script prints, with the container's address instead of `127.0.0.1`, and `--bind 0.0.0.0` so the app's machine can reach it (it then asks for a password).
+
+**Caveats.** VPN addresses are shared and well known, so YouTube sometimes flags them as much as a server address: gentle mode and your YouTube cookies still help. If the tunnel drops the proxy stops answering; with several proxies listed the app moves on to the next one.
+
+Other VPNs that publish a SOCKS5 address: paste it as it is.
 
 ### 5. A list of proxies
 

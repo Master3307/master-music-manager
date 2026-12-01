@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { NavLink, Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router';
 import {
   Settings as Cog, Palette, Library, FolderTree, FileAudio, Download, Play, Share2, Shield, User, Network, Puzzle, Archive, ScrollText, RefreshCw, Plus, Trash2, Pencil, Wifi, WifiOff,
-  HardDrive, ExternalLink, Check, Copy as CopyIcon, ArrowLeftRight, Search, TerminalSquare, PanelBottom, Music,
+  HardDrive, ExternalLink, Check, Copy as CopyIcon, ArrowLeftRight, Search, TerminalSquare, PanelBottom, Music, Blocks,
 } from 'lucide-react';
 import { SyncSettings } from './Sync.jsx';
 import { YouTubeCookies } from './Cookies.jsx';
@@ -12,7 +12,8 @@ import { previewDoc, resolvedMode } from '../../lib/theme.js';
 import { cx, ago, isEnter } from '../../lib/util.js';
 import { Field, Toggle, Notice, Segmented, Modal, Spinner, useConfirm, CopyField } from '../../components/ui.jsx';
 import { ProfileForm, useDetect } from '../../components/ProfileForm.jsx';
-import { Account, Instances, Plugin, Backup, Logs, System } from './More.jsx';
+import { Account, Plugin, Backup, Logs, System } from './More.jsx';
+import { Instances } from './Instances.jsx';
 import { ThemeStudio } from './Themes.jsx';
 import { SettingsSearch, useFindHighlight } from './Search.jsx';
 import { ErrorPage } from '../../components/ErrorPage.jsx';
@@ -21,16 +22,20 @@ import Storage from './Storage.jsx';
 import PlayerLayout from './PlayerLayout.jsx';
 import MidiSettings from './Midi.jsx';
 import DownloadProxy from './DownloadProxy.jsx';
+import Features from './Features.jsx';
 import { ManagedTag } from './ManagedTag.jsx';
 import { useMenus } from '../../components/menus.jsx';
 import { CssEditor } from '../../components/CssEditor.jsx';
 import { useLayout, setLayout, resetLayout, HIDEABLE } from '../../lib/layout.js';
 
+// Settings pages that belong to a feature (Settings → Features): gone with it.
+const NAV_FEATURE = { midi: 'midi', terminal: 'terminal', instances: 'federation', sync: 'federation', sharing: 'shares' };
+
 const NAV_GROUPS = [
   ['You', [['look', 'Look', Palette], ['player', 'Player', Play], ['playerui', 'Player layout', PanelBottom], ['midi', 'MIDI sounds', Music], ['account', 'Account & security', User]]],
   ['Music', [['profiles', 'Libraries', Library], ['library', 'Library & naming', FolderTree], ['import', 'Import & formats', FileAudio], ['downloads', 'Downloads', Download], ['lookup', 'Lookups', Search]]],
   ['Server', [['general', 'General', Cog], ['sharing', 'Sharing', Share2], ['privacy', 'Privacy & online', Shield], ['instances', 'Linked instances', Network], ['sync', 'Keep in sync', ArrowLeftRight], ['plugin', 'Navidrome plugin', Puzzle]]],
-  ['Maintenance', [['storage', 'Storage', HardDrive], ['backup', 'Backup', Archive], ['terminal', 'Terminal', TerminalSquare], ['logs', 'Logs', ScrollText], ['system', 'System & updates', RefreshCw]]],
+  ['Maintenance', [['storage', 'Storage', HardDrive], ['features', 'Features', Blocks], ['backup', 'Backup', Archive], ['terminal', 'Terminal', TerminalSquare], ['logs', 'Logs', ScrollText], ['system', 'System & updates', RefreshCw]]],
 ];
 
 // Changes wait as drafts until you press Save (or Revert). They live outside
@@ -174,7 +179,7 @@ export function Section({ title, children, description }) {
 }
 
 export default function Settings() {
-  const { isAdmin, toast } = useApp();
+  const { isAdmin, toast, has } = useApp();
   const d = useDraftState();
   // Left by the back button with unsaved changes: they wait for you.
   const dirty = useRef(false);
@@ -187,7 +192,7 @@ export default function Settings() {
     <div className="settings" style={{ marginTop: 10 }}>
       <nav className="settings-nav" aria-label="Settings">
         {NAV_GROUPS.map(([group, items]) => {
-          const shown = items.filter(([id]) => isAdmin || ['look', 'account', 'player', 'playerui', 'midi'].includes(id));
+          const shown = items.filter(([id]) => (isAdmin || ['look', 'account', 'player', 'playerui', 'midi'].includes(id)) && (!NAV_FEATURE[id] || has(NAV_FEATURE[id])));
           return shown.length > 0 && (
             <div key={group} className="settings-nav-group">
               <span>{group}</span>
@@ -211,18 +216,19 @@ export default function Settings() {
           <Route path="import" element={<ImportSettings />} />
           <Route path="downloads" element={<DownloadSettings />} />
           <Route path="player" element={<PlayerSettings />} />
-          <Route path="sharing" element={<Sharing />} />
+          {has('shares') && <Route path="sharing" element={<Sharing />} />}
           <Route path="privacy" element={<Privacy />} />
           <Route path="lookup" element={<Lookups />} />
           <Route path="account" element={<Account />} />
-          <Route path="instances" element={<Instances />} />
-          <Route path="sync" element={<SyncSettings />} />
+          {has('federation') && <Route path="instances" element={<Instances />} />}
+          {has('federation') && <Route path="sync" element={<SyncSettings />} />}
           <Route path="plugin" element={<Plugin />} />
           <Route path="backup" element={<Backup />} />
-          <Route path="terminal" element={<Terminal />} />
+          {has('terminal') && <Route path="terminal" element={<Terminal />} />}
           <Route path="storage" element={<Storage />} />
+          <Route path="features" element={<Features />} />
           <Route path="playerui" element={<PlayerLayout />} />
-          <Route path="midi" element={<MidiSettings />} />
+          {has('midi') && <Route path="midi" element={<MidiSettings />} />}
           <Route path="logs" element={<Logs />} />
           <Route path="system" element={<System />} />
         </Routes>

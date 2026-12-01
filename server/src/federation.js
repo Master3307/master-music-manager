@@ -38,12 +38,7 @@ export function instance() {
   return inst;
 }
 
-export function lanUrls() {
-  const out = [];
-  for (const list of Object.values(os.networkInterfaces()))
-    for (const i of list || []) if (i.family === 'IPv4' && !i.internal) out.push(`http://${i.address}:${PORT}`);
-  return out;
-}
+export { lanUrls } from './lib/lan.js';
 
 const nodeRow = (id) => db.prepare('SELECT * FROM nodes WHERE id = ?').get(id);
 const modesOf = (n) => ({ catalog: true, stream: true, host: false, mirror: false, settings: false, serve: true, ...JSON.parse(n.modes || '{}') });

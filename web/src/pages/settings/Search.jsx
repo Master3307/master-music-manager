@@ -3,15 +3,17 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Search, X, CornerDownLeft } from 'lucide-react';
 import { searchSettings, PAGES } from '../../lib/settingsIndex.js';
 import { cx, isEnter } from '../../lib/util.js';
+import { useApp } from '../../lib/app.jsx';
 
 /** Find any setting by what it is called or by other words for it; opens its page and lights it up. */
 export function SettingsSearch({ admin }) {
   const nav = useNavigate();
+  const { has } = useApp();
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(0);
   const box = useRef(null);
-  const results = useMemo(() => searchSettings(q, { admin }), [q, admin]);
+  const results = useMemo(() => searchSettings(q, { admin, has }), [q, admin, has]);
   useEffect(() => setAt(0), [q]);
   // "/" jumps here, like in the rest of the app.
   useEffect(() => {

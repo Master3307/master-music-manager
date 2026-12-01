@@ -11,6 +11,7 @@ import * as settings from './settings.js';
 import * as jobs from './jobs.js';
 import * as ff from './media/ffmpeg.js';
 import * as tags from './library/tags.js';
+import { MIDI_EXT } from './midi.js';
 import * as lib from './library/index.js';
 import { targetPath, normalizeArtistTags, splitArtists } from './library/naming.js';
 import { uuid } from './lib/crypto.js';
@@ -26,7 +27,7 @@ import { cleanTitle, tidyTags } from './lib/names.js';
 import * as managed from './managed.js';
 
 const ARCHIVE = /\.(zip|rar|7z|tar|tgz|tbz2?|txz|tar\.(gz|bz2|xz|zst|lz4)|gz|bz2|xz|zst|iso|cab|lzh|arj|cpio|jar|apk)$/i;
-const MEDIA = new Set([...lib.MEDIA_EXT, ...lib.VIDEO_EXT, 'mid', 'midi', 'amr', '3ga', 'au', 'ra', 'ac3', 'dts', 'm4r', 'weba', 'spx']);
+const MEDIA = new Set([...lib.MEDIA_EXT, ...lib.VIDEO_EXT, ...MIDI_EXT, 'amr', '3ga', 'au', 'ra', 'ac3', 'dts', 'm4r', 'weba', 'spx']);
 const IMAGE = /\.(jpe?g|png|webp|gif)$/i;
 
 function itemDir(id) {

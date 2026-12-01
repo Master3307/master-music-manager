@@ -84,7 +84,7 @@ export function Albums() {
 
 export function Album() {
   const { id } = useParams();
-  const { pid, caps, fail, toast } = useApp();
+  const { pid, caps, fail, toast, has } = useApp();
   const nav = useNavigate();
   const p = usePlayer();
   const { data: a, loading, error } = useLoad(() => get(`p/${pid}/albums/${encodeURIComponent(id)}`), [pid, id]);
@@ -120,7 +120,7 @@ export function Album() {
           <div className="hero-actions">
             <PlayAll songs={songs} pid={pid} />
             <button className="btn icon" onClick={() => p.playList(shuffled(songs), 0, pid)} aria-label="Shuffle"><Shuffle /></button>
-            <button className="btn icon" onClick={() => setShare(true)} aria-label="Share"><Share2 /></button>
+            {has('shares') && <button className="btn icon" onClick={() => setShare(true)} aria-label="Share"><Share2 /></button>}
             {caps.files && localIds.length > 0 && (
               <button className="btn" onClick={() => nav(`/library?q=${encodeURIComponent(`album:"${a.name}"`)}&edit=all`)}><Pencil /> Edit</button>
             )}
@@ -137,7 +137,7 @@ export function Album() {
         </div>
       </header>
       <section className="section" style={{ marginTop: 18 }}>
-        <SongList songs={songs} pid={pid} showAlbum={false} showCover={false} onEdit={caps.files ? (ids) => nav(`/library?ids=${ids.join(',')}&edit=all`) : undefined} />
+        <SongList songs={songs} pid={pid} numbered="track" showAlbum={false} showCover={false} onEdit={caps.files ? (ids) => nav(`/library?ids=${ids.join(',')}&edit=all`) : undefined} />
       </section>
       <section className="section">
         <ExternalLinks kind="album" name={a.name} artist={a.artist} mbid={a.musicBrainzId} />
@@ -297,7 +297,7 @@ export function Favorites() {
 }
 
 export function Radio() {
-  const { pid, fail, toast, afterJob } = useApp();
+  const { pid, fail, toast, afterJob, has } = useApp();
   const menus = useMenus();
   const p = usePlayer();
   const confirm = useConfirm();
@@ -394,14 +394,14 @@ export function Radio() {
         </div>
         {raw?.canSaveOnServer && <button className="btn" onClick={() => copyFrom('fromServer')}>Keep a copy here</button>}
         {raw?.canSaveOnServer && data?.some((x) => x.local) && <button className="btn" onClick={() => copyFrom('toServer')}>Put mine on the server</button>}
-        {data?.length > 0 && (() => {
+        {has('radio-logos') && data?.length > 0 && (() => {
           const missing = data.filter((x) => !x.hasPicture).length;
           return missing > 0
             ? <button className="btn" onClick={() => findLogos(false)} disabled={logos} title="Looks for each station’s logo: the radio directory, the station’s website, the usual icon addresses"><Wand2 /> {logos ? 'Looking…' : `Find ${missing === 1 ? 'a logo' : `${missing} logos`}`}</button>
             : <button className="btn ghost" onClick={async () => { if (await confirm({ title: 'Look for every logo again?', body: 'Pictures you chose yourself are replaced too.', confirm: 'Look again' })) findLogos(true); }} disabled={logos}><Wand2 /> Redo logos</button>;
         })()}
-        <Link className="btn" to="/radio/browse"><Search /> Browse stations</Link>
-        <Link className="btn" to="/radio/history"><History /> What was played</Link>
+        {has('radio-directory') && <Link className="btn" to="/radio/browse"><Search /> Browse stations</Link>}
+        {has('radio-capture') && <Link className="btn" to="/radio/history"><History /> What was played</Link>}
         <button className="btn" onClick={() => setImp({ url: '', text: '' })}>From a playlist</button>
         <button className="btn primary" onClick={() => setEdit({ name: '', streamUrl: '', homepageUrl: '' })}><Plus /> Add a station</button>
       </div>
@@ -419,7 +419,7 @@ export function Radio() {
               menus.custom(e, r.name, [
                 { label: 'Play', icon: Play, onClick: () => p.playList([stationSong(r)], 0, pid) },
                 { label: 'Edit…', icon: Pencil, onClick: () => setEdit(r) },
-                { label: 'Share…', icon: Share2, onClick: () => setShare(r) },
+                has('shares') && { label: 'Share…', icon: Share2, onClick: () => setShare(r) },
                 r.homepageUrl && { label: 'Open the website', icon: ExternalLink, onClick: () => window.open(r.homepageUrl, '_blank', 'noopener') },
                 { label: 'Copy the stream address', icon: Copy, onClick: () => navigator.clipboard.writeText(r.streamUrl).then(() => toast('Copied')) },
                 'sep',
@@ -436,8 +436,8 @@ export function Radio() {
               {playing === r.streamUrl ? <div className="ellipsis" style={{ fontSize: 13, color: 'var(--accent)' }}>{p.playing ? 'Playing' : 'Paused'}{p.current?.radioInfo?.title ? `: ${p.current.radioInfo.title}` : ''}</div> : <div className="faint mono ellipsis" style={{ fontSize: 12 }}>{r.streamUrl}</div>}
             </div>
             {r.homepageUrl && <a className="btn icon ghost" href={r.homepageUrl} target="_blank" rel="noopener noreferrer" aria-label="Website"><ExternalLink /></a>}
-            {playing === r.streamUrl && <button className="btn small" onClick={() => window.dispatchEvent(new CustomEvent('mmm:capture'))} title="Keep a song from this station"><Disc3 /> Capture</button>}
-            <button className="btn icon ghost" onClick={() => setShare(r)} aria-label="Share"><Share2 /></button>
+            {playing === r.streamUrl && has('radio-capture') && <button className="btn small" onClick={() => window.dispatchEvent(new CustomEvent('mmm:capture'))} title="Keep a song from this station"><Disc3 /> Capture</button>}
+            {has('shares') && <button className="btn icon ghost" onClick={() => setShare(r)} aria-label="Share"><Share2 /></button>}
             <button className="btn icon ghost" onClick={() => setEdit(r)} aria-label="Edit" title="Edit, change the picture"><Pencil /></button>
             <button className="btn icon ghost danger" onClick={async () => { if (await confirm({ title: `Remove ${r.name}?`, danger: true, confirm: 'Remove' })) del(`p/${pid}/radios/${r.id}`).then(reload, fail); }} aria-label="Remove"><Trash2 /></button>
           </div>
@@ -461,10 +461,10 @@ export function Radio() {
                   <button className="btn" onClick={lookUp} disabled={!edit.name || looking} title="Find the address, website and logo online">{looking ? <Spinner size={14} /> : <Search />} Look up</button>
                 </div>
               </Field>
-              <div className="row wrap" style={{ gap: 10 }}>
+              {has('radio-logos') && <div className="row wrap" style={{ gap: 10 }}>
                 <button className="btn small" onClick={findLogo} disabled={!edit.name || !edit.streamUrl || logoBusy}>{logoBusy ? <Spinner size={13} /> : <Wand2 />} Find a logo</button>
                 {logoNote && <small className="faint">{logoNote}</small>}
-              </div>
+              </div>}
               <Field label="Stream address"><input className="input mono" value={edit.streamUrl} onChange={(e) => setEdit({ ...edit, streamUrl: e.target.value })} placeholder="https://…/stream.mp3" /></Field>
               <Field label="Website (optional)"><input className="input mono" value={edit.homepageUrl || ''} onChange={(e) => setEdit({ ...edit, homepageUrl: e.target.value })} /></Field>
             </div>

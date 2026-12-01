@@ -22,7 +22,7 @@ const STARTER = `:root {
 const LABELS = { name: 'Name', author: 'Made by', version: 'Version', description: 'Description', license: 'License', homepage: 'Website', updateURL: 'Update address', base: 'Starts from' };
 
 export function ThemeStudio({ appearance, setA, mode }) {
-  const { themes, toast, fail, isAdmin, pid } = useApp();
+  const { themes, toast, fail, isAdmin, pid, has } = useApp();
   const confirm = useConfirm();
   const dialog = useDialog();
   const [edit, setEdit] = useState(null);
@@ -76,7 +76,7 @@ export function ThemeStudio({ appearance, setA, mode }) {
                   <button className="btn icon small ghost" title="Edit" onClick={() => setEdit({ ...t })}><Pencil size={14} /></button>
                   <button className="btn icon small ghost" title="Save as a file" onClick={() => download(t)}><Download size={14} /></button>
                   <button className="btn icon small ghost" title="Copy the CSS" onClick={() => copy(t.css).then(() => toast('Copied'))}><Copy size={14} /></button>
-                  {isAdmin && <button className="btn icon small ghost" title="Share with a link (it stays up to date)" onClick={() => dialog(<ShareDialog kind="theme" refData={{ themeId: t.id }} title={t.name} pid={pid} />)}><Share2 size={14} /></button>}
+                  {isAdmin && has('shares') && <button className="btn icon small ghost" title="Share with a link (it stays up to date)" onClick={() => dialog(<ShareDialog kind="theme" refData={{ themeId: t.id }} title={t.name} pid={pid} />)}><Share2 size={14} /></button>}
                   {meta.updateURL && <button className="btn icon small ghost" title="Check for an update" onClick={() => checkUpdate(t)}><RefreshCw size={14} /></button>}
                   <button className="btn icon small ghost" title="Delete" onClick={async () => { if (await confirm({ title: `Delete ${t.name}?`, danger: true, confirm: 'Delete' })) setA({ customThemes: custom.filter((x) => x.id !== t.id), theme: appearance.theme === t.id ? 'midnight' : appearance.theme }); }}><Trash2 size={14} /></button>
                 </span>

@@ -1,3 +1,4 @@
+import { load as loadFeature } from './featureLoader.js'; // first: takes removed features' files off the computer before anything is read
 import http from 'node:http';
 // Master Music Manager: server entry point.
 import fs from 'node:fs';
@@ -14,36 +15,40 @@ import * as inbox from './inbox.js';
 import * as downloads from './downloads.js';
 import * as tools from './routes/tools.js';
 import * as browse from './routes/browse.js';
-import * as shares from './shares.js';
 import * as scrobbles from './scrobbles.js';
 import * as radio from './radio.js';
 import * as lyrics from './lyrics.js';
 import * as artists from './artists.js';
 import * as links from './links.js';
 import * as recognize from './recognize.js';
-import * as terminal from './terminal.js';
 import * as storage from './storage.js';
 import * as queues from './queues.js';
-import * as gifs from './gifs.js';
-import * as midiApi from './midiApi.js';
-import * as radioBrowse from './radioBrowse.js';
-import * as radioCapture from './radioCapture.js';
-import * as inventory from './inventory.js';
 import * as downloadProxy from './proxy.js';
 import { sendErrorPage } from './lib/errorPage.js';
-import * as federation from './federation.js';
-import * as webdav from './webdav.js';
+import { lanUrls } from './lib/lan.js';
+import * as featuresApi from './featuresApi.js';
 import * as system from './system.js';
-import * as transfer from './transfer.js';
-import * as sync from './sync.js';
 import * as cookies from './cookies.js';
 import * as detailsFrom from './detailsFrom.js';
-import * as integration from './integration.js';
 import { PLUGIN_PLAYING } from './system.js';
 import * as lookup from './lookup.js';
 import * as navidromeDb from './navidromeDb.js';
 import * as lib from './library/index.js';
 import { checkUpdate } from './system.js';
+
+// Features that can be removed from an install (features/registry.json): only what is still here is loaded.
+const shares = await loadFeature('shares', './shares.js');
+const terminal = await loadFeature('terminal', './terminal.js');
+const gifs = await loadFeature('player-pictures', './gifs.js');
+const midiApi = await loadFeature('midi', './midiApi.js');
+const radioBrowse = await loadFeature('radio-directory', './radioBrowse.js');
+const radioCapture = await loadFeature('radio-capture', './radioCapture.js');
+const inventory = await loadFeature('inventory', './inventory.js');
+const federation = await loadFeature('federation', './federation.js');
+const webdav = await loadFeature('webdav', './webdav.js');
+const transfer = await loadFeature('federation', './transfer.js');
+const sync = await loadFeature('federation', './sync.js');
+const integration = await loadFeature('integration', './integration.js');
 
 const app = express();
 app.disable('x-powered-by');
@@ -95,7 +100,7 @@ app.use((_req, res, next) => {
 });
 
 // WebDAV reads raw bodies itself, so it goes before the body parsers.
-webdav.mount(app);
+webdav?.mount(app);
 
 app.use(cookieParser());
 // Upload parts and raw image bodies are read by their routes, never by the parsers.
@@ -115,31 +120,32 @@ inbox.register(app);
 downloads.register(app);
 tools.register(app);
 browse.register(app);
-shares.register(app);
+shares?.register(app);
 scrobbles.register(app);
 lyrics.register(app);
 radio.register(app);
 artists.register(app);
 links.register(app);
 recognize.register(app);
-terminal.register(app);
+terminal?.register(app);
 storage.register(app);
 queues.register(app);
-gifs.register(app);
-midiApi.register(app);
-radioBrowse.register(app);
-radioCapture.register(app);
-inventory.register(app);
+gifs?.register(app);
+midiApi?.register(app);
+radioBrowse?.register(app);
+radioCapture?.register(app);
+inventory?.register(app);
 downloadProxy.register(app);
-federation.register(app);
-webdav.register(app);
+federation?.register(app);
+webdav?.register(app);
 system.register(app);
-transfer.register(app);
-sync.register(app);
+featuresApi.register(app);
+transfer?.register(app);
+sync?.register(app);
 cookies.register(app);
 detailsFrom.register(app);
-integration.register(app, { pluginNowPlaying: () => [...PLUGIN_PLAYING.values()].filter((x) => Date.now() - x.at < 10 * 60_000 && x.state !== 'stopped') });
-sync.registerFed(app, federation.nodeAuth, federation.modesOf);
+integration?.register(app, { pluginNowPlaying: () => [...PLUGIN_PLAYING.values()].filter((x) => Date.now() - x.at < 10 * 60_000 && x.state !== 'stopped') });
+if (sync && federation) sync.registerFed(app, federation.nodeAuth, federation.modesOf);
 lookup.register(app);
 navidromeDb.register(app);
 
@@ -180,7 +186,7 @@ app.use((err, req, res, _next) => {
 
 const server = app.listen(PORT, HOST, () => {
   log.info(`Master Music Manager ${VERSION} on http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT} (data in ${DATA_DIR})`);
-  for (const u of federation.lanUrls()) log.info(`  on your network: ${u}`);
+  for (const u of lanUrls()) log.info(`  on your network: ${u}`);
   setTimeout(() => checkUpdate().catch(() => {}), 20_000);
   auth.announceSetupCode();
 });

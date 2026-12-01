@@ -65,6 +65,9 @@ export function AppProvider({ children }) {
   }, []);
   const fail = useCallback((e) => toast(e?.message || String(e), { kind: 'error' }), [toast]);
 
+  // Which optional features this install still has (Settings → Features); everything shows until the server has answered.
+  const [features, setFeatures] = useState(null);
+  const has = useCallback((id) => !features || features.includes(id), [features]);
   const loadMe = useCallback(async () => {
     const m = await get('auth/me');
     setMe(m);
@@ -257,7 +260,12 @@ export function AppProvider({ children }) {
     });
   }, [me]);
 
+  useEffect(() => {
+    if (me) get('features').then((r) => setFeatures(r.enabled)).catch(() => {});
+  }, [me?.user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const value = {
+    features, has, reloadFeatures: () => get('features').then((r) => setFeatures(r.enabled)).catch(() => {}),
     ready, bootError, rev, tasks, task, clearActivity, me, loadMe, settings, setSettings, loadSettings, saveSetting, resetMyLook, profiles, loadProfiles, profile, pid: profile?.id, setPid, caps,
     toast, fail, toasts, jobs, logs, afterJob, watched, unwatch, putJob, themes, fields, update, setUpdate,
     isAdmin: me?.perms?.includes('manage') || false,

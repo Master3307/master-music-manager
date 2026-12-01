@@ -55,7 +55,8 @@
     "lint": "for f in $(git ls-files 'server/**/*.js' 'scripts/*.mjs'); do node --check $f || exit 1; done",
     "plugin:build": "bash plugin/build.sh",
     "brand": "node scripts/brand.mjs",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "test:features": "node scripts/check-features.mjs"
   },
   "dependencies": {
     "archiver": "^8.0.0",

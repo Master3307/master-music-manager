@@ -12,6 +12,8 @@
 #   --no-service     don't start it with the computer
 #   --no-extras      don't ask about optional tools (nothing extra is installed)
 #   --with <list>    optional tools to install without asking: recognition,midi,archives,spotdl,soundfont (comma separated)
+#   --without <ids>  leave features out (their code is not installed): midi,shares,terminal … (mmm features list)
+#   --lean           leave out sharing, radio extras, MIDI, linked instances and server tools
 #   --demo           set it up as a public demo (sandboxed, limited, resets by itself); see docs/demo.md
 #   --version <x.y.z> install this release    (the newest release; --branch master for the development version)
 #   --branch <b>     git branch              (a release, not a branch, unless given)
@@ -27,6 +29,8 @@ PORT=""
 SERVICE=1
 EXTRAS=1
 WITH=""
+WITHOUT=""
+LEAN=0
 DEMO=0
 YES=0
 UNINSTALL=0
@@ -42,6 +46,8 @@ while [ $# -gt 0 ]; do
     --no-service) SERVICE=0; shift ;;
     --no-extras) EXTRAS=0; shift ;;
     --with) WITH="$2"; shift 2 ;;
+    --without) WITHOUT="$2"; shift 2 ;;
+    --lean) LEAN=1; shift ;;
     --demo) DEMO=1; shift ;;
     --branch) BRANCH="$2"; BRANCH_SET=1; shift 2 ;;
     --version) VERSION="${2#v}"; shift 2 ;;
@@ -265,6 +271,17 @@ run_logged() {
   fi
   info "${green}✓${off} $msg"
 }
+# ---- features: everything is on unless you say otherwise; what is left out is never installed ----
+if [ "$LEAN" -eq 1 ]; then
+  node scripts/mmm.mjs features preset lean --no-build >>"$LOG" 2>&1 && ok "Lean install: sharing, radio extras, MIDI, linked instances and server tools left out" || warn "Could not leave features out; installing everything"
+elif [ -n "$WITHOUT" ]; then
+  node scripts/mmm.mjs features off ${WITHOUT//,/ } --no-build >>"$LOG" 2>&1 && ok "Left out: ${WITHOUT//,/, }" || warn "Could not leave those out (mmm features list shows the names); installing everything"
+elif [ "$YES" -eq 0 ] && [ "$HAVE_TTY" -eq 1 ] && ! ask_yn "Install every feature (recommended)? You can remove any later in Settings → Features." y; then
+  off=""
+  while IFS=$'\t' read -r fid fname _; do ask_yn "Keep: $fname?" y || off="$off $fid"; done < <(node scripts/mmm.mjs features list --plain)
+  if [ -n "$off" ]; then node scripts/mmm.mjs features off $off --no-build >>"$LOG" 2>&1 && ok "Left out:$off" || warn "Could not leave those out; installing everything"; fi
+fi
+
 # pnpm switches itself to the version in package.json (packageManager).
 step "Installing what it needs (this takes a minute)"
 run_logged "Installing the parts" pnpm install --frozen-lockfile

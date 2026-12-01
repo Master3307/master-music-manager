@@ -21,6 +21,19 @@ jobs:
         run: python3 -c "import yaml, glob; [yaml.safe_load(open(f)) for f in glob.glob('.github/workflows/*.yml')]"
       - run: pnpm test
       - run: pnpm build
+  features:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: pnpm install --frozen-lockfile
+      - name: Every feature can be taken out and put back (docs/features.md)
+        run: node scripts/check-features.mjs
   packages:
     runs-on: ubuntu-latest
     steps:

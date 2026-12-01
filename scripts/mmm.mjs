@@ -6,7 +6,8 @@ import path from 'node:path';
 import { spawn, execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import readline from 'node:readline/promises';
-import { fetchReleases, installVersion, cmpVer, STEPS } from '../server/src/updater.js';
+import { fetchReleases, installVersion, cmpVer, STEPS, run as runCmd, pnpmCmd } from '../server/src/updater.js';
+import * as F from '../server/src/features.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const env = { ...process.env };
@@ -123,6 +124,7 @@ const commands = {
   ${c.acc('mmm update')} [version]  install the newest version (or any other: it asks first), with a progress bar
   ${c.acc('mmm versions')} / ${c.acc('changelog')} [v]   every version / what changed in one
   ${c.acc('mmm proxy')} …           send downloads through a proxy (set / test / off / server / guide)
+  ${c.acc('mmm features')} …        take features out (their code is deleted) or put them back: list / off / on / preset
   ${c.acc('mmm soundfont')}         download the free General MIDI soundfont (for MIDI files)
   ${c.acc('mmm pin')} [v] / ${c.acc('unpin')}  stay on a version (no update notices) / follow new ones again
   ${c.acc('mmm scan')} [--full]     read every library folder again
@@ -219,6 +221,7 @@ const commands = {
     const bar = makeBar();
     const r = await installVersion({
       root: ROOT,
+      dataDir: DATA,
       version: target,
       backup: async () => {
         const db = path.join(DATA, 'mmm.sqlite');
@@ -259,6 +262,12 @@ const commands = {
       if (r.status) process.exit(r.status);
       return;
     }
+    if (sub === 'vpn') {
+      // Use a WireGuard VPN (Mullvad …) for downloads only: mmm proxy vpn --wg file.conf [--mullvad-socks]
+      const r = spawnSync('bash', [path.join(ROOT, 'scripts/vpn-proxy.sh'), ...args.slice(1)], { stdio: 'inherit' });
+      if (r.status) process.exit(r.status);
+      return;
+    }
     if (sub === 'guide') return console.log(fs.readFileSync(path.join(ROOT, 'docs/proxy.md'), 'utf8'));
     if (!(await running())) throw new Error('Start it first (mmm start): the proxies are kept in its settings.');
     const cur = await api('downloads/proxy');
@@ -278,7 +287,51 @@ const commands = {
       console.log(`${c.ok('✓')} ${r.proxy} answered in ${r.ms} ms. Sites see ${c.b(r.via)}${r.direct ? ` instead of ${r.direct}` : ''}${r.same ? c.bad('  (the same address: it changes nothing)') : ''}`);
       return;
     }
-    throw new Error('mmm proxy [status | set <url…> [--gentle] [--failover] | off | test [n] | server [--port 1080] | guide]');
+    throw new Error('mmm proxy [status | set <url…> [--gentle] [--failover] | off | test [n] | server [--port 1080] | vpn --wg <file> | guide]');
+  },
+  async features() {
+    const sub = args[0] || 'list';
+    const reg = F.readRegistry(ROOT);
+    const state = F.readState(DATA);
+    const ids = args.slice(1).filter((a) => !a.startsWith('-'));
+    if (sub === 'list') {
+      const rows = F.describe({ root: ROOT, dataDir: DATA });
+      if (flag('--plain')) return console.log(rows.map((r) => `${r.id}\t${r.name}\t${r.on ? 'on' : 'off'}`).join('\n'));
+      let g = '';
+      for (const r of rows) {
+        if (r.group !== g) console.log(`\n${c.b(r.group)}`);
+        g = r.group;
+        console.log(`  ${r.on ? c.ok('●') : c.dim('○')} ${r.id.padEnd(18)} ${r.name}${r.on ? '' : c.dim('  (removed)')}  ${c.dim(r.bytes ? `${(r.bytes / 1024).toFixed(0)} KB` : '')}`);
+      }
+      return console.log(c.dim('\nTake out: mmm features off <id…>   Put back: mmm features on <id…>   Choices: mmm features preset lean|everything'));
+    }
+    let change;
+    if (sub === 'off') change = { disable: ids };
+    else if (sub === 'on') change = { enable: ids };
+    else if (sub === 'all') change = { enable: state.disabled };
+    else if (sub === 'preset') {
+      const want = F.presetIds(reg, ids[0] || '');
+      if (!want) throw new Error(`Choices: ${Object.keys(F.PRESETS).join(', ')}`);
+      change = { disable: want.filter((id) => !state.disabled.includes(id)), enable: state.disabled.filter((id) => !want.includes(id)) };
+    } else throw new Error('mmm features [list | off <id…> | on <id…> | all | preset <name>] [--no-build]');
+    const bad = [...(change.disable || []), ...(change.enable || [])].filter((id) => !reg.features.some((f) => f.id === id));
+    if (bad.length) throw new Error(`No such feature: ${bad.join(', ')} (mmm features list)`);
+    const plan = F.planChange(reg, state, change);
+    if (!plan.goingOff.length && !plan.goingOn.length) return console.log('Nothing to change.');
+    console.log(`${plan.goingOff.length ? `Taking out: ${plan.goingOff.join(', ')}. ` : ''}${plan.goingOn.length ? `Putting back: ${plan.goingOn.join(', ')}.` : ''}`);
+    const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+    const bar = makeBar();
+    bar.draw(0.1, 'Fetching what comes back');
+    await F.restoreFiles({ root: ROOT, ids: plan.goingOn, version });
+    bar.draw(0.3, 'Taking out what goes');
+    F.writeState(DATA, plan.state);
+    F.applyState({ root: ROOT, dataDir: DATA });
+    if (!flag('--no-build') && fs.existsSync(path.join(ROOT, 'node_modules/.bin/vite'))) {
+      bar.draw(0.4, 'Building the web app without it');
+      const [pm, pre] = await pnpmCmd(ROOT);
+      await runCmd(pm, [...pre, 'build'], { cwd: ROOT });
+    }
+    bar.done(c.ok('✓ Done.') + ' Restart it to use the change: mmm restart');
   },
   async versions() {
     const current = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;

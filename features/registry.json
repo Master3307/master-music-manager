@@ -1,0 +1,198 @@
+{
+  "schema": 1,
+  "note": "The index of features that can be taken out of an install (Settings \u2192 Features, `mmm features`). `default: false` makes a new feature start out removed on installs and updates; the choice of an install is features.json in its data folder. `stubs` are tiny stand-ins put where a removed file is imported by the rest of the app.",
+  "features": [
+    {
+      "id": "midi",
+      "name": "MIDI files",
+      "group": "Music extras",
+      "description": "Play MIDI files with a soundfont, edit them in a piano roll, tag and find them like songs.",
+      "since": "1.5.0",
+      "server": [
+        "server/src/midiApi.js"
+      ],
+      "files": [
+        "server/src/midi.js",
+        "server/src/midiApi.js",
+        "web/src/pages/MidiEditor.jsx",
+        "web/src/pages/settings/Midi.jsx",
+        "tests/midi.test.mjs"
+      ],
+      "stubs": {
+        "server/src/midi.js": "features/stubs/server/midi.js",
+        "web/src/pages/MidiEditor.jsx": "features/stubs/web/MidiEditor.jsx",
+        "web/src/pages/settings/Midi.jsx": "features/stubs/web/Midi.jsx"
+      },
+      "default": true
+    },
+    {
+      "id": "radio-directory",
+      "name": "Find radio stations",
+      "group": "Radio",
+      "description": "Browse the community directory of stations by country, genre or distance, and add them.",
+      "since": "1.5.0",
+      "server": [
+        "server/src/radioBrowse.js"
+      ],
+      "files": [
+        "server/src/radioBrowse.js",
+        "web/src/pages/RadioBrowse.jsx",
+        "tests/radiobrowse.test.mjs"
+      ],
+      "stubs": {
+        "web/src/pages/RadioBrowse.jsx": "features/stubs/web/RadioBrowse.jsx"
+      },
+      "default": true
+    },
+    {
+      "id": "radio-logos",
+      "name": "Station logo finder",
+      "group": "Radio",
+      "description": "Finds a logo for each radio station by itself (the directory, its website, usual icon places).",
+      "since": "1.4.0",
+      "files": [
+        "server/src/radioCovers.js",
+        "tests/radiocovers.test.mjs"
+      ],
+      "stubs": {
+        "server/src/radioCovers.js": "features/stubs/server/radioCovers.js"
+      },
+      "default": true
+    },
+    {
+      "id": "radio-capture",
+      "name": "Capture from radio",
+      "group": "Radio",
+      "description": "Keep a song a station plays: crop it, check it against the audio, and send it to the inbox. Also the list of what stations played.",
+      "since": "1.6.0",
+      "server": [
+        "server/src/radioCapture.js"
+      ],
+      "files": [
+        "server/src/radioCapture.js",
+        "web/src/components/CaptureDialog.jsx",
+        "web/src/pages/RadioHistory.jsx",
+        "tests/radiocapture.test.mjs"
+      ],
+      "stubs": {
+        "web/src/components/CaptureDialog.jsx": "features/stubs/web/CaptureDialog.jsx",
+        "web/src/pages/RadioHistory.jsx": "features/stubs/web/RadioHistory.jsx"
+      },
+      "default": true
+    },
+    {
+      "id": "shares",
+      "name": "Sharing links",
+      "group": "Sharing",
+      "description": "Public share pages with a player, artist pages and QR codes; shares from your music server are brought in too.",
+      "since": "1.0.0",
+      "server": [
+        "server/src/shares.js"
+      ],
+      "files": [
+        "server/src/shares.js",
+        "server/src/sharePage.js",
+        "web/src/pages/Shares.jsx",
+        "web/src/components/ShareDialog.jsx",
+        "tests/shares.test.mjs"
+      ],
+      "stubs": {
+        "web/src/pages/Shares.jsx": "features/stubs/web/Shares.jsx",
+        "web/src/components/ShareDialog.jsx": "features/stubs/web/ShareDialog.jsx"
+      },
+      "default": true
+    },
+    {
+      "id": "federation",
+      "name": "Linked instances and keep in sync",
+      "group": "Server tools",
+      "description": "Link several computers or servers: share song lists, play each other\u2019s songs, back each other up, and keep places in sync.",
+      "since": "1.0.0",
+      "server": [
+        "server/src/federation.js",
+        "server/src/transfer.js",
+        "server/src/sync.js"
+      ],
+      "files": [
+        "server/src/federation.js",
+        "server/src/transfer.js",
+        "server/src/sync.js",
+        "web/src/pages/settings/Instances.jsx",
+        "web/src/pages/settings/Sync.jsx"
+      ],
+      "stubs": {
+        "web/src/pages/settings/Instances.jsx": "features/stubs/web/Instances.jsx",
+        "web/src/pages/settings/Sync.jsx": "features/stubs/web/Sync.jsx"
+      },
+      "default": true
+    },
+    {
+      "id": "webdav",
+      "name": "WebDAV file access",
+      "group": "Server tools",
+      "description": "Open your libraries in a file manager, Windows Explorer or Finder, with app passwords.",
+      "since": "1.0.0",
+      "server": [
+        "server/src/webdav.js"
+      ],
+      "files": [
+        "server/src/webdav.js"
+      ],
+      "default": true
+    },
+    {
+      "id": "integration",
+      "name": "Dashboard API",
+      "group": "Server tools",
+      "description": "Read-only API keys for dashboards (Homepage, Homarr): what is playing, library numbers, new albums, search and covers.",
+      "since": "1.0.0",
+      "server": [
+        "server/src/integration.js"
+      ],
+      "files": [
+        "server/src/integration.js"
+      ],
+      "stubs": {
+        "server/src/integration.js": "features/stubs/server/integration.js"
+      },
+      "default": true
+    },
+    {
+      "id": "terminal",
+      "name": "Browser terminal",
+      "group": "Server tools",
+      "description": "The mmm command line, in the browser, for admins.",
+      "since": "1.2.0",
+      "server": [
+        "server/src/terminal.js"
+      ],
+      "files": [
+        "server/src/terminal.js",
+        "web/src/pages/settings/Terminal.jsx",
+        "tests/terminal.test.mjs"
+      ],
+      "stubs": {
+        "web/src/pages/settings/Terminal.jsx": "features/stubs/web/Terminal.jsx"
+      },
+      "default": true
+    },
+    {
+      "id": "inventory",
+      "name": "Dependency inventory",
+      "group": "Server tools",
+      "description": "Settings \u2192 Storage lists everything the project is made of, and installs or removes the optional programs.",
+      "since": "1.6.0",
+      "server": [
+        "server/src/inventory.js"
+      ],
+      "files": [
+        "server/src/inventory.js",
+        "web/src/pages/settings/Inventory.jsx"
+      ],
+      "stubs": {
+        "web/src/pages/settings/Inventory.jsx": "features/stubs/web/Inventory.jsx"
+      },
+      "default": true
+    }
+  ]
+}
