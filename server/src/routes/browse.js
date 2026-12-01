@@ -144,7 +144,7 @@ export function register(app) {
         const [artist, album] = dec(req.params.id.slice(3)).split('|');
         const songs = lib.all(p.id).filter((t) => (t.albumartist || t.artist || '') === artist && (t.album || '') === album).sort((a, b) => (a.disc || 1) - (b.disc || 1) || (a.track || 0) - (b.track || 0));
         const a = localAlbums(p).find((x) => x.id === req.params.id);
-        return { ...a, songs: songs.map(localSong) };
+        return { ...a, rating: ann(p, req, { path: req.params.id }).rating || 0, songs: songs.map(localSong) };
       }
       return svc(() => forProfile(p).album(req.params.id)).then((a) => withLocal(p, a));
     }),
@@ -191,7 +191,7 @@ export function register(app) {
         const appears = [...new Map(songs.map((t) => [`${t.albumartist || t.artist || ''}|${t.album || ''}`, t])).values()].map((t) => localAlbums(p).find((a) => a.id === `la:${enc(`${t.albumartist || t.artist || ''}|${t.album || ''}`)}`)).filter((a) => a && !ownIds.has(a.id));
         const annMap = new Map(db.prepare('SELECT * FROM local_annotations WHERE profile_id = ? AND user_key = ?').all(p.id, userKey(req)).map((a) => [a.track_path, a]));
         const sorted = songs.slice().sort((a, b) => (annMap.get(b.path)?.play_count || 0) - (annMap.get(a.path)?.play_count || 0) || String(a.album).localeCompare(String(b.album)) || (a.track || 0) - (b.track || 0));
-        return { id: req.params.id, name, albums: own, appearsOn: appears, top: sorted.map((t) => localSong(t, annMap.get(t.path))), songCount: songs.length, info: null, local: true };
+        return { id: req.params.id, name, rating: ann(p, req, { path: req.params.id }).rating || 0, albums: own, appearsOn: appears, top: sorted.map((t) => localSong(t, annMap.get(t.path))), songCount: songs.length, info: null, local: true };
       }
       return svc(() => forProfile(p).artist(req.params.id));
     }),
@@ -290,6 +290,10 @@ export function register(app) {
       const p = prof(req);
       const id = String(req.body.id);
       const rating = Math.max(0, Math.min(5, Number(req.body.rating) || 0));
+      if (/^l[ar]:/.test(id)) {
+        setAnn(p, req, { path: id }, { rating });
+        return { ok: true };
+      }
       if (isLocalId(id)) {
         const t = lib.byId(p.id, id.replace(/^l:/, ''));
         if (t?.remoteId && hasService(p)) await svc(() => forProfile(p).rate(t.remoteId, rating));

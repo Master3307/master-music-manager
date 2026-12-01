@@ -126,7 +126,7 @@ export default function Artist() {
             <button className="btn icon" onClick={() => setShare(true)} aria-label="Share"><Share2 /></button>
             <button className="btn" onClick={() => setEdit(true)}><Pencil /> Edit</button>
             <span className="spacer" />
-            {caps.ratings && !isLocal && <Stars value={rating} onChange={(v) => { setRating(v); post(`p/${pid}/rate`, { id: a.id, rating: v }).catch(fail); }} />}
+            {caps.ratings && <Stars value={rating} onChange={(v) => { setRating(v); post(`p/${pid}/rate`, { id: a.id, rating: v }).catch(fail); }} />}
             {caps.favorites && !isLocal && (
               <button className={cx('btn icon ghost', starred && 'on')} onClick={() => { setStarred(!starred); post(`p/${pid}/star`, { ids: [a.id], type: 'artist', on: !starred }).then(() => toast(starred ? 'Removed from favorites' : 'Added to favorites'), fail); }} aria-label="Favorite">
                 <Heart fill={starred ? 'currentColor' : 'none'} />

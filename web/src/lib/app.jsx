@@ -26,7 +26,7 @@ export function capsOf(profile) {
     offline: hasService && profile.status?.online === false,
     playlists: true,
     favorites: hasService && f.favorites,
-    ratings: hasService && f.ratings,
+    ratings: hasService ? f.ratings : hasFolder,
     radio: hasService && f.radio,
     shares: true,
     serviceShares: hasService && f.shares,

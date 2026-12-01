@@ -123,7 +123,7 @@ export function Album() {
               <button className="btn" onClick={() => nav(`/library?q=${encodeURIComponent(`album:"${a.name}"`)}&edit=all`)}><Pencil /> Edit</button>
             )}
             <span className="spacer" />
-            {caps.ratings && !String(a.id).startsWith('la:') && (
+            {caps.ratings && (
               <Stars value={rating} onChange={(v) => { setRating(v); post(`p/${pid}/rate`, { id: a.id, rating: v }).catch(fail); }} />
             )}
             {caps.favorites && !String(a.id).startsWith('la:') && (
