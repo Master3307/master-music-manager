@@ -58,8 +58,8 @@ export const ROLE_PERMS = {
 };
 export const ROLES = {
   admin: 'Owner rights: everything, including people and settings.',
-  user: 'Own playlists, favorites and shares. Downloads only if allowed.',
-  visitor: 'Listens and keeps personal settings. Nothing else.',
+  user: 'Own playlists, favorites, shares, and their own listening history and stats. Downloads only if allowed.',
+  visitor: 'Can browse and listen. Keeps no history, stats, playlists or favorites.',
 };
 export function permsOf(user) {
   if (!user) return [];
@@ -74,7 +74,8 @@ const RULES = [
   [/.*/, /^\/api\/(auth\/|health$|plugin\/|fed\/)/, 'open'],
   [/.*/, /^\/api\/account\//, 'self'],
   [/^POST$/, /^\/api\/download-requests$/, 'self'],
-  [/^GET$/, /^\/api\/(settings|profiles|library\/fields|themes|smart\/fields|editor\/ops|links\/|recognize\/providers|lyrics\/providers|export\/formats|downloads\/sources|update$|system$|events$|jobs|stats\/|scrobbles$|nodes\/catalog|radios|quickplay)/, L],
+  [/^GET$/, /^\/api\/(settings|profiles|library\/fields|themes|smart\/fields|editor\/ops|links\/|recognize\/providers|lyrics\/providers|export\/formats|downloads\/sources|update$|system$|events$|jobs|stats\/library\/|nodes\/catalog|radios|quickplay)/, L],
+  [/.*/, /^\/api\/(scrobbles|stats\/(listening|users))/, 'personal'], // listening history belongs to its account
   [/^GET$/, /^\/api\/p\/[^/]+\/tracks\/[^/]+\/file/, 'download'],
   [/^GET$/, /^\/api\/export\//, 'download'],
   [/^POST$/, /^\/api\/p\/[^/]+\/export\//, 'download'],

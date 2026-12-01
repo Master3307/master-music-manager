@@ -168,10 +168,17 @@ export function parse(text, name = '') {
 }
 
 /** Insert listens, skipping ones we already have (same song within 90 s). */
-export function merge(items, { profileId, username, source }) {
+/** Which listens this person may see: admins all of them, everyone else their own. */
+export function scopeOf(req) {
+  if (!req.user || req.user.role === 'admin') return null;
+  return { sql: '(user_id = ? OR (user_id IS NULL AND username = ?))', args: [req.user.id, req.user.username] };
+}
+const withScope = (sc, base = '') => (sc ? `${base ? `${base} AND ` : ''}${sc.sql}` : base);
+
+export function merge(items, { profileId, username, source, userId }) {
   const valid = items.filter((i) => i.title && i.artist && i.ts && i.ts > 946684800 && i.ts < Date.now() / 1000 + 86400);
   const near = db.prepare('SELECT title, artist FROM scrobbles WHERE ts BETWEEN ? AND ? AND (username = ? OR ? IS NULL)');
-  const ins = db.prepare('INSERT OR IGNORE INTO scrobbles (profile_id, username, ts, title, artist, album, album_artist, duration, mbid, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  const ins = db.prepare('INSERT OR IGNORE INTO scrobbles (profile_id, username, user_id, ts, title, artist, album, album_artist, duration, mbid, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
   let added = 0;
   let skipped = 0;
   tx(() => {
@@ -181,7 +188,7 @@ export function merge(items, { profileId, username, source }) {
         skipped++;
         continue;
       }
-      const r = ins.run(profileId ?? null, username ?? null, i.ts, String(i.title).slice(0, 500), String(i.artist).slice(0, 500), i.album ? String(i.album).slice(0, 500) : null, i.albumArtist || null, i.duration || null, i.mbid || null, source);
+      const r = ins.run(profileId ?? null, username ?? null, userId ?? null, i.ts, String(i.title).slice(0, 500), String(i.artist).slice(0, 500), i.album ? String(i.album).slice(0, 500) : null, i.albumArtist || null, i.duration || null, i.mbid || null, source);
       if (r.changes) added++;
       else skipped++;
     }
@@ -210,10 +217,10 @@ function range(period, from, to) {
   );
 }
 
-export function stats({ period = 'year', from, to, username, profileId, limit = 50 } = {}) {
+export function stats({ period = 'year', from, to, username, profileId, limit = 50, scope = null } = {}) {
   const [a, b] = range(period, from, to);
-  const where = 'ts >= ? AND ts < ?' + (username ? ' AND username = ?' : '') + (profileId ? ' AND (profile_id = ? OR profile_id IS NULL)' : '');
-  const args = [a, b, ...(username ? [username] : []), ...(profileId ? [profileId] : [])];
+  const where = 'ts >= ? AND ts < ?' + (username ? ' AND username = ?' : '') + (profileId ? ' AND (profile_id = ? OR profile_id IS NULL)' : '') + (scope ? ` AND ${scope.sql}` : '');
+  const args = [a, b, ...(username ? [username] : []), ...(profileId ? [profileId] : []), ...(scope?.args || [])];
   const rows = db.prepare(`SELECT ts, title, artist, album, album_artist, duration FROM scrobbles WHERE ${where} ORDER BY ts`).all(...args);
   // Durations: from the listen, else from the library, else 3:30.
   const lengths = new Map();
@@ -290,7 +297,7 @@ export function stats({ period = 'year', from, to, username, profileId, limit = 
   const peakHour = hourTotals.indexOf(Math.max(...hourTotals));
   const timeline = [...perDay].sort().map(([day, plays]) => ({ day, plays }));
   const prevRange = [a - (b - a), a];
-  const prevPlays = db.prepare(`SELECT COUNT(*) n FROM scrobbles WHERE ts >= ? AND ts < ?${username ? ' AND username = ?' : ''}`).get(...prevRange, ...(username ? [username] : [])).n;
+  const prevPlays = db.prepare(`SELECT COUNT(*) n FROM scrobbles WHERE ts >= ? AND ts < ?${username ? ' AND username = ?' : ''}${scope ? ` AND ${scope.sql}` : ''}`).get(...prevRange, ...(username ? [username] : []), ...(scope?.args || [])).n;
   return {
     range: { from: a, to: b, period },
     plays: rows.length,
@@ -394,8 +401,10 @@ export function register(app) {
       const limit = Math.min(Number(req.query.limit) || 100, 1000);
       const offset = Number(req.query.offset) || 0;
       const q = str(req.query.q, 200);
-      const where = q ? 'WHERE title LIKE ? OR artist LIKE ? OR album LIKE ?' : '';
-      const args = q ? [`%${q}%`, `%${q}%`, `%${q}%`] : [];
+      const sc = scopeOf(req);
+      const cond = [q && '(title LIKE ? OR artist LIKE ? OR album LIKE ?)', sc?.sql].filter(Boolean).join(' AND ');
+      const where = cond ? `WHERE ${cond}` : '';
+      const args = [...(q ? [`%${q}%`, `%${q}%`, `%${q}%`] : []), ...(sc?.args || [])];
       return {
         total: db.prepare(`SELECT COUNT(*) n FROM scrobbles ${where}`).get(...args).n,
         items: db.prepare(`SELECT * FROM scrobbles ${where} ORDER BY ts DESC LIMIT ? OFFSET ?`).all(...args, limit, offset),
@@ -406,12 +415,14 @@ export function register(app) {
     '/api/scrobbles',
     requireUser,
     json((req) => {
+      const sc = scopeOf(req);
       const ids = (req.body?.ids || []).map(Number);
       if (ids.length) {
-        tx(() => ids.forEach((id) => db.prepare('DELETE FROM scrobbles WHERE id = ?').run(id)));
+        const del = db.prepare(`DELETE FROM scrobbles WHERE id = ?${sc ? ` AND ${sc.sql}` : ''}`);
+        tx(() => ids.forEach((id) => del.run(id, ...(sc?.args || []))));
         return { removed: ids.length };
       }
-      if (req.query.source) return { removed: db.prepare('DELETE FROM scrobbles WHERE source = ?').run(String(req.query.source)).changes };
+      if (req.query.source) return { removed: db.prepare(`DELETE FROM scrobbles WHERE source = ?${sc ? ` AND ${sc.sql}` : ''}`).run(String(req.query.source), ...(sc?.args || [])).changes };
       throw httpError(400, 'Pick listens to remove');
     }),
   );
@@ -419,8 +430,9 @@ export function register(app) {
   app.post(
     '/api/scrobbles/dedupe',
     requireUser,
-    json(() => {
-      const rows = db.prepare('SELECT id, ts, title, artist FROM scrobbles ORDER BY ts').all();
+    json((req) => {
+      const sc = scopeOf(req);
+      const rows = db.prepare(`SELECT id, ts, title, artist FROM scrobbles${sc ? ` WHERE ${sc.sql}` : ''} ORDER BY ts`).all(...(sc?.args || []));
       const drop = [];
       for (let i = 1; i < rows.length; i++) {
         for (let j = i - 1; j >= 0 && rows[i].ts - rows[j].ts <= 90; j--) {
@@ -435,7 +447,7 @@ export function register(app) {
     }),
   );
 
-  app.get('/api/stats/listening', requireUser, json((req) => stats({ period: str(req.query.period, 20) || 'year', from: req.query.from, to: req.query.to, username: req.query.user || undefined, profileId: req.query.profile || undefined, limit: Math.min(Number(req.query.limit) || 50, 500) })));
+  app.get('/api/stats/listening', requireUser, json((req) => stats({ scope: scopeOf(req), period: str(req.query.period, 20) || 'year', from: req.query.from, to: req.query.to, username: scopeOf(req) ? undefined : req.query.user || undefined, profileId: req.query.profile || undefined, limit: Math.min(Number(req.query.limit) || 50, 500) })));
   app.get(
     '/api/stats/library/:pid',
     requireUser,
@@ -448,7 +460,10 @@ export function register(app) {
   app.get(
     '/api/stats/users',
     requireUser,
-    json(() => db.prepare('SELECT username, COUNT(*) plays, MIN(ts) first, MAX(ts) last FROM scrobbles GROUP BY username ORDER BY plays DESC').all()),
+    json((req) => {
+      if (scopeOf(req)) throw httpError(403, 'Only admins can compare accounts');
+      return db.prepare('SELECT username, COUNT(*) plays, MIN(ts) first, MAX(ts) last FROM scrobbles GROUP BY username ORDER BY plays DESC').all();
+    }),
   );
 
   // Import: a finished upload (any size) or a small text body.
@@ -467,7 +482,7 @@ export function register(app) {
       } else text = typeof req.body === 'string' ? req.body : '';
       if (!text) throw httpError(400, 'The file is empty');
       const parsed = parse(text, name);
-      const opts = { profileId: str(req.query.profile, 64) || null, username: str(req.query.user, 128) || null, source: str(req.query.source, 40) || parsed.format.toLowerCase().replace(/\W+/g, '-') };
+      const opts = { profileId: str(req.query.profile, 64) || null, username: str(req.query.user, 128) || null, userId: req.user.id || null, source: str(req.query.source, 40) || parsed.format.toLowerCase().replace(/\W+/g, '-') };
       if (bool(req.query.preview)) {
         return { format: parsed.format, count: parsed.items.length, sample: parsed.items.slice(0, 20), first: Math.min(...parsed.items.map((i) => i.ts || Infinity)), last: Math.max(...parsed.items.map((i) => i.ts || 0)) };
       }
@@ -485,7 +500,7 @@ export function register(app) {
       const user = str(req.body.user, 100);
       const key = str(req.body.apiKey, 100) || settings.get('privacy').lastfmKey;
       if (!user || !key) throw httpError(400, 'Enter your Last.fm user name and an API key (last.fm/api/account/create, free)');
-      return { job: jobs.start('scrobbles', `Last.fm import · ${user}`, (ctx) => lastfmImport(user, key, ctx, { username: str(req.body.as, 100) || null, profileId: req.body.profileId || null, from: req.body.from }), { userId: req.user.id }) };
+      return { job: jobs.start('scrobbles', `Last.fm import · ${user}`, (ctx) => lastfmImport(user, key, ctx, { username: str(req.body.as, 100) || null, userId: req.user.id || null, profileId: req.body.profileId || null, from: req.body.from }), { userId: req.user.id }) };
     }),
   );
 
@@ -503,7 +518,8 @@ export function register(app) {
           'scrobbles',
           `Sending listens to ${p.name}`,
           async (ctx) => {
-            const rows = db.prepare(`SELECT * FROM scrobbles WHERE ts >= ? ${sources ? `AND source IN (${sources.map(() => '?').join(',')})` : ''} ORDER BY ts`).all(since, ...(sources || []));
+            const sc = scopeOf(req);
+            const rows = db.prepare(`SELECT * FROM scrobbles WHERE ts >= ? ${sc ? `AND ${sc.sql}` : ''} ${sources ? `AND source IN (${sources.map(() => '?').join(',')})` : ''} ORDER BY ts`).all(since, ...(sc?.args || []), ...(sources || []));
             const s = forProfile(p);
             const index = new Map();
             for (const t of lib.all(p.id)) if (t.remoteId) index.set(`${norm(t.title)}|${norm(splitArtists(t.artist, settings.get('library'))[0])}`, t.remoteId);
@@ -536,7 +552,8 @@ export function register(app) {
   app.get('/api/scrobbles/export', requireUser, (req, res) => {
     const format = String(req.query.format || 'csv');
     const [a, b] = range(String(req.query.period || 'all'));
-    const rows = db.prepare('SELECT * FROM scrobbles WHERE ts >= ? AND ts < ? ORDER BY ts').all(a, b);
+    const sc = scopeOf(req);
+    const rows = db.prepare(`SELECT * FROM scrobbles WHERE ts >= ? AND ts < ?${sc ? ` AND ${sc.sql}` : ''} ORDER BY ts`).all(a, b, ...(sc?.args || []));
     const ext = { json: 'json', listenbrainz: 'jsonl', 'scrobbler-log': 'log', 'lastfm-csv': 'csv', csv: 'csv' }[format] || 'csv';
     res.attachment(format === 'scrobbler-log' ? '.scrobbler.log' : `listens.${ext}`).send(exportAs(rows, format));
   });
