@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { DATA_DIR, PATHS } from './config.js';
+import { DATA_DIR, PATHS, ROOT, PORT } from './config.js';
 import { DEMO, DEMO_LIBRARY } from './demoPrepare.js';
 import { db, now, audit } from './db.js';
 import * as settings from './settings.js';
@@ -25,10 +25,40 @@ export const LIMITS = {
 const STARTED = Date.now();
 export const resetAt = () => STARTED + LIMITS.resetHours * 3600_000;
 
+export const CATALOG = JSON.parse(fs.readFileSync(path.join(ROOT, 'demo/catalog.json'), 'utf8'));
+export const SEED_KEY = crypto.randomBytes(16).toString('hex'); // lets the demo's own start-up requests through the walls
+const DEMO_FILES = path.join(ROOT, 'demo');
+const asDataUrl = (name) => `data:image/jpeg;base64,${fs.readFileSync(path.join(DEMO_FILES, 'covers', `${name}.jpg`)).toString('base64')}`;
+const stations = new Set(CATALOG.radios.map((r) => r.streamUrl));
+
+/** The offline stand-in for the information lookup: knows the songs in "Unsorted", nothing leaves the machine. */
+async function lookup(req) {
+  const lib = await import('./library/index.js');
+  const t = req.body?.track?.id ? lib.byId(req.body.track.pid, req.body.track.id) : null;
+  const base = (t?.filename || t?.path || '').split('/').pop().toLowerCase();
+  const hit = CATALOG.unsorted.find((u) => u.file.toLowerCase() === base);
+  const empty = { fields: {}, from: {}, conflicts: [], covers: [], custom: {}, lyrics: null, current: t ? {} : null, link: null, sources: [], errors: [{ url: '', message: 'The demo only knows the songs in the "Unsorted" folder. Open one of those to try the lookup.' }] };
+  if (!hit) return empty;
+  const fields = { ...hit.answer, year: Number(hit.answer.year), track: Number(hit.answer.track) };
+  const text = fs.existsSync(path.join(DEMO_FILES, 'lyrics', `${hit.lyrics}.lrc`)) ? fs.readFileSync(path.join(DEMO_FILES, 'lyrics', `${hit.lyrics}.lrc`), 'utf8') : null;
+  return {
+    fields,
+    from: Object.fromEntries(Object.keys(fields).map((k) => [k, 'Demo catalog'])),
+    conflicts: [],
+    covers: [{ url: asDataUrl(hit.cover), from: 'Demo catalog' }],
+    custom: {},
+    lyrics: text ? { provider: 'Demo catalog', score: 100, synced: true, text } : null,
+    current: Object.fromEntries(Object.keys(fields).map((k) => [k, t?.[k] ?? null])),
+    link: null,
+    sources: [{ label: 'Demo catalog', url: null, auto: true, fields: Object.keys(fields).length }],
+    errors: [],
+  };
+}
+
 // ---------- what may be changed ----------
 const NO = { error: 'This is not available in the public demo.', demo: true };
-// Reading is allowed, except for what shows the machine or the people on it.
-const GET_DENIED = /^\/api\/(users|audit|logs|backup|terminal|startup|storage|nodes|fed|sync|plugin|integration|radios|system|versions|detect|fs|lookup|fetch-image|media|recognize|account\/(api-keys|app-passwords|2fa)|downloads\/(cookies|proxy|tools\/updates)|settings\/defaults)(\/|$)/;
+// Reading is default-deny too: only what the interface needs to browse, play and look at the mock account.
+const GET_OK = /^\/api\/(p\/|demo|health|events|ws|jobs|settings$|shares$|library\/fields$|profiles$|nodes(\/states)?$|auth\/(me|config)|themes|features$|queue|stats|scrobbles$|lyrics|smart|editor|export|inbox|uploads|trash|player-gifs|recognize\/providers|managed-tag|account\/prefs|midi\/soundfonts|radios\/stream)/;
 // Changing is only allowed here (everything else is refused).
 const WRITE_OK = [
   /^\/api\/auth\/logout$/,
@@ -42,16 +72,16 @@ const WRITE_OK = [
   /^\/api\/jobs(\/|$)/,
   /^\/api\/lyrics\/parse$/,
   /^\/api\/editor\//,
-  /^\/api\/downloads\/detect$/,
+  /^\/api\/details-from$/,
   /^\/api\/p\/[^/]+\//,
 ];
 // Even inside a library: no fetching of addresses, no stations.
-const P_DENIED = /^\/api\/p\/[^/]+\/(radios|service-scan|image\/radio|tracks\/[^/]+\/(replace-audio|canvas)|taken-out\/back)(\/|$)/;
+const P_DENIED = /^\/api\/p\/[^/]+\/(radios(\/|$)|service-scan|image\/radio|tracks\/[^/]+\/(replace-audio|canvas)|taken-out\/back)(\/|$)/;
 
 /** May this request be made in the demo? (method, path) */
 export function allowed(method, p) {
   if (!p.startsWith('/api/')) return true; // the web app, and the public share pages
-  if (method === 'GET' || method === 'HEAD') return !GET_DENIED.test(p) && !/^\/api\/p\/[^/]+\/radios(\/|$)/.test(p);
+  if (method === 'GET' || method === 'HEAD') return GET_OK.test(p) && !/^\/api\/p\/[^/]+\/(service-scan|folders|directory)(\/|$)/.test(p);
   if (P_DENIED.test(p)) return false;
   return WRITE_OK.some((re) => re.test(p));
 }
@@ -113,6 +143,9 @@ export function guard(req, res, next) {
   const p = req.path;
   // Everybody is the demo visitor (no login, no session to pile up).
   if (visitor && (!req.user || req.user.anonymous || req.user.guest)) req.user = visitor;
+  if (req.get('x-demo-seed') === SEED_KEY && isLoopback(req.socket?.remoteAddress)) return next();
+  if (req.method === 'POST' && p === '/api/details-from') return lookup(req).then((r) => res.json(r), (e) => res.status(500).json({ error: e.message }));
+  if (p === '/api/radios/stream' && !stations.has(String(req.query.url || ''))) return res.status(403).json(NO);
   if (!allowed(req.method, p)) return res.status(403).json(NO);
   const ip = clientIp(req);
   const slow = (r) => res.set('Retry-After', String(r.retryAfter)).status(429).json({ error: `Slow down: the demo is shared by everybody. Try again in ${r.retryAfter} s.`, demo: true });
@@ -210,17 +243,19 @@ async function seedAccount() {
   // An owner nobody can log in as (a long random password nobody sees), so the app never offers its first-run setup.
   db.prepare("INSERT INTO users (id, username, display_name, password_hash, role, provider, created_at) VALUES (?, 'owner', 'Owner', ?, 'admin', 'local', ?)").run(admin, await hashPassword(unusable()), now());
   const id = crypto.randomUUID();
-  db.prepare("INSERT INTO users (id, username, display_name, password_hash, role, provider, perms, created_at) VALUES (?, 'demo', 'Demo visitor', ?, 'user', 'local', ?, ?)").run(id, await hashPassword(unusable()), JSON.stringify(['manage', 'download']), now());
+  db.prepare("INSERT INTO users (id, username, display_name, password_hash, role, provider, perms, created_at) VALUES (?, 'demo', 'Demo visitor', ?, 'admin', 'local', ?, ?)").run(id, await hashPassword(unusable()), '[]', now()); // admin so every page shows; the walls above are what holds
   const pid = crypto.randomUUID();
   db.prepare("INSERT INTO profiles (id, name, kind, local_path, options, owner_id, created_at, sort) VALUES (?, 'Demo library', 'local', ?, '{}', NULL, ?, 1)").run(pid, DEMO_LIBRARY, now());
   settings.set('setupDone', true);
   settings.set('auth', { required: false, guestAccess: 'listen' });
-  settings.set('privacy', { fullLocal: true, updateCheck: false, musicbrainz: false, coverSearch: false, lyrics: false, lastfm: false }); // nothing leaves this machine
-  settings.set('shares', { siteName: 'Master Music Manager demo' });
+  settings.set('privacy', { fullLocal: false, updateCheck: false, musicbrainz: false, coverSearch: false, lyrics: false, lastfm: false }); // no lookups out; only the walls' allow-list reaches the radio streams
+  settings.set('shares', { siteName: 'Demo Master Music Manager' });
   if (process.env.MMM_DEMO_URL) settings.set('public', { url: process.env.MMM_DEMO_URL });
   const profile = db.prepare('SELECT * FROM profiles WHERE id = ?').get(pid);
   await jobs.wait(lib.scan(profile, { full: true }));
   loadVisitor();
+  const { seedMock } = await import('./demoSeed.js');
+  await seedMock({ profile, userId: visitor.id, username: 'demo', port: PORT });
   const songs = db.prepare('SELECT COUNT(*) n FROM tracks WHERE profile_id = ?').get(pid).n;
   audit(admin, 'demo.seed', { songs });
   log.info(`Demo ready: ${songs} songs, resets at ${new Date(resetAt()).toISOString()}`);

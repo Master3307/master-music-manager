@@ -1272,3 +1272,9 @@ button, a, input, select, textarea, label { touch-action: manipulation; }
 .feat-row input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
 .feat-row.off b { color: var(--text-3); }
 .feat-bar { position: sticky; bottom: 12px; display: flex; align-items: center; gap: 10px; padding: 12px 16px; margin-top: 14px; border-radius: 16px; background: color-mix(in oklab, var(--surface) 88%, transparent); border: 1px solid var(--line); backdrop-filter: blur(16px); }
+
+/* Public demo: pages that can't be changed are shown greyed out */
+.demo-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.demo-locked { opacity: .5; filter: grayscale(.6); pointer-events: none; user-select: none; }
+.settings-nav a.locked { color: var(--text-3); }
+.settings-nav a .lock { margin-left: auto; opacity: .7; }

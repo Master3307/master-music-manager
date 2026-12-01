@@ -1,0 +1,236 @@
+{
+  "artist": "Kevin MacLeod",
+  "tracks": [
+    {
+      "src": "Carefree",
+      "album": "Feel Good Mix",
+      "n": 1,
+      "year": 2019,
+      "genre": "Pop",
+      "cover": "feel-good",
+      "lyrics": "carefree"
+    },
+    {
+      "src": "Wallpaper",
+      "album": "Feel Good Mix",
+      "n": 2,
+      "year": 2019,
+      "genre": "Pop",
+      "cover": "feel-good",
+      "lyrics": "wallpaper"
+    },
+    {
+      "src": "Newer Wave",
+      "album": "Feel Good Mix",
+      "n": 3,
+      "year": 2019,
+      "genre": "Electronic",
+      "cover": "feel-good"
+    },
+    {
+      "src": "Sneaky Snitch",
+      "album": "Sneaky Business",
+      "n": 1,
+      "year": 2021,
+      "genre": "Cinematic",
+      "cover": "sneaky-business",
+      "lyrics": "sneaky"
+    },
+    {
+      "src": "Investigations",
+      "album": "Sneaky Business",
+      "n": 2,
+      "year": 2021,
+      "genre": "Cinematic",
+      "cover": "sneaky-business"
+    },
+    {
+      "src": "Fluffing a Duck",
+      "album": "Sneaky Business",
+      "n": 3,
+      "year": 2021,
+      "genre": "Comedy",
+      "cover": "sneaky-business"
+    },
+    {
+      "src": "Local Forecast - Elevator",
+      "album": "Elevator Hits",
+      "n": 1,
+      "year": 2017,
+      "genre": "Easy Listening",
+      "cover": "elevator-hits"
+    },
+    {
+      "src": "Monkeys Spinning Monkeys",
+      "album": "Elevator Hits",
+      "n": 2,
+      "year": 2017,
+      "genre": "Easy Listening",
+      "cover": "elevator-hits"
+    }
+  ],
+  "unsorted": [
+    {
+      "file": "Untitled recording 1.mp3",
+      "from": "Wallpaper",
+      "tags": {},
+      "answer": {
+        "title": "Morning Light",
+        "artist": "Kevin MacLeod",
+        "album": "Morning Light",
+        "year": "2020",
+        "genre": "Ambient",
+        "track": "1"
+      },
+      "cover": "morning-light",
+      "lyrics": "morning"
+    },
+    {
+      "file": "track07.mp3",
+      "from": "Local Forecast - Elevator",
+      "tags": {
+        "title": "Night Drive"
+      },
+      "answer": {
+        "title": "Night Drive",
+        "artist": "Kevin MacLeod",
+        "album": "Night Drive",
+        "year": "2020",
+        "genre": "Electronic",
+        "track": "1"
+      },
+      "cover": "night-drive"
+    },
+    {
+      "file": "Recording (2).mp3",
+      "from": "Newer Wave",
+      "tags": {
+        "artist": "Kevin MacLeod"
+      },
+      "answer": {
+        "title": "Slow Orbit",
+        "artist": "Kevin MacLeod",
+        "album": "Slow Orbit",
+        "year": "2022",
+        "genre": "Chill",
+        "track": "1"
+      },
+      "cover": "slow-orbit"
+    }
+  ],
+  "trashed": [
+    {
+      "file": "Old demo take.mp3",
+      "from": "Carefree",
+      "tags": {
+        "title": "Old demo take",
+        "artist": "Kevin MacLeod",
+        "album": "Scratch"
+      }
+    },
+    {
+      "file": "Duplicate of Carefree.mp3",
+      "from": "Carefree",
+      "tags": {
+        "title": "Carefree (copy)",
+        "artist": "Kevin MacLeod",
+        "album": "Feel Good Mix"
+      }
+    }
+  ],
+  "radios": [
+    {
+      "name": "SomaFM Groove Salad",
+      "streamUrl": "https://ice1.somafm.com/groovesalad-128-mp3",
+      "homepageUrl": "https://somafm.com/groovesalad/"
+    },
+    {
+      "name": "SomaFM Lush",
+      "streamUrl": "https://ice1.somafm.com/lush-128-mp3",
+      "homepageUrl": "https://somafm.com/lush/"
+    },
+    {
+      "name": "SomaFM Secret Agent",
+      "streamUrl": "https://ice1.somafm.com/secretagent-128-mp3",
+      "homepageUrl": "https://somafm.com/secretagent/"
+    },
+    {
+      "name": "SomaFM Drone Zone",
+      "streamUrl": "https://ice1.somafm.com/dronezone-128-mp3",
+      "homepageUrl": "https://somafm.com/dronezone/"
+    },
+    {
+      "name": "Radio Paradise",
+      "streamUrl": "https://stream.radioparadise.com/mp3-128",
+      "homepageUrl": "https://radioparadise.com/"
+    }
+  ],
+  "playlists": [
+    {
+      "name": "Morning coffee",
+      "comment": "Easy start",
+      "songs": [
+        "Carefree",
+        "Wallpaper",
+        "Local Forecast - Elevator"
+      ]
+    },
+    {
+      "name": "Heist night",
+      "comment": "Quiet footsteps",
+      "songs": [
+        "Sneaky Snitch",
+        "Investigations",
+        "Fluffing a Duck"
+      ]
+    },
+    {
+      "name": "Everything",
+      "comment": "",
+      "songs": "all"
+    }
+  ],
+  "favorites": [
+    "Carefree",
+    "Sneaky Snitch",
+    "Newer Wave",
+    "Wallpaper",
+    "Fluffing a Duck",
+    "Local Forecast - Elevator"
+  ],
+  "shares": [
+    {
+      "name": "Feel Good Mix",
+      "kind": "album",
+      "album": "Feel Good Mix",
+      "description": "Three bright ones for your day."
+    },
+    {
+      "name": "Heist night",
+      "kind": "playlist",
+      "playlist": "Heist night",
+      "description": ""
+    },
+    {
+      "name": "Sneaky Snitch",
+      "kind": "track",
+      "song": "Sneaky Snitch",
+      "description": ""
+    }
+  ],
+  "theme": {
+    "id": "demo-sunset",
+    "name": "Demo sunset"
+  },
+  "addedDaysAgo": {
+    "Feel Good Mix": 3,
+    "Sneaky Business": 15,
+    "Elevator Hits": 55,
+    "Unsorted": 1
+  },
+  "notPlayedLately": [
+    "Local Forecast - Elevator",
+    "Monkeys Spinning Monkeys",
+    "Fluffing a Duck"
+  ]
+}

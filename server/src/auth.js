@@ -310,6 +310,7 @@ export function register(app, { services }) {
         role: req.user?.role || null,
         roles: ROLES,
         required: a.required,
+        demo: process.env.MMM_DEMO === '1',
         needsAdmin: adminCount() === 0,
         methods: {
           local: a.allowLocal,

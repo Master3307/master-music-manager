@@ -38,7 +38,8 @@ export function instance() {
   return inst;
 }
 
-export { lanUrls } from './lib/lan.js';
+import { lanUrls } from './lib/lan.js';
+export { lanUrls };
 
 const nodeRow = (id) => db.prepare('SELECT * FROM nodes WHERE id = ?').get(id);
 const modesOf = (n) => ({ catalog: true, stream: true, host: false, mirror: false, settings: false, serve: true, ...JSON.parse(n.modes || '{}') });

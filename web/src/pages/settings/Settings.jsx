@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { NavLink, Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router';
 import {
   Settings as Cog, Palette, Library, FolderTree, FileAudio, Download, Play, Share2, Shield, User, Network, Puzzle, Archive, ScrollText, RefreshCw, Plus, Trash2, Pencil, Wifi, WifiOff,
-  HardDrive, ExternalLink, Check, Copy as CopyIcon, ArrowLeftRight, Search, TerminalSquare, PanelBottom, Music, Blocks,
+  HardDrive, ExternalLink, Check, Copy as CopyIcon, ArrowLeftRight, Search, TerminalSquare, PanelBottom, Music, Blocks, Lock,
 } from 'lucide-react';
 import { SyncSettings } from './Sync.jsx';
 import { YouTubeCookies } from './Cookies.jsx';
@@ -178,8 +178,14 @@ export function Section({ title, children, description }) {
   );
 }
 
+// The public demo only lets you play with these; every other page is shown, but greyed out.
+const DEMO_OPEN = ['look', 'player', 'playerui'];
+
 export default function Settings() {
-  const { isAdmin, toast, has } = useApp();
+  const { isAdmin, toast, has, me } = useApp();
+  const demo = Boolean(me?.demo);
+  const page = location.pathname.split('/')[2] || '';
+  const locked = demo && !DEMO_OPEN.includes(page);
   const d = useDraftState();
   // Left by the back button with unsaved changes: they wait for you.
   const dirty = useRef(false);
@@ -197,8 +203,8 @@ export default function Settings() {
             <div key={group} className="settings-nav-group">
               <span>{group}</span>
               {shown.map(([id, label, I]) => (
-                <NavLink key={id} to={`/settings/${id}`} className={({ isActive }) => cx(isActive && 'active')}>
-                  <I /> {label}
+                <NavLink key={id} to={`/settings/${id}`} className={({ isActive }) => cx(isActive && 'active', demo && !DEMO_OPEN.includes(id) && 'locked')}>
+                  <I /> {label}{demo && !DEMO_OPEN.includes(id) && <Lock size={12} className="lock" aria-label="locked in the demo" />}
                 </NavLink>
               ))}
             </div>
@@ -206,6 +212,8 @@ export default function Settings() {
         })}
       </nav>
       <div className="setting-list">
+        {locked && <div className="notice info" role="note" style={{ marginBottom: 12 }}><Lock size={16} /><span><b>Locked in the public demo.</b> You can look at this page, but nothing here can be changed. Install your own copy to use it.</span></div>}
+        <fieldset disabled={locked} className={cx('demo-fieldset', locked && 'demo-locked')}>
         {!isAdmin && !['look', 'player', 'playerui', 'midi', 'account', undefined, ''].includes(location.pathname.split('/')[2]) ? <ErrorPage compact code={403} /> : (
         <Routes>
           <Route index element={<Navigate to={isAdmin ? 'general' : 'look'} replace />} />
@@ -233,6 +241,7 @@ export default function Settings() {
           <Route path="system" element={<System />} />
         </Routes>
         )}
+        </fieldset>
         <SaveBar d={d} />
       </div>
     </div>

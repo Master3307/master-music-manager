@@ -10,3 +10,7 @@
 - **Privacy**: nothing leaves the machine (full-local mode), and a notice in the app says everybody shares the account.
 
 Make the seed with `node scripts/demo-seed.mjs <folder>`, then run with `MMM_DEMO=1 MMM_DEMO_LIBRARY=<library folder> MMM_DEMO_SEED=<folder> MMM_DATA_DIR=<data folder>`. `scripts/demo-install.sh` does all of it on a small Debian/Ubuntu machine or container: a user without rights, systemd with `Restart=always` and limits, a Cloudflare tunnel, and an updater that a GitHub webhook triggers.
+
+## What is in it
+
+The account looks used: three albums with covers, lyrics on three songs, favourites, playlists, six weeks of listens (some songs untouched for months, so "Not played in a while" has something to show), radio stations, items in the trash, shares that open, and a custom theme to play with. Three songs in "Unsorted" are missing their tags on purpose; open one and use the information lookup, which in the demo answers from `demo/catalog.json` and never goes online. Settings pages that could change the machine are shown greyed out. Everything is rebuilt on every start.

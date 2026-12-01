@@ -10,6 +10,7 @@ export default function DemoNotice() {
     const t = setInterval(() => get('demo').then(setD).catch(() => {}), 60_000);
     return () => clearInterval(t);
   }, []);
+  useEffect(() => { if (d?.demo && !document.title.includes(' · ')) document.title = 'Demo Master Music Manager'; }, [d]);
   if (!d?.demo) return null;
   const mins = Math.max(0, Math.round((d.resetAt - Date.now()) / 60000));
   return (

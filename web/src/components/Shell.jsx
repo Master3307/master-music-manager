@@ -202,7 +202,8 @@ export function Omnibar() {
 }
 
 function ProfilePill() {
-  const { profiles, profile, setPid, isAdmin } = useApp();
+  const { profiles, profile, setPid, isAdmin, me } = useApp();
+  const demo = Boolean(me?.demo);
   const [m, setM] = useState(null);
   const nav = useNavigate();
   if (!profile) return isAdmin ? <Link className="btn small" to="/settings/profiles"><Plus /> Add a library</Link> : null;
@@ -226,10 +227,10 @@ function ProfilePill() {
           {isAdmin && (
             <>
               <MenuSep />
-              <MenuItem icon={Plus} onClick={() => nav('/settings/profiles?add=1')}>
+              <MenuItem icon={Plus} disabled={demo} hint={demo ? 'not in the demo' : undefined} onClick={() => nav('/settings/profiles?add=1')}>
                 Add a library or server
               </MenuItem>
-              <MenuItem icon={Network} onClick={() => nav('/settings/instances')}>
+              <MenuItem icon={Network} disabled={demo} hint={demo ? 'not in the demo' : undefined} onClick={() => nav('/settings/instances')}>
                 Linked instances
               </MenuItem>
             </>
@@ -403,13 +404,13 @@ function UserButton() {
 }
 
 export function Topbar({ deckOpen, toggleDeck }) {
-  const { update } = useApp();
+  const { update, me } = useApp();
   return (
     <header className="topbar">
       <Link to="/" className="brand" aria-label="Home">
         <Logo />
         <span className="brand-name">
-          Master Music
+          {me?.demo ? 'Demo Master Music' : 'Master Music'}
           <small>Manager</small>
         </span>
       </Link>
