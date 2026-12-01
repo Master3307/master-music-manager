@@ -17,6 +17,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: for f in $(git ls-files 'server/**/*.js' 'scripts/*.mjs'); do node --check "$f"; done
       - run: bash -n install.sh
+      - name: Workflow files must be valid YAML (a broken one silently starts nothing)
+        run: python3 -c "import yaml, glob; [yaml.safe_load(open(f)) for f in glob.glob('.github/workflows/*.yml')]"
       - run: pnpm test
       - run: pnpm build
   packages:
