@@ -1,18 +1,31 @@
 {
-  "name": "master-music-manager",
-  "version": "1.6.0",
+  "name": "@master3307/master-music-manager",
+  "version": "1.6.1",
   "description": "A cheat tool for your music library: Navidrome, Jellyfin and OpenSubsonic manager, tag editor, downloader and player.",
   "license": "Apache-2.0",
   "author": "MrKoby07 (https://home.master3307.org)",
   "repository": "github:Master3307/master-music-manager",
   "homepage": "https://github.com/Master3307/master-music-manager",
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "files": [
+    "server",
+    "scripts",
+    "web/dist",
+    "web/src/lib/errorPages.js",
+    "LICENSE",
+    "NOTICE",
+    "README.md"
+  ],
   "type": "module",
   "engines": {
     "node": ">=22"
   },
   "packageManager": "pnpm@12.23.0",
   "bin": {
-    "mmm": "scripts/mmm.mjs"
+    "mmm": "scripts/mmm.mjs",
+    "master-music-manager": "scripts/serve.mjs"
   },
   "scripts": {
     "dev": "node scripts/dev.mjs",
@@ -27,7 +40,8 @@
     "test": "node --test tests/*.test.mjs",
     "lint": "for f in $(git ls-files 'server/**/*.js' 'scripts/*.mjs'); do node --check $f || exit 1; done",
     "plugin:build": "bash plugin/build.sh",
-    "brand": "node scripts/brand.mjs"
+    "brand": "node scripts/brand.mjs",
+    "prepublishOnly": "npm run build"
   },
   "dependencies": {
     "archiver": "^8.0.0",
