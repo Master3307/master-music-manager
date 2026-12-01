@@ -52,6 +52,7 @@ export const plural = (n, one, many = `${one}s`) => `${(n ?? 0).toLocaleString()
 
 export function coverUrl(pid, id, size = 300) {
   if (!id || !pid) return null;
+  if (String(id).startsWith('radio:')) return `/api/p/${pid}/image/radio/${encodeURIComponent(String(id).slice(6))}`; // a station's own picture
   return `/api/p/${pid}/cover/${encodeURIComponent(id)}${size ? `?size=${size}` : ''}`;
 }
 

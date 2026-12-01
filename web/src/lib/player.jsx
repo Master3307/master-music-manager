@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { post } from './api.js';
+import { get, post } from './api.js';
 import { coverUrl, dominantColor, store } from './util.js';
 import { useApp } from './app.jsx';
 
@@ -34,11 +34,15 @@ export function toQueueItem(s, pid) {
     artistId: s.artistId || s.artists?.[0]?.id,
     duration: s.duration,
     radio: s.radio || null,
+    station: s.radio ? s.title : undefined,
     coverArt: s.coverArt || (s.cover && s.localId ? `l:${s.localId}` : null) || (s.cover && String(s.id).startsWith('l:') ? s.id : null),
     starred: s.starred,
     rating: s.rating,
   };
 }
+
+// Radio goes through our own server: stations rarely allow direct playback in a browser.
+const srcOf = (c) => (c.radio ? `/api/radios/stream?url=${encodeURIComponent(c.radio)}` : `/api/p/${c.pid}/stream/${encodeURIComponent(streamKey(c))}`);
 
 export function PlayerProvider({ children }) {
   const { settings, toast } = useApp();
@@ -72,7 +76,31 @@ export function PlayerProvider({ children }) {
   const splitter = useRef(null);
   const analyser = useRef(null);
   const ctxRef = useRef(null);
-  const current = queue[index] || null;
+  const queueRef = useRef(queue);
+  queueRef.current = queue;
+  const base = queue[index] || null;
+  // Radio: what the station says it's playing right now replaces the station name as the title.
+  const [radioNow, setRadioNow] = useState(null);
+  const current = useMemo(() => {
+    if (!base?.radio) return base;
+    const t = radioNow?.title || '';
+    const [artist, ...rest] = t.split(' - ');
+    const hasBoth = rest.length > 0;
+    return { ...base, title: t ? (hasBoth ? rest.join(' - ') : t) : base.station || base.title, artist: hasBoth ? artist : base.station || 'Internet radio', album: t ? base.station : [radioNow?.genre, radioNow?.bitrate && `${radioNow.bitrate} kbps`].filter(Boolean).join(' · ') || 'Internet radio', radioInfo: radioNow };
+  }, [base, radioNow]);
+  useEffect(() => {
+    setRadioNow(null);
+    if (!base?.radio) return;
+    let stop = false;
+    const poll = () => get('radios/now', { url: base.radio }).then((r) => !stop && setRadioNow((o) => (JSON.stringify(o) === JSON.stringify(r) ? o : r)), () => {});
+    const t = setInterval(poll, 8000);
+    const first = setTimeout(poll, 2500);
+    return () => {
+      stop = true;
+      clearInterval(t);
+      clearTimeout(first);
+    };
+  }, [base?.uid, base?.radio]);
 
   if (!audio.current && typeof Audio !== 'undefined') {
     audio.current = new Audio();
@@ -87,6 +115,27 @@ export function PlayerProvider({ children }) {
   useEffect(() => store.set('shuffle', shuffle), [shuffle]);
   useEffect(() => store.set('repeat', repeat), [repeat]);
 
+  // A song was edited: the queue shows its new title, artist and album right away.
+  useEffect(() => {
+    const fix = (ev) => {
+      const ids = ev.detail?.ids;
+      const q = queueRef.current;
+      const mine = q.filter((s) => s.localId && (!ids || ids.includes(s.localId)));
+      if (!mine.length) return;
+      const byPid = new Map();
+      for (const s of mine) byPid.set(s.pid, [...(byPid.get(s.pid) || []), s.localId]);
+      for (const [p, list] of byPid)
+        get(`p/${p}/tracks`, { ids: [...new Set(list)].slice(0, 500).join(',') })
+          .then((r) => {
+            const fresh = new Map(r.tracks.map((t) => [t.id, t]));
+            setQueue((cur) => cur.map((s) => (s.pid === p && fresh.has(s.localId) ? { ...s, title: fresh.get(s.localId).title || s.title, artist: fresh.get(s.localId).artist ?? s.artist, album: fresh.get(s.localId).album ?? s.album, coverArt: s.coverArt } : s)));
+          })
+          .catch(() => {});
+    };
+    window.addEventListener('mmm:changed', fix);
+    return () => window.removeEventListener('mmm:changed', fix);
+  }, []);
+
   // Load the current song.
   const loadedUid = useRef(null);
   const wantPlay = useRef(false);
@@ -99,7 +148,7 @@ export function PlayerProvider({ children }) {
     const firstLoad = loadedUid.current === null;
     loadedUid.current = current.uid;
     setError(null);
-    a.src = current.radio || `/api/p/${current.pid}/stream/${encodeURIComponent(streamKey(current))}`;
+    a.src = srcOf(current);
     setTime(0);
     setDuration(current.duration || 0);
     // After a reload: back to where you were in this song, ready to go on.
@@ -288,7 +337,7 @@ export function PlayerProvider({ children }) {
           setError(`Trying again… (${n} of 2)`);
           setTimeout(() => {
             if (queue[index]?.uid !== cur.uid) return;
-            a.src = `${cur.radio || `/api/p/${cur.pid}/stream/${encodeURIComponent(streamKey(cur))}`}${cur.radio ? '' : `?retry=${n}`}`;
+            a.src = `${srcOf(cur)}${cur.radio ? `&retry=${n}` : `?retry=${n}`}`;
             if (wantPlay.current) a.play().catch(() => {});
           }, 1500 * n);
           return;
