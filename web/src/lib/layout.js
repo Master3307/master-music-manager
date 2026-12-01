@@ -24,6 +24,6 @@ export function useLayout() {
 
 /** What can be hidden: whole sections and single tabs (by address). */
 export const HIDEABLE = [
-  ['library', 'Library tools'], ['add', 'Add music'], ['stats', 'Stats'], ['share', 'Share'],
+  ['library', 'Library tools (songs, duplicates, organize …)'], ['add', 'Add music'], ['stats', 'Stats'], ['share', 'Share'],
   ['/albums', 'Albums'], ['/artists', 'Artists'], ['/genres', 'Genres'], ['/playlists', 'Playlists'], ['/favorites', 'Favorites'], ['/radio', 'Radio'], ['/folders', 'Folders'],
 ];

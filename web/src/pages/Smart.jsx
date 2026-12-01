@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Plus, Trash2, Wand2, Save, Eye, FolderTree } from 'lucide-react';
-import { useApp, useLoad } from '../lib/app.jsx';
+import { Plus, Trash2, Wand2, Save } from 'lucide-react';
+import { useApp } from '../lib/app.jsx';
 import { get, post, del } from '../lib/api.js';
-import { Field, Notice, Spinner, Empty, Segmented, useConfirm } from '../components/ui.jsx';
+import { Field, Notice, Spinner, Modal, Segmented, useConfirm } from '../components/ui.jsx';
 import { SongList } from '../components/Songs.jsx';
+import { plural } from '../lib/util.js';
 
 const OPS = {
   text: [['contains', 'contains'], ['notContains', 'does not contain'], ['is', 'is'], ['isNot', 'is not'], ['startsWith', 'starts with'], ['endsWith', 'ends with']],
@@ -90,60 +91,91 @@ function Group({ group, fields, onChange, onRemove, depth = 0 }) {
   );
 }
 
-export default function Smart() {
-  const { pid, caps, fail, toast } = useApp();
+/**
+ * Create or change a smart playlist, wherever you are: `playlist` is the one you
+ * opened (from its page or tile), nothing means a new one. Shows how many songs
+ * match as you change the rules.
+ */
+export function SmartEditor({ playlist, onClose, onSaved }) {
+  const { pid, fail, toast, caps } = useApp();
   const confirm = useConfirm();
-  const fields = useLoad(() => get('smart/fields'), []);
-  const list = useLoad(() => get(`p/${pid}/smart`), [pid]);
-  const [cur, setCur] = useState({ name: '', comment: '', path: null, rules: { all: [blankRule()], sort: 'title', order: 'asc', limit: '' } });
+  const [F, setF] = useState([]);
+  const [ready, setReady] = useState(!playlist);
+  const blank = { name: '', comment: '', path: null, rules: { all: [blankRule()], sort: 'title', order: 'asc', limit: '' } };
+  const [cur, setCur] = useState(blank);
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const r = cur.rules;
   const group = r.all ? { all: r.all } : { any: r.any || [] };
   const usesService = JSON.stringify(group).match(/loved|playcount|lastplayed|rating|dateloved/);
-  const runPreview = async () => {
-    try {
-      setPreview(await post(`p/${pid}/smart/preview`, { rules: { ...group, sort: r.sort, order: r.order, limit: r.limit ? Number(r.limit) : undefined } }));
-    } catch (e) {
-      fail(e);
-    }
-  };
+  const existing = Boolean(cur.path || cur.nativeId);
+
   useEffect(() => {
-    const t = setTimeout(runPreview, 500);
+    get('smart/fields').then(setF).catch(fail);
+    if (!playlist) return;
+    // The rules live in a file in the library (or inside Navidrome): find this playlist's.
+    get(`p/${pid}/smart`).then((list) => {
+      const mine = list.find((x) => (x.rules?.name || '') === playlist.name) || list.find((x) => x.nativeId === playlist.id);
+      const rules = mine?.rules || playlist.smart?.rules || {};
+      setCur({ name: rules.name || playlist.name, comment: rules.comment ?? playlist.comment ?? '', path: mine?.path || null, nativeId: mine?.nativeId || (mine ? undefined : playlist.id), rules: { all: rules.all, any: rules.any, sort: rules.sort, order: rules.order, limit: rules.limit || '' } });
+      setReady(true);
+    }).catch((e) => { fail(e); onClose(); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!ready) return;
+    const t = setTimeout(() => post(`p/${pid}/smart/preview`, { rules: { ...group, sort: r.sort, order: r.order, limit: r.limit ? Number(r.limit) : undefined } }).then(setPreview).catch(() => setPreview(null)), 400);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [JSON.stringify(cur.rules), pid]);
+  }, [JSON.stringify(cur.rules), pid, ready]);
+
   const save = async () => {
     setBusy(true);
     try {
       const res = await post(`p/${pid}/smart`, { name: cur.name, comment: cur.comment, path: cur.path, nativeId: cur.nativeId, rules: { ...group, sort: r.sort || undefined, order: r.order || undefined, limit: r.limit ? Number(r.limit) : undefined } });
-      toast(res.nativeId ? 'Saved in Navidrome' : `Saved as ${res.path}. ${caps.service ? 'The server picks it up with its next scan (asked for one).' : ''}`);
-      setCur({ ...cur, path: res.path || null });
-      list.reload();
+      toast(caps.service && !res.nativeId ? 'Saved. The server picks it up with its next scan.' : 'Saved');
+      onSaved?.(res);
+      onClose();
     } catch (e) {
       fail(e);
     }
     setBusy(false);
   };
-  if (!caps.files) return <Empty icon={Wand2} title="Smart playlists need the music folder">They are small files in your library that Navidrome reads. Link the folder in Settings → Libraries.</Empty>;
-  const F = fields.data || [];
+  const remove = async () => {
+    if (!(await confirm({ title: `Delete “${cur.name}”?`, body: 'The songs stay in your library.', danger: true, confirm: 'Delete' }))) return;
+    await del(`p/${pid}/smart`, cur.nativeId ? { nativeId: cur.nativeId } : { path: cur.path }).then(() => { onSaved?.(null); onClose(); }, fail);
+  };
+  if (!caps.files && !caps.native) return null;
   return (
-    <>
-      <div className="page-head">
-        <div className="grow">
-          <h1 className="page-title">Smart playlists</h1>
-          <p className="page-sub">Playlists that fill themselves from rules. Saved as Navidrome <span className="mono">.nsp</span> files in your library, so the server and every app see them.</p>
-        </div>
-        <button className="btn" onClick={() => { setCur({ name: '', comment: '', path: null, rules: { all: [blankRule()], sort: 'title', order: 'asc', limit: '' } }); setPreview(null); }}><Plus /> New</button>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 280px', gap: 20 }}>
-        <div className="col" style={{ gap: 14 }}>
+    <Modal
+      size="wide"
+      title={playlist ? 'Edit smart playlist' : 'New smart playlist'}
+      subtitle={preview ? `${plural(preview.total, 'song')} match${preview.approximate ? ' (roughly)' : ''}` : undefined}
+      onClose={onClose}
+      footer={
+        <>
+          {existing && <button className="btn ghost danger" onClick={remove}><Trash2 /> Delete</button>}
+          <span className="grow" />
+          <button className="btn ghost" onClick={onClose}>Cancel</button>
+          <button className="btn primary" onClick={save} disabled={!cur.name || busy || !ready}>{busy ? <Spinner size={14} /> : <Save />} Save</button>
+        </>
+      }
+    >
+      {!ready || !F.length ? (
+        <div className="col" aria-busy="true">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 44 }} />)}</div>
+      ) : (
+        <>
           <div className="fields two">
-            <Field label="Name"><input className="input" value={cur.name} onChange={(e) => setCur({ ...cur, name: e.target.value })} placeholder="e.g. Late night phonk" /></Field>
+            <Field label="Name"><input className="input" value={cur.name} onChange={(e) => setCur({ ...cur, name: e.target.value })} placeholder="e.g. Late night phonk" autoFocus={!playlist} /></Field>
             <Field label="Description"><input className="input" value={cur.comment} onChange={(e) => setCur({ ...cur, comment: e.target.value })} /></Field>
           </div>
-          {F.length ? <Group group={group} fields={F} onChange={(g) => setCur({ ...cur, rules: { ...g, sort: r.sort, order: r.order, limit: r.limit } })} /> : <Spinner />}
-          <div className="fields" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+          {!playlist && (
+            <div className="chips">
+              {TEMPLATES.map((t) => <button key={t.name} className="chip" onClick={() => setCur({ ...cur, name: cur.name || t.name, rules: { ...t.rules, limit: t.rules.limit || '' } })}><Wand2 /> {t.name}</button>)}
+            </div>
+          )}
+          <Group group={group} fields={F} onChange={(g) => setCur({ ...cur, rules: { ...g, sort: r.sort, order: r.order, limit: r.limit } })} />
+          <div className="fields" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
             <Field label="Sort by">
               <select className="select" value={r.sort || ''} onChange={(e) => setCur({ ...cur, rules: { ...r, sort: e.target.value } })}>
                 <option value="random">Random</option>
@@ -158,39 +190,11 @@ export default function Smart() {
             </Field>
             <Field label="At most" hint="Empty = no limit"><input className="input" type="number" min={1} value={r.limit || ''} onChange={(e) => setCur({ ...cur, rules: { ...r, limit: e.target.value } })} /></Field>
           </div>
-          {usesService && <Notice>Rules marked with · (play count, loved, rating, last played) come from the server, so the preview below ignores them.</Notice>}
-          <div className="row">
-            <button className="btn" onClick={runPreview}><Eye /> Preview</button>
-            <button className="btn primary" onClick={save} disabled={!cur.name || busy}><Save /> Save</button>
-            {cur.path && <span className="faint mono" style={{ fontSize: 12 }}><FolderTree size={13} /> {cur.path}</span>}
-          </div>
-          {preview && (
-            <section className="section" style={{ marginTop: 10 }}>
-              <div className="section-head"><h2>{preview.total} songs{preview.approximate ? ' (roughly)' : ''}</h2></div>
-              {preview.tracks.length ? <SongList songs={preview.tracks} pid={pid} numbered="index" /> : <Empty>No song matches yet.</Empty>}
-            </section>
-          )}
-        </div>
-        <aside className="col" style={{ gap: 10 }}>
-          <b>Start from an idea</b>
-          {TEMPLATES.map((t) => (
-            <button key={t.name} className="choice" style={{ padding: '10px 12px' }} onClick={() => setCur({ name: t.name, comment: '', path: null, rules: { ...t.rules, limit: t.rules.limit || '' } })}>
-              <Wand2 /><span><b>{t.name}</b></span>
-            </button>
-          ))}
-          <b style={{ marginTop: 14 }}>In your library</b>
-          {list.loading && <Spinner />}
-          {(list.data || []).map((s) => (
-            <div key={s.path || s.nativeId} className="row panel" style={{ padding: '8px 10px' }}>
-              <button className="grow menu-item" style={{ padding: 4 }} onClick={() => setCur({ name: s.rules?.name || (s.path || '').split('/').pop().replace(/\.nsp$/, ''), comment: s.rules?.comment || '', path: s.path, nativeId: s.nativeId, rules: { all: s.rules?.all, any: s.rules?.any, sort: s.rules?.sort, order: s.rules?.order, limit: s.rules?.limit || '' } })}>
-                <span className="ellipsis">{s.rules?.name || s.path}</span>{s.native && <span className="badge" style={{ marginLeft: 6 }}>in Navidrome</span>}
-              </button>
-              <button className="btn icon small ghost" aria-label="Delete" onClick={async () => { if (await confirm({ title: 'Delete this smart playlist?', danger: true, confirm: 'Delete' })) del(`p/${pid}/smart`, s.native ? { nativeId: s.nativeId } : { path: s.path }).then(list.reload, fail); }}><Trash2 /></button>
-            </div>
-          ))}
-          {list.data && !list.data.length && <p className="faint" style={{ fontSize: 13 }}>None yet.</p>}
-        </aside>
-      </div>
-    </>
+          {usesService && <Notice>Rules marked with · (play count, loved, rating, last played) come from the server, so the preview ignores them.</Notice>}
+          {preview?.tracks?.length > 0 && <SongList songs={preview.tracks.slice(0, 30)} pid={pid} numbered="index" />}
+          {preview && !preview.tracks.length && <p className="faint" style={{ margin: 0 }}>{preview.note || 'No song matches yet.'}</p>}
+        </>
+      )}
+    </Modal>
   );
 }

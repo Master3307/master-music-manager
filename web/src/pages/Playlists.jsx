@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { ErrorPage, codeOf } from '../components/ErrorPage.jsx';
 import { Plus, ListMusic, Share2, Trash2, Pencil, ImagePlus, Wand2, Shuffle, Download, Globe, Lock, Check } from 'lucide-react';
+import { useCanonicalPath } from '../lib/useLinks.js';
 import { useApp, useLoad } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { get, post, patch, del, api } from '../lib/api.js';
 import { fmtLong, plural, ago } from '../lib/util.js';
-import { Cover, Empty, Notice, Spinner, Modal, Field, Toggle, Segmented, useConfirm } from '../components/ui.jsx';
+import { Cover, Empty, Notice, Spinner, Modal, Field, Toggle, Segmented, useConfirm, Loading } from '../components/ui.jsx';
 import { SongList, PlayAll, ShareDialog } from '../components/Songs.jsx';
 import { ImageEditor } from '../components/ImageEditor.jsx';
+import { SmartEditor } from './Smart.jsx';
 import { useMenus } from '../components/menus.jsx';
 
 /** Playlist pictures come at full size so animated covers keep moving. */
@@ -19,6 +22,7 @@ export function Playlists() {
   const nav = useNavigate();
   const { data, loading, error, reload } = useLoad(() => get(`p/${pid}/playlists`), [pid]);
   const [create, setCreate] = useState(null);
+  const [smartEdit, setSmartEdit] = useState(null);
   const make = async () => {
     try {
       const pl = await post(`p/${pid}/playlists`, { name: create.name, local: create.local });
@@ -40,12 +44,12 @@ export function Playlists() {
           <h1 className="page-title">Playlists</h1>
           {data && <p className="page-sub">{plural(data.length, 'playlist')}</p>}
         </div>
-        {caps.smart && <Link className="btn" to="/smart"><Wand2 /> Smart playlist</Link>}
+        {caps.smart && <button className="btn" onClick={() => setSmartEdit({})}><Wand2 /> Smart playlist</button>}
         <Segmented value={view} onChange={setV} options={[{ value: 'grid', label: 'Covers' }, { value: 'list', label: 'List' }]} />
         <button className="btn primary" onClick={() => setCreate({ name: '', local: !caps.service })}><Plus /> New playlist</button>
       </div>
       {caps.offline && <Notice kind="warn">The server is offline; only playlists kept in Master Music Manager show.</Notice>}
-      {loading && !data && <Spinner />}
+      {loading && !data && <Loading kind="grid" rows={6} />}
       {error && <Notice kind="danger">{error.message}</Notice>}
       {data && !data.length && <Empty icon={ListMusic} title="No playlists yet">Make one, or add songs to a new playlist from any song’s menu.</Empty>}
       {view === 'list' && (
@@ -71,10 +75,11 @@ export function Playlists() {
       </div>}
       {view === 'grid' && smart.length > 0 && (
         <section className="section">
-          <div className="section-head"><h2>Smart playlists</h2><Link className="more" to="/smart">Edit rules</Link></div>
+          <div className="section-head"><h2>Smart playlists</h2></div>
           <div className="grid">
             {smart.map((pl) => (
               <Link key={pl.id} className="tile" to={`/playlist/${encodeURIComponent(pl.id)}`} onContextMenu={(e) => menus.playlist(e, pl, { onChanged: reload })}>
+                <button className="btn icon small tile-edit" aria-label={`Edit the rules of ${pl.name}`} title="Edit the rules" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setSmartEdit(pl); }}><Pencil /></button>
                 <Cover src={playlistCover(pid, pl)} icon={Wand2} />
                 <span className="t ellipsis">{pl.name}</span>
                 <span className="s">{plural(pl.songCount || 0, 'song')} · updates itself</span>
@@ -83,6 +88,7 @@ export function Playlists() {
           </div>
         </section>
       )}
+      {smartEdit && <SmartEditor playlist={smartEdit.id ? smartEdit : undefined} onClose={() => setSmartEdit(null)} onSaved={reload} />}
       {create && (
         <Modal title="New playlist" onClose={() => setCreate(null)} footer={<><button className="btn ghost" onClick={() => setCreate(null)}>Cancel</button><button className="btn primary" onClick={make} disabled={!create.name}>Create</button></>}>
           <Field label="Name"><input className="input" value={create.name} onChange={(e) => setCreate({ ...create, name: e.target.value })} autoFocus onKeyDown={(e) => e.key === 'Enter' && create.name && make()} /></Field>
@@ -107,6 +113,7 @@ export function Playlist() {
     if (!v && params.has('edit')) setParams((x) => { x.delete('edit'); return x; }, { replace: true });
   };
   const [share, setShare] = useState(false);
+  const [rules, setRules] = useState(params.get('rules') === '1');
   const [img, setImg] = useState(false);
   const [v, setV] = useState(0);
   // ?edit=1 (from a right-click menu) opens the editor once the playlist is there.
@@ -114,8 +121,9 @@ export function Playlist() {
     if (pl && params.get('edit') === '1' && !edit && !pl.smart) setEditState({ name: pl.name, comment: pl.comment || '', public: Boolean(pl.public) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pl?.id]);
-  if (loading && !pl) return <Spinner />;
-  if (error) return <Notice kind="danger">{error.message}</Notice>;
+  useCanonicalPath(pl?.name);
+  if (loading && !pl) return <Loading kind="page" />;
+  if (error) return <ErrorPage compact code={codeOf(error, true)} message={[400, 404, 422].includes(error.status) ? 'That playlist doesn’t exist, or it isn’t yours to open.' : undefined} error={error.status >= 500 ? error : undefined} />;
   if (!pl) return null;
   const songs = pl.songs || [];
   const readonly = pl.readonly || pl.smart;
@@ -172,6 +180,7 @@ export function Playlist() {
             <PlayAll songs={songs} pid={pid} />
             <button className="btn icon" onClick={() => p.playList([...songs].sort(() => Math.random() - 0.5), 0, pid)} aria-label="Shuffle"><Shuffle /></button>
             <button className="btn icon" onClick={() => setShare(true)} aria-label="Share"><Share2 /></button>
+            {pl.smart && <button className="btn" onClick={() => setRules(true)}><Pencil /> Edit rules</button>}
             {!readonly && <button className="btn" onClick={() => setEdit({ name: pl.name, comment: pl.comment || '', public: Boolean(pl.public) })}><Pencil /> Edit</button>}
             <button className="btn icon" onClick={exportM3u} aria-label="Export as M3U8" title="Export as M3U8"><Download /></button>
             <span className="spacer" />
@@ -189,7 +198,7 @@ export function Playlist() {
           </div>
         </div>
       </header>
-      {pl.smart && <div style={{ marginTop: 14 }}><Notice kind="accent" icon={Wand2}>This playlist fills itself from rules. <Link to="/smart">Change its rules</Link>.</Notice></div>}
+      
       <section className="section" style={{ marginTop: 18 }}>
         {songs.length ? (
           <SongList songs={songs} pid={pid} numbered="index" onReorder={readonly ? undefined : reorder} onRemove={readonly ? undefined : remove} onEdit={caps.files ? (ids) => nav(`/library?ids=${ids.join(',')}&edit=all`) : undefined} />
@@ -197,6 +206,7 @@ export function Playlist() {
           <Empty icon={ListMusic} title="Empty playlist">Add songs from any song’s menu (right click) → Add to a playlist.</Empty>
         )}
       </section>
+      {rules && <SmartEditor playlist={pl} onClose={() => { setRules(false); if (params.has('rules')) setParams((x) => { x.delete('rules'); return x; }, { replace: true }); }} onSaved={(r) => (r ? reload() : nav('/playlists'))} />}
       {edit && (
         <Modal
           title="Edit playlist"

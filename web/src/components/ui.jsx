@@ -31,6 +31,33 @@ export function GithubIcon(props) {
   );
 }
 
+/** What a page shows while its data loads: the shape of the content, not a spinner. */
+export function Loading({ kind = 'list', rows = 8 }) {
+  if (kind === 'grid') {
+    return (
+      <div className="grid" aria-busy="true" aria-label="Loading">
+        {Array.from({ length: rows }, (_, i) => <div key={i} className="col" style={{ gap: 8 }}><div className="skeleton" style={{ aspectRatio: '1' }} /><div className="skeleton" style={{ height: 13, width: '70%' }} /><div className="skeleton" style={{ height: 11, width: '45%' }} /></div>)}
+      </div>
+    );
+  }
+  if (kind === 'page') {
+    return (
+      <div aria-busy="true" aria-label="Loading">
+        <div className="row" style={{ gap: 24, margin: '20px 0 28px', alignItems: 'flex-end' }}>
+          <div className="skeleton" style={{ width: 200, height: 200, flex: 'none' }} />
+          <div className="col grow" style={{ gap: 12 }}><div className="skeleton" style={{ height: 12, width: 80 }} /><div className="skeleton" style={{ height: 36, width: '55%' }} /><div className="skeleton" style={{ height: 14, width: '30%' }} /></div>
+        </div>
+        <Loading rows={6} />
+      </div>
+    );
+  }
+  return (
+    <div className="load-list" aria-busy="true" aria-label="Loading">
+      {Array.from({ length: rows }, (_, i) => <div key={i} className="row" style={{ padding: '6px 10px', opacity: 1 - i * 0.08 }}><div className="skeleton" style={{ width: 40, height: 40, flex: 'none' }} /><div className="col grow" style={{ gap: 6 }}><div className="skeleton" style={{ height: 13, width: `${35 + ((i * 17) % 30)}%` }} /><div className="skeleton" style={{ height: 11, width: `${20 + ((i * 11) % 20)}%` }} /></div></div>)}
+    </div>
+  );
+}
+
 export function Spinner({ size = 18 }) {
   return <span className="spinner" style={{ width: size, height: size }} aria-label="Loading" />;
 }
@@ -126,18 +153,42 @@ export function Empty({ icon: I = Music2, title, children, action }) {
   );
 }
 
-export function Modal({ title, onClose, children, footer, size, icon }) {
+export function Modal({ title, subtitle, onClose, children, footer, size, icon }) {
+  const sheet = useRef(null);
+  const drag = useRef(null);
   useEffect(() => {
     const k = (e) => e.key === 'Escape' && onClose?.();
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [onClose]);
+  // On phones the dialog is a bottom sheet: drag the grabber or header down to dismiss it.
+  const move = (y) => {
+    const dy = Math.max(0, y - drag.current);
+    sheet.current.style.transform = `translateY(${dy}px)`;
+    sheet.current.style.transition = 'none';
+  };
+  const release = (y) => {
+    const dy = y - drag.current;
+    drag.current = null;
+    sheet.current.style.transition = '';
+    sheet.current.style.transform = '';
+    if (dy > 100 && onClose) onClose();
+  };
   return createPortal(
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
-      <div className={cx('modal', size)} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined}>
-        <div className="modal-head">
+      <div ref={sheet} className={cx('modal', size)} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined}>
+        <div
+          className="modal-head"
+          onTouchStart={(e) => { drag.current = e.touches[0].clientY; }}
+          onTouchMove={(e) => drag.current != null && move(e.touches[0].clientY)}
+          onTouchEnd={(e) => drag.current != null && release(e.changedTouches[0].clientY)}
+        >
+          <span className="grabber" aria-hidden="true" />
           {icon}
-          <h2 className="grow">{title}</h2>
+          <div className="grow">
+            <h2>{title}</h2>
+            {subtitle && <div className="modal-sub ellipsis">{subtitle}</div>}
+          </div>
           {onClose && (
             <button className="btn icon ghost" onClick={onClose} aria-label="Close">
               <X />

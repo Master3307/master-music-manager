@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Merge, Check, CircleAlert, Wand2, SkipForward, Play, Pause } from 'lucide-react';
+import { Merge, CircleAlert, Play, Pause } from 'lucide-react';
 import { useApp } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
-import { get, post, patch, api } from '../lib/api.js';
+import { get, post } from '../lib/api.js';
 import { fmtTime, fmtSize, cx, plural } from '../lib/util.js';
-import { Modal, Notice, Spinner, Toggle, Field, Empty } from './ui.jsx';
+import { Modal, Notice, Toggle, Empty } from './ui.jsx';
+import { DetailsFinder } from './DetailsFinder.jsx';
 
 /** Merge any songs into one; you pick which copy stays (the best one is suggested). */
 export function MergeDialog({ tracks, onClose, onDone }) {
@@ -76,85 +77,24 @@ export function MergeDialog({ tracks, onClose, onDone }) {
   );
 }
 
-/** One song at a time: what's missing, and what was found for it. */
+/** Walks through the songs that lack details, one finder after the other. */
 export function FillMissing({ query, onClose, onDone }) {
-  const { pid, fail, toast } = useApp();
+  const { pid, fail } = useApp();
   const [list, setList] = useState(null);
   const [i, setI] = useState(0);
-  const [found, setFound] = useState(null);
-  const [form, setForm] = useState({});
-  const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(0);
   useEffect(() => {
-    get(`p/${pid}/tracks`, { q: query || '(missing:artist OR missing:album OR missing:year OR missing:genre OR -has:cover)', limit: 500 }).then((r) => setList(r.tracks)).catch(fail);
+    get(`p/${pid}/tracks`, { q: query || '(missing:artist OR missing:album OR missing:year OR missing:genre OR -has:cover)', limit: 500 }).then((r) => setList(r.tracks)).catch((e) => { fail(e); onClose(); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const t = list?.[i];
-  useEffect(() => {
-    if (!t) return;
-    setForm({ title: t.title || '', artist: t.artist || '', album: t.album || '', year: t.year || '', genre: (t.genre || []).join('; '), track: t.track || '' });
-    setFound(null);
-    const title = t.title || (t.filename || '').replace(/\.[^.]+$/, '').replace(/^\d+[\s.-]+/, '');
-    get('lookup', { title, artist: t.artist || '', duration: t.duration }).then(setFound).catch(() => setFound([]));
-  }, [t]);
-  const next = () => setI((x) => x + 1);
-  const save = async (extra) => {
-    setBusy(true);
-    try {
-      const tags = { ...form, ...(extra?.tags || {}) };
-      tags.genre = String(tags.genre || '').split(/\s*;\s*/).filter(Boolean);
-      await patch(`p/${pid}/tracks/${t.id}`, { tags });
-      if (extra?.cover && !t.cover) await api(`p/${pid}/tracks/${t.id}/cover`, { method: 'PUT', query: { url: extra.cover } }).catch(() => {});
-      setDone((d) => d + 1);
-      next();
-    } catch (e) {
-      fail(e);
-    }
-    setBusy(false);
-  };
-  const missing = t ? ['artist', 'album', 'year', 'genre'].filter((k) => !t[k] || (Array.isArray(t[k]) && !t[k].length)).concat(t.cover ? [] : ['cover']) : [];
+  const finish = () => { if (done) onDone?.(); onClose(); };
+  if (t) return <DetailsFinder key={t.id} track={t} pid={pid} autoRun queue={{ at: i + 1, of: list.length }} onSkip={() => setI(i + 1)} onSaved={() => { setDone((d) => d + 1); setI(i + 1); }} onClose={finish} />;
   return (
-    <Modal title="Fill in missing details" icon={<Wand2 />} size="wide" onClose={() => { if (done) onDone?.(); onClose(); }}>
-      {!list && <Spinner />}
+    <Modal title="Fill in missing details" onClose={finish}>
+      {!list && <div aria-busy="true" className="col">{[0, 1, 2].map((n) => <div key={n} className="skeleton" style={{ height: 38 }} />)}</div>}
       {list && !list.length && <Empty title="Nothing is missing">Every song has an artist, album, year, genre and cover.</Empty>}
-      {list && list.length > 0 && !t && <Empty title="All done" action={<button className="btn primary" onClick={() => { onDone?.(); onClose(); }}>Close</button>}>{plural(done, 'song')} updated.</Empty>}
-      {t && (
-        <>
-          <div className="row">
-            <span className="faint">{i + 1} of {list.length} · {done} saved</span>
-            <span className="grow" />
-            {missing.map((m) => <span key={m} className="badge warn">no {m}</span>)}
-          </div>
-          <div className="mono faint ellipsis" style={{ fontSize: 12 }}>{t.path}</div>
-          <div className="fields">
-            {['title', 'artist', 'album', 'year', 'track', 'genre'].map((k) => (
-              <Field key={k} label={k === 'genre' ? 'Genre (several: separate with ;)' : k[0].toUpperCase() + k.slice(1)}>
-                <input className="input" value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} style={!t[k] || (Array.isArray(t[k]) && !t[k].length) ? { borderColor: 'color-mix(in oklab, var(--warn) 50%, transparent)' } : undefined} />
-              </Field>
-            ))}
-          </div>
-          <div>
-            <b style={{ fontSize: 13 }}>Found online</b>
-            {!found && <div className="row" style={{ marginTop: 6 }}><Spinner size={14} /> <span className="faint">Looking…</span></div>}
-            {found && !found.length && <p className="faint" style={{ margin: '6px 0' }}>Nothing found. Fill it in yourself, or skip.</p>}
-            <div className="col" style={{ gap: 6, marginTop: 6, maxHeight: 240, overflow: 'auto' }}>
-              {found?.slice(0, 5).map((c) => (
-                <div key={c.recordingId} className="row panel" style={{ padding: '6px 10px' }}>
-                  <span className={cx('badge', c.score >= 80 ? 'ok' : c.score >= 55 ? 'warn' : 'danger')}>{c.score}%</span>
-                  <span className="grow ellipsis"><b>{c.artist} – {c.title}</b> <span className="faint">{[c.album, c.year].filter(Boolean).join(' · ')}</span></span>
-                  <button className="btn small" onClick={() => setForm({ ...form, ...Object.fromEntries(Object.entries(c.tags).filter(([k]) => ['title', 'artist', 'album', 'year', 'track'].includes(k))) })}>Fill in</button>
-                  <button className="btn small primary" disabled={busy} onClick={() => save(c)}><Check /> Use and save</button>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="row">
-            <button className="btn ghost" onClick={next}><SkipForward /> Skip</button>
-            <span className="grow" />
-            <button className="btn primary" disabled={busy} onClick={() => save()}><Check /> Save and next</button>
-          </div>
-        </>
-      )}
+      {list && list.length > 0 && <Empty title="All done" action={<button className="btn primary" onClick={finish}>Close</button>}>{plural(done, 'song')} updated.</Empty>}
     </Modal>
   );
 }

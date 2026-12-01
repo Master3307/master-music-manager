@@ -4,6 +4,8 @@ import { useApp } from './lib/app.jsx';
 import { usePlayer } from './lib/player.jsx';
 import { Topbar, Rail, SubNav, Toasts, useInboxCount } from './components/Shell.jsx';
 import { Deck, Capsule } from './components/Deck.jsx';
+import { AddressSync } from './components/AddressSync.jsx';
+import { ErrorPage } from './components/ErrorPage.jsx';
 import { TourOffer } from './components/Tour.jsx';
 import { Spinner, JobDock } from './components/ui.jsx';
 import { store, cx } from './lib/util.js';
@@ -21,13 +23,13 @@ const Albums = page(() => import('./pages/Browse.jsx').then((m) => ({ default: m
 const Album = page(() => import('./pages/Browse.jsx').then((m) => ({ default: m.Album })));
 const Artists = page(() => import('./pages/Browse.jsx').then((m) => ({ default: m.Artists })));
 const Artist = page(() => import('./pages/Artist.jsx'));
+const AtArtist = page(() => import('./pages/AtArtist.jsx'));
 const Genres = page(() => import('./pages/Browse.jsx').then((m) => ({ default: m.Genres })));
 const Folders = page(() => import('./pages/Browse.jsx').then((m) => ({ default: m.Folders })));
 const Favorites = page(() => import('./pages/Browse.jsx').then((m) => ({ default: m.Favorites })));
 const Radio = page(() => import('./pages/Browse.jsx').then((m) => ({ default: m.Radio })));
 const Playlists = page(() => import('./pages/Playlists.jsx').then((m) => ({ default: m.Playlists })));
 const Playlist = page(() => import('./pages/Playlists.jsx').then((m) => ({ default: m.Playlist })));
-const SmartPlaylists = page(() => import('./pages/Smart.jsx'));
 const Library = page(() => import('./pages/Library.jsx'));
 const Duplicates = page(() => import('./pages/Duplicates.jsx'));
 const Organize = page(() => import('./pages/Tools.jsx').then((m) => ({ default: m.Organize })));
@@ -105,16 +107,16 @@ function Shell() {
               <Route path="/" element={<Home />} />
               <Route path="/search" element={<SearchPage />} />
               <Route path="/albums" element={<Albums />} />
-              <Route path="/album/:id" element={<Album />} />
+              <Route path="/album/:id/:slug?" element={<Album />} />
               <Route path="/artists" element={<Artists />} />
-              <Route path="/artist/:id" element={<Artist />} />
+              <Route path="/artist/:id/:slug?" element={<Artist />} />
               <Route path="/genres" element={<Genres />} />
               <Route path="/folders" element={<Folders />} />
               <Route path="/favorites" element={<Favorites />} />
               <Route path="/radio" element={<Radio />} />
               <Route path="/playlists" element={<Playlists />} />
-              <Route path="/playlist/:id" element={<Playlist />} />
-              <Route path="/smart" element={<SmartPlaylists />} />
+              <Route path="/playlist/:id/:slug?" element={<Playlist />} />
+              <Route path="/smart" element={<Navigate to="/playlists" replace />} />
               <Route path="/library" element={<Library />} />
               <Route path="/duplicates" element={<Duplicates />} />
               <Route path="/organize" element={<Organize />} />
@@ -129,13 +131,14 @@ function Shell() {
               <Route path="/shares" element={<Shares />} />
               <Route path="/everywhere" element={<Everywhere />} />
               <Route path="/settings/*" element={<Settings />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
+              <Route path="*" element={<Unknown />} />
             </Routes>
           </Suspense>
         </div>
       </main>
       {deck && <Deck onClose={() => setDeck(false)} />}
       {(!deck || small) && p.current && <Capsule onOpen={() => setDeck(true)} />}
+      <AddressSync />
       <Toasts />
       <TourOffer />
       <Shortcuts />
@@ -144,10 +147,27 @@ function Shell() {
   );
 }
 
+/** An address that isn't a page. /@name is an artist; anything else goes home. */
+function Unknown() {
+  const { pathname } = useLocation();
+  return pathname.startsWith('/@') ? <AtArtist /> : <ErrorPage code={404} />;
+}
+
+/** The server can't be reached: the error page, and a quiet retry every few seconds. */
+function Offline({ error }) {
+  useEffect(() => {
+    const t = setInterval(() => fetch('/api/health').then((r) => r.ok && window.location.reload()).catch(() => {}), 5000);
+    return () => clearInterval(t);
+  }, []);
+  return <ErrorPage code={error.status && error.status >= 500 ? error.status : 'offline'} error={error.status ? error : undefined} />;
+}
+
 export default function App() {
-  const { ready, me, settings, profiles } = useApp();
+  const { ready, bootError, me, settings, profiles } = useApp();
   const { pathname } = useLocation();
   if (!ready) return <div className="center-page"><Spinner size={26} /></div>;
+  // The server didn't answer at the very start: say so, and keep trying.
+  if (bootError && !me) return <Offline error={bootError} />;
   const signedIn = me?.user || me?.guest;
   if (!signedIn && pathname !== '/login') return <Navigate to="/login" replace />;
   const needsSetup = signedIn && (!settings?.setupDone || (!profiles.length && pathname !== '/setup'));

@@ -4,7 +4,7 @@ import { useApp, useLoad } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { get, post } from '../lib/api.js';
 import { fmtTime, fmtSize, plural, cx } from '../lib/util.js';
-import { Empty, Notice, Spinner, Toggle, Segmented, useConfirm, Progress } from '../components/ui.jsx';
+import { Empty, Notice, Spinner, Toggle, Segmented, useConfirm, Progress, Loading } from '../components/ui.jsx';
 
 export default function Duplicates() {
   const { pid, fail, toast, afterJob, settings, jobs } = useApp();
@@ -89,7 +89,7 @@ export default function Duplicates() {
         {exactCount > 0 && <button className="btn" onClick={mergeAllExact}><Merge /> Merge all identical</button>}
       </div>
       {settings?.duplicates?.autoMergeExact && <Notice>Identical copies are merged automatically after every check (Settings → Library).</Notice>}
-      {loading && !data && <Spinner />}
+      {loading && !data && <Loading rows={5} />}
       {error && <Notice kind="danger">{error.message}</Notice>}
       {data && !groups.length && <Empty icon={Copy} title="No duplicates found">{!scanJob ? 'Run “Check the whole library” once so identical audio can be recognized.' : 'Nice and tidy.'}</Empty>}
       <div className="col" style={{ gap: 12 }}>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { Check, ArrowLeft, Wrench, Music2, FolderTree, Sparkles, FolderOpen, Upload, Server, Headphones } from 'lucide-react';
+import { Check, ArrowLeft, Wrench, Music2, FolderTree, Download, FolderOpen, Upload, Server, Headphones } from 'lucide-react';
 import { FolderPicker } from '../components/FolderPicker.jsx';
 import { useApp } from '../lib/app.jsx';
 import { post, get } from '../lib/api.js';
@@ -261,7 +261,7 @@ export default function Setup() {
             ) : (
             <div className="choices">
               <div className="choice"><Music2 /><span><b>Library → Tracks</b><small>Every song as a table. Filter, select, edit many at once, or type commands.</small></span></div>
-              <div className="choice"><Sparkles /><span><b>Add</b><small>Paste Spotify, YouTube or SoundCloud links, drop files, folders or archives.</small></span></div>
+              <div className="choice"><Download /><span><b>Add</b><small>Paste Spotify, YouTube or SoundCloud links, drop files, folders or archives.</small></span></div>
               <div className="choice"><Wrench /><span><b>Settings</b><small>Themes, accounts, logins, the Navidrome plugin, linked computers and more.</small></span></div>
             </div>
             )}

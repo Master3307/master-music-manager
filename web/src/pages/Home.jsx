@@ -4,7 +4,7 @@ import { Play, WifiOff, FolderPlus, ImageOff, Tags, Copy, Download, Library } fr
 import { useApp, useLoad } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { get } from '../lib/api.js';
-import { Cover, Notice, Spinner, Empty } from '../components/ui.jsx';
+import { Cover, Notice, Spinner, Empty, Loading } from '../components/ui.jsx';
 import { plural, fmtLong } from '../lib/util.js';
 import { useMenus } from '../components/menus.jsx';
 import { usePins } from '../lib/pins.js';
@@ -163,7 +163,7 @@ export default function Home() {
           </div>
         </section>
       )}
-      {loading && !data && <div style={{ marginTop: 40 }}><Spinner /></div>}
+      {loading && !data && <div style={{ marginTop: 24 }}><Loading kind="grid" rows={6} /></div>}
       {error && <Notice kind="danger">{error.message}</Notice>}
       {data && (
         <>

@@ -6,7 +6,7 @@ import { usePlayer } from '../lib/player.jsx';
 import { get, post, patch } from '../lib/api.js';
 import { fmtTime, cx, copy } from '../lib/util.js';
 import { ArtistLinks, AlbumLink } from './Links.jsx';
-import { Cover, Menu, MenuItem, MenuSep, Modal, Field, Toggle, Segmented, Notice, CopyField, Spinner, useConfirm } from './ui.jsx';
+import { Cover, Menu, MenuItem, MenuSep, Modal, Field, Toggle, Segmented, Notice, CopyField, Spinner, useConfirm, Loading } from './ui.jsx';
 
 /** Actions for one or more songs (service or local shapes). */
 export function SongMenu({ songs, menu, onClose, onEdit, pid: pidIn, extra }) {
@@ -86,7 +86,7 @@ export function AddToPlaylist({ songs, pid, onClose }) {
         <input className="input" placeholder="New playlist name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && name && create()} />
         <button className="btn primary" disabled={!name} onClick={create}><Plus /> Create</button>
       </div>
-      {loading && <Spinner />}
+      {loading && <Loading />}
       <div style={{ maxHeight: 360, overflow: 'auto' }}>
         {(data || []).filter((x) => !x.readonly && !x.smart).map((pl) => (
           <button key={pl.id} className="menu-item" onClick={() => add(pl)}>
@@ -218,6 +218,7 @@ export function SongList({ songs, pid: pidIn, showCover = true, showAlbum = true
         <div
           key={`${s.id}-${i}`}
           className={cx('trow', sel.has(i) && 'sel', playingId === s.id && 'playing')}
+          data-song-id={s.id}
           style={{ gridTemplateColumns: cols, position: 'relative' }}
           onDoubleClick={() => p.playList(songs, i, pid)}
           onClick={(e) => {

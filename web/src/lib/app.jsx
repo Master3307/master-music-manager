@@ -52,6 +52,7 @@ export function AppProvider({ children }) {
   const [themes, setThemeList] = useState([]);
   const [fields, setFields] = useState(null);
   const [ready, setReady] = useState(false);
+  const [bootError, setBootError] = useState(null); // the server couldn't be reached (or broke) while starting
   const [update, setUpdate] = useState(null);
   const jobWaiters = useRef(new Map());
 
@@ -99,6 +100,7 @@ export function AppProvider({ children }) {
         }
       } catch (e) {
         console.error(e);
+        setBootError(e);
       } finally {
         setReady(true);
       }
@@ -118,6 +120,15 @@ export function AppProvider({ children }) {
   const [rev, setRev] = useState(0);
   // Things the interface does in the background (saving a song …): shown in Activity next to the server's jobs.
   const [tasks, setTasks] = useState([]);
+  /** Clear the activity list: one finished entry, or every finished one. Jobs are forgotten on the server too. */
+  const clearActivity = useCallback(async (one) => {
+    if (one) {
+      if (one.task) return setTasks((l) => l.filter((x) => x.id !== one.id));
+      return api(`jobs/${one.id}`, { method: 'DELETE' });
+    }
+    setTasks((l) => l.filter((x) => ['queued', 'running'].includes(x.status)));
+    await api('jobs', { method: 'DELETE' });
+  }, []);
   const task = useCallback(async (title, fn) => {
     const id = `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const upd = (patch) => setTasks((l) => l.map((x) => (x.id === id ? { ...x, ...patch } : x)));
@@ -177,7 +188,7 @@ export function AppProvider({ children }) {
         setRev((n) => n + 1);
         window.dispatchEvent(new CustomEvent('mmm:changed', { detail: e }));
       },
-      cleared: () => setJobs((x) => Object.fromEntries(Object.entries(x).filter(([, j]) => ['queued', 'running'].includes(j.status)))),
+      cleared: (e) => setJobs((x) => Object.fromEntries(Object.entries(x).filter(([id, j]) => (e.ids ? !e.ids.includes(id) : ['queued', 'running'].includes(j.status))))),
     });
     return () => {
       clearTimeout(batch.timer);
@@ -246,7 +257,7 @@ export function AppProvider({ children }) {
   }, [me]);
 
   const value = {
-    ready, rev, tasks, task, me, loadMe, settings, setSettings, loadSettings, saveSetting, resetMyLook, profiles, loadProfiles, profile, pid: profile?.id, setPid, caps,
+    ready, bootError, rev, tasks, task, clearActivity, me, loadMe, settings, setSettings, loadSettings, saveSetting, resetMyLook, profiles, loadProfiles, profile, pid: profile?.id, setPid, caps,
     toast, fail, toasts, jobs, logs, afterJob, watched, unwatch, putJob, themes, fields, update, setUpdate,
     isAdmin: me?.perms?.includes('manage') || false,
     can: (perm) => Boolean(me?.perms?.includes(perm)),

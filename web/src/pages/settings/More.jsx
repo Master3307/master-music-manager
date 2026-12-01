@@ -462,12 +462,24 @@ export function Logs() {
   const { data, reload } = useLoad(() => get('logs'), []);
   const [view, setView] = useState(null);
   const audit = useLoad(() => get('audit', { limit: 200 }), []);
+  const confirm = useConfirm();
   const open = async (name) => setView({ name, text: await api(`/api/logs/file?name=${encodeURIComponent(name)}&tail=400000`).catch(fail) });
+  const removeLog = async (name) => {
+    if (!(await confirm({ title: name === 'mmm.log' ? 'Empty the app log?' : `Delete ${name}?`, body: 'Logs only help to find out what went wrong. Nothing else depends on them.', danger: true, confirm: name === 'mmm.log' ? 'Empty it' : 'Delete' }))) return;
+    await del('logs/file', { name }).catch(fail);
+    reload();
+  };
+  const clearAll = async () => {
+    if (!(await confirm({ title: 'Delete all logs?', body: 'The app log is emptied and the logs of finished jobs are removed. Space used is shown under Storage.', danger: true, confirm: 'Delete them' }))) return;
+    await post('storage/clean', { what: 'logs', days: 0 }).catch(fail);
+    reload();
+  };
   return (
     <>
       <div className="page-head">
         <h1 className="page-title grow">Logs</h1>
         <a className="btn" href="/api/logs/export"><Download /> Export all</a>
+        <button className="btn ghost danger" onClick={clearAll}><Trash2 /> Delete all</button>
         <button className="btn ghost" onClick={reload}><RefreshCw /></button>
       </div>
       <Section title="Where they are" description="On the machine running Master Music Manager.">
@@ -484,6 +496,7 @@ export function Logs() {
             <span className="faint" style={{ fontSize: 12 }}>{fmtSize(f.size)} · {ago(f.modified)}</span>
             <button className="btn small ghost" onClick={() => open(f.name)}>Show</button>
             <a className="btn small ghost" href={`/api/logs/file?name=${encodeURIComponent(f.name)}&download=1`} aria-label="Download"><Download /></a>
+            <button className="btn icon small ghost danger" onClick={() => removeLog(f.name)} aria-label={`Delete ${f.name}`} title={f.name === 'mmm.log' ? 'Empty the app log' : 'Delete this log'}><Trash2 /></button>
           </div>
         ))}
       </Section>

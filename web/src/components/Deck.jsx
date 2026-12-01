@@ -5,7 +5,7 @@ import { ArtistLinks, AlbumLink } from './Links.jsx';
 import { AddToPlaylist } from './Songs.jsx';
 import {
   Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Repeat1, Volume2, Volume1, VolumeX, Heart, Maximize2, Minimize2, SlidersHorizontal, X, Trash2, GripVertical,
-  Wifi, HardDrive, Network, Moon, Bookmark, Gauge, Ban, Timer, Music2, ListMusic,
+  Wifi, HardDrive, Network, Moon, Bookmark, Gauge, Ban, Timer, Music2, ListMusic, ChevronDown,
 } from 'lucide-react';
 import { usePlayer, EQ_FREQS, EQ_PRESETS } from '../lib/player.jsx';
 import { useApp } from '../lib/app.jsx';
@@ -266,6 +266,16 @@ export function Visualizer({ style: kind = 'bars' }) {
   );
 }
 
+/** Lyrics with the visualizer moving softly behind them (Settings → Player → Show them together). */
+function LyricsStage({ big }) {
+  return (
+    <div className="lyrics-stage">
+      <div className="lyrics-stage-viz" aria-hidden="true"><Visualizer /></div>
+      <LyricsView big={big} />
+    </div>
+  );
+}
+
 // ---- up next ----
 function UpNext() {
   const p = usePlayer();
@@ -455,12 +465,22 @@ function Bookmarks() {
 export function Deck({ onClose }) {
   const p = usePlayer();
   const menus = useMenus();
-  const [tab, setTab] = useState('next');
+  const { settings } = useApp();
+  const together = settings?.player?.mergeLyricsViz === true;
+  const [tab0, setTab] = useState('next');
+  const tab = together && tab0 === 'viz' ? 'lyrics' : tab0;
   const [extras, setExtras] = useState(false);
   const [full, setFull] = useState(false);
   const cur = p.current;
+  // On a phone the player covers the screen: a bar with a close button that is always there, and a swipe down to leave.
+  const swipe = useRef(null);
   return (
-    <aside className="deck" aria-label="Player">
+    <aside className="deck" aria-label="Player" onTouchStart={(e) => { swipe.current = e.target.closest('.deck-bar, .deck-art') ? e.touches[0].clientY : null; }} onTouchEnd={(e) => { if (swipe.current != null && e.changedTouches[0].clientY - swipe.current > 90) onClose(); swipe.current = null; }}>
+      <div className="deck-bar">
+        <button className="btn icon ghost" onClick={onClose} aria-label="Close the player"><ChevronDown /></button>
+        <b className="grow">Now playing</b>
+        <button className="btn icon ghost" onClick={() => setExtras(true)} aria-label="Player extras"><SlidersHorizontal /></button>
+      </div>
       <div className="deck-top">
         <div className="deck-art" onClick={() => cur && setFull(true)} onContextMenu={(e) => menus.nowPlaying(e, { onFull: () => setFull(true), onHide: onClose })}>
           {cur ? <CanvasCover pid={cur.pid} localId={cur.localId} coverArt={cur.coverArt} /> : <div className="cover" style={{ width: '100%', height: '100%' }}><div className="ph"><Music2 /></div></div>}
@@ -489,7 +509,7 @@ export function Deck({ onClose }) {
         <Transport />
         <div className="row">
           <div className="grow"><Volume /></div>
-          <button className="btn icon small ghost" onClick={() => setExtras(true)} aria-label="Player extras" title="Speed, EQ, sleep timer and more">
+          <button className="btn icon small ghost deck-extras-inline" onClick={() => setExtras(true)} aria-label="Player extras" title="Speed, EQ, sleep timer and more">
             <SlidersHorizontal />
           </button>
           {cur && (
@@ -508,7 +528,7 @@ export function Deck({ onClose }) {
         </div>
       </div>
       <div className="deck-tabs" role="tablist">
-        {[['next', 'Up next'], ['lyrics', 'Lyrics'], ['viz', 'Visualizer'], ['marks', 'Bookmarks']].map(([id, label]) => (
+        {[['next', 'Up next'], ['lyrics', 'Lyrics'], ...(together ? [] : [['viz', 'Visualizer']]), ['marks', 'Bookmarks']].map(([id, label]) => (
           <button key={id} className={cx(tab === id && 'active')} onClick={() => setTab(id)} role="tab" aria-selected={tab === id}>
             {label}
           </button>
@@ -516,7 +536,7 @@ export function Deck({ onClose }) {
       </div>
       <div className="deck-body">
         {tab === 'next' && <UpNext />}
-        {tab === 'lyrics' && <LyricsView />}
+        {tab === 'lyrics' && (together ? <LyricsStage /> : <LyricsView />)}
         {tab === 'viz' && <Visualizer />}
         {tab === 'marks' && <Bookmarks />}
       </div>
@@ -532,6 +552,10 @@ export function Capsule({ onOpen }) {
   const bar = useRef(null);
   const [drag, setDrag] = useState(null); // 0..1 while dragging the progress bar
   const cur = p.current;
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-capsule', Boolean(cur));
+    return () => document.documentElement.removeAttribute('data-capsule');
+  }, [cur]);
   if (!cur) return null;
   const d = p.duration || cur.duration || 0;
   const at = (e) => {
@@ -551,7 +575,7 @@ export function Capsule({ onOpen }) {
       <button className="btn icon" onClick={p.prev} aria-label="Previous"><SkipBack fill="currentColor" /></button>
       <button className="btn icon play" onClick={p.toggle} aria-label={p.playing ? 'Pause' : 'Play'}>{p.playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}</button>
       <button className="btn icon" onClick={p.next} aria-label="Next"><SkipForward fill="currentColor" /></button>
-      <button className="btn icon" onClick={onOpen} aria-label="Big player" title="Big player"><Maximize2 /></button>
+      <button className="btn icon max-sm" onClick={onOpen} aria-label="Big player" title="Big player"><Maximize2 /></button>
       <div
         ref={bar}
         className="prog"
@@ -587,6 +611,8 @@ export function Capsule({ onOpen }) {
 export function FullPlayer({ onClose }) {
   const p = usePlayer();
   const cur = p.current;
+  const { settings } = useApp();
+  const together = settings?.player?.mergeLyricsViz === true;
   const [side, setSide] = useState('lyrics');
   useEffect(() => {
     const k = (e) => e.key === 'Escape' && onClose();
@@ -598,7 +624,7 @@ export function FullPlayer({ onClose }) {
   return createPortal(
     <div className="fullplayer" role="dialog" aria-label="Now playing">
       <div className="bgfx" style={{ backgroundImage: `url(${coverUrl(cur.pid, cur.coverArt, 300)})` }} />
-      <button className="btn icon ghost" style={{ position: 'absolute', top: 18, right: 18 }} onClick={onClose} aria-label="Close"><Minimize2 /></button>
+      <button className="btn icon fullplayer-close" onClick={onClose} aria-label="Close"><Minimize2 /></button>
       <div className="col" style={{ justifyContent: 'center', gap: 22, minHeight: 0 }}>
         <div className="bigcover"><CanvasCover pid={cur.pid} localId={cur.localId} coverArt={cur.coverArt} /></div>
         <div style={{ width: 'min(560px, 100%)', alignSelf: 'center' }}>
@@ -608,8 +634,8 @@ export function FullPlayer({ onClose }) {
         </div>
       </div>
       <div className="col" style={{ minHeight: 0 }}>
-        <Segmented value={side} onChange={setSide} options={[{ value: 'lyrics', label: 'Lyrics' }, { value: 'viz', label: 'Visualizer' }]} />
-        <div style={{ overflow: 'auto', flex: 1, minHeight: 0 }}>{side === 'lyrics' ? <LyricsView big /> : <div className="viz-big"><Visualizer /></div>}</div>
+        {!together && <Segmented value={side} onChange={setSide} options={[{ value: 'lyrics', label: 'Lyrics' }, { value: 'viz', label: 'Visualizer' }]} />}
+        <div style={{ overflow: 'auto', flex: 1, minHeight: 0 }}>{together ? <LyricsStage big /> : side === 'lyrics' ? <LyricsView big /> : <div className="viz-big"><Visualizer /></div>}</div>
       </div>
     </div>,
     document.body,

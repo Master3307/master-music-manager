@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router';
 import { Download, Copy, Share2, Sparkles } from 'lucide-react';
 import { useApp, useLoad } from '../lib/app.jsx';
 import { get } from '../lib/api.js';
-import { Empty, Field, Segmented, Spinner } from '../components/ui.jsx';
+import { Empty, Field, Segmented, Spinner, Loading } from '../components/ui.jsx';
 import { PERIODS } from './Stats.jsx';
 
 const CARDS = [
@@ -159,7 +159,7 @@ export default function Wrapped() {
   }, [s, card, style, size, name, period, label]);
   const blob = () => new Promise((r) => ref.current.toBlob(r, 'image/png'));
   const fileName = `wrapped-${card}-${period}.png`;
-  if (loading && !s) return <Spinner />;
+  if (loading && !s) return <Loading kind="page" />;
   if (s && !s.plays) return <Empty icon={Sparkles} title="No listens yet">Wrapped cards are made from your listening history. Import it under Stats → Scrobbles.</Empty>;
   return (
     <>

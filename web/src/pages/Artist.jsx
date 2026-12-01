@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { ErrorPage, codeOf } from '../components/ErrorPage.jsx';
 import { Shuffle, Share2, Pencil, Heart, Radio as RadioIcon, ListMusic, ImagePlus, Check } from 'lucide-react';
+import { useCanonicalPath } from '../lib/useLinks.js';
 import { useApp, useLoad } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { get, post, put, api } from '../lib/api.js';
 import { coverUrl, plural, cx } from '../lib/util.js';
-import { Cover, Notice, Spinner, Stars, Modal, Field, Empty } from '../components/ui.jsx';
+import { Cover, Notice, Spinner, Stars, Modal, Field, Empty, Loading } from '../components/ui.jsx';
 import { SongList, PlayAll, ShareDialog } from '../components/Songs.jsx';
 import { ImageEditor } from '../components/ImageEditor.jsx';
 import { AlbumTile } from './Home.jsx';
@@ -69,8 +71,9 @@ export default function Artist() {
     setRating(a?.rating || 0);
     setStarred(Boolean(a?.starred));
   }, [a]);
-  if (loading && !a) return <Spinner />;
-  if (error) return <Notice kind="danger">{error.message}</Notice>;
+  useCanonicalPath(a?.name);
+  if (loading && !a) return <Loading kind="page" />;
+  if (error) return <ErrorPage compact code={codeOf(error, true)} message={[400, 404, 422].includes(error.status) ? 'That artist isn’t in this library.' : undefined} error={error.status >= 500 ? error : undefined} />;
   if (!a) return null;
   const isLocal = String(a.id).startsWith('lr:');
   const songCount = (a.albums || []).reduce((x, al) => x + (al.songCount || 0), 0) || info.data?.localTracks;

@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { Shuffle, Share2, Pencil, Folder, Radio as RadioIcon, Plus, Trash2, Heart, Play, ExternalLink, Disc3, Music2, Copy } from 'lucide-react';
+import { ErrorPage, codeOf } from '../components/ErrorPage.jsx';
+import { Shuffle, Share2, Pencil, Folder, Radio as RadioIcon, Plus, Trash2, Heart, Play, ExternalLink, Disc3, Music2, Copy, Search } from 'lucide-react';
+import { useCanonicalPath } from '../lib/useLinks.js';
 import { useApp, useLoad } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { get, post, del, api } from '../lib/api.js';
 import { ImageEditor } from '../components/ImageEditor.jsx';
 import { coverUrl, fmtLong, plural, cx } from '../lib/util.js';
-import { Cover, Empty, Notice, Spinner, Stars, Modal, Field, Tabs, useConfirm } from '../components/ui.jsx';
+import { Cover, Empty, Notice, Spinner, Stars, Modal, Field, Tabs, useConfirm, Loading } from '../components/ui.jsx';
 import { SongList, PlayAll, ShareDialog } from '../components/Songs.jsx';
 import { ExternalLinks } from './Artist.jsx';
 import { ArtistLinks } from '../components/Links.jsx';
@@ -68,7 +70,7 @@ export function Albums() {
       {error && <Notice kind="danger">{error.message}</Notice>}
       <div className="grid">{items.map((a) => <AlbumTile key={a.id} a={a} pid={pid} />)}</div>
       {!items.length && !loading && !error && <Empty icon={Disc3} title="No albums here" />}
-      {loading && <div style={{ padding: 30 }}><Spinner /></div>}
+      {loading && <Loading kind="grid" />}
       {!done && !loading && items.length > 0 && (
         <div className="row" style={{ justifyContent: 'center', marginTop: 24 }}>
           <button className="btn" onClick={() => load(false)}>Show more</button>
@@ -91,8 +93,9 @@ export function Album() {
     setRating(a?.rating || 0);
     setStarred(Boolean(a?.starred));
   }, [a]);
-  if (loading && !a) return <Spinner />;
-  if (error) return <Notice kind="danger">{error.message}</Notice>;
+  useCanonicalPath(a?.name);
+  if (loading && !a) return <Loading kind="page" />;
+  if (error) return <ErrorPage compact code={codeOf(error, true)} message={[400, 404, 422].includes(error.status) ? 'That album isn’t in this library any more.' : undefined} error={error.status >= 500 ? error : undefined} />;
   if (!a) return null;
   const songs = a.songs || [];
   const total = songs.reduce((x, s) => x + (s.duration || 0), 0);
@@ -148,16 +151,17 @@ export function Album() {
   );
 }
 
-/** Service bios contain links; keep only plain text and <a href>. */
+/** Service bios contain links; keep only plain text and <a href>. Parsed in a document that never loads or runs anything. */
 export function sanitize(html) {
-  const d = document.createElement('div');
-  d.innerHTML = String(html || '');
-  for (const el of d.querySelectorAll('*')) {
+  const doc = new DOMParser().parseFromString(`<!doctype html><body>${String(html || '')}`, 'text/html');
+  const d = doc.body;
+  for (const el of [...d.querySelectorAll('script, style, iframe, object, embed, template')]) el.remove();
+  for (const el of [...d.querySelectorAll('*')]) {
     if (el.tagName !== 'A') el.replaceWith(...el.childNodes);
     else {
-      const href = el.getAttribute('href') || '';
+      const href = (el.getAttribute('href') || '').trim();
       [...el.attributes].forEach((x) => el.removeAttribute(x.name));
-      if (/^https?:/.test(href)) {
+      if (/^https?:\/\//i.test(href)) {
         el.setAttribute('href', href);
         el.setAttribute('target', '_blank');
         el.setAttribute('rel', 'noopener noreferrer');
@@ -182,7 +186,7 @@ export function Artists() {
         </div>
         <input className="input" style={{ width: 240 }} placeholder="Filter artists" value={filter} onChange={(e) => setFilter(e.target.value)} />
       </div>
-      {loading && !data && <Spinner />}
+      {loading && !data && <Loading kind="grid" />}
       {error && <Notice kind="danger">{error.message}</Notice>}
       <div className="grid">
         {list.slice(0, 600).map((a) => (
@@ -205,7 +209,7 @@ export function Genres() {
   return (
     <>
       <div className="page-head"><h1 className="page-title">Genres</h1></div>
-      {loading && !data && <Spinner />}
+      {loading && !data && <Loading kind="grid" />}
       <div className="genre-grid">
         {(data || []).map((g, i) => (
           <Link key={g.name} className="genre" style={{ '--g': GENRE_COLORS[i % GENRE_COLORS.length] }} to={`/albums?genre=${encodeURIComponent(g.name)}`} onContextMenu={(e) => menus.genre(e, g)}>
@@ -241,7 +245,7 @@ export function Folders() {
         </div>
         {songs.length > 0 && <PlayAll songs={songs} pid={pid} />}
       </div>
-      {loading && <Spinner />}
+      {loading && <Loading kind="grid" />}
       {error && <Notice kind="danger">{error.message}</Notice>}
       <div className="genre-grid">
         {dirs.map((d) => (
@@ -267,7 +271,7 @@ export function Favorites() {
         {data?.songs?.length > 0 && <PlayAll songs={data.songs} pid={pid} />}
       </div>
       <Tabs value={tab} onChange={setTab} tabs={[{ id: 'songs', label: 'Songs', count: data?.songs?.length }, { id: 'albums', label: 'Albums', count: data?.albums?.length }, { id: 'artists', label: 'Artists', count: data?.artists?.length }]} />
-      {loading && !data && <Spinner />}
+      {loading && !data && <Loading kind="grid" />}
       {error && <Notice kind="danger">{error.message}</Notice>}
       {tab === 'songs' && data && (data.songs.length ? <SongList songs={data.songs} pid={pid} /> : <Empty icon={Heart} title="No favorite songs yet">Tap the heart in the player or a song’s menu.</Empty>)}
       {tab === 'albums' && data && <div className="grid">{data.albums.map((a) => <AlbumTile key={a.id} a={a} pid={pid} />)}</div>}
@@ -304,16 +308,37 @@ export function Radio() {
     }
   };
   const [share, setShare] = useState(null);
-  const [pic, setPic] = useState(null);
+  const [pic, setPic] = useState(null); // the picture editor, for a saved station
   const [imp, setImp] = useState(null);
+  const [found, setFound] = useState(null); // results of the online lookup
+  const [looking, setLooking] = useState(false);
+  const [stationPic, setStationPic] = useState(null); // picture picked for the station being edited: { blob?, url? }
   const [v, setV] = useState(0); // bumps after a new picture so it shows right away
+  const closeEdit = () => { setEdit(null); setStationPic(null); setFound(null); };
+  const lookUp = async () => {
+    setLooking(true);
+    try {
+      setFound(await get('radios/lookup', { q: edit.name }));
+    } catch (e) {
+      fail(e);
+    }
+    setLooking(false);
+  };
   const stationSong = (r) => ({ id: `radio:${r.id}`, title: r.name, artist: 'Internet radio', radio: r.streamUrl, coverArt: `radio:${r.id}` });
   const playing = p.current?.radio;
   const save = async () => {
     try {
-      await post(`p/${pid}/radios`, edit);
-      toast(edit.id ? 'Station saved' : 'Station added');
+      const r = await post(`p/${pid}/radios`, edit);
+      if (stationPic) {
+        // A new station has no id until it is saved; a server's station is found again by its address.
+        const id = r.id || (await get(`p/${pid}/radios`)).stations.find((x) => x.streamUrl === edit.streamUrl)?.id;
+        const blob = stationPic.blob || (await (await fetch(`/api/fetch-image?url=${encodeURIComponent(stationPic.url)}`)).blob());
+        if (id) await api(`p/${pid}/image/radio/${encodeURIComponent(id)}`, { method: 'PUT', body: blob, headers: { 'Content-Type': blob.type } }).catch(() => toast('The station is saved, but its picture could not be', { kind: 'error' }));
+        setV((x) => x + 1);
+      }
       setEdit(null);
+      setStationPic(null);
+      setFound(null);
       reload();
     } catch (e) {
       fail(e);
@@ -331,20 +356,19 @@ export function Radio() {
         <button className="btn" onClick={() => setImp({ url: '', text: '' })}>From a playlist</button>
         <button className="btn primary" onClick={() => setEdit({ name: '', streamUrl: '', homepageUrl: '' })}><Plus /> Add a station</button>
       </div>
-      {loading && <Spinner />}
       {error && <Notice kind="danger">{error.message}</Notice>}
       {raw?.error && <Notice kind="warn">The server’s stations can’t be loaded: {raw.error}</Notice>}
       {data && !data.length && <Empty icon={RadioIcon} title="No stations yet">Add one with its stream address (often ends in .mp3, .aac or .m3u8).</Empty>}
-      <div className="col" style={{ gap: 6 }}>
+      {loading && !data && <div className="group" aria-busy="true">{[0, 1, 2, 3].map((i) => <div key={i} className="row" style={{ padding: '10px 16px' }}><div className="skeleton" style={{ width: 52, height: 52 }} /><div className="col grow" style={{ gap: 6 }}><div className="skeleton" style={{ height: 14, width: '40%' }} /><div className="skeleton" style={{ height: 11, width: '65%' }} /></div></div>)}</div>}
+      <div className="group">
         {(data || []).map((r) => (
           <div
             key={r.id}
-            className="panel row"
-            style={{ padding: '10px 14px' }}
+            className="row"
+            style={{ padding: '10px 16px' }}
             onContextMenu={(e) =>
               menus.custom(e, r.name, [
                 { label: 'Play', icon: Play, onClick: () => p.playList([stationSong(r)], 0, pid) },
-                { label: 'Change the picture…', icon: Disc3, onClick: () => setPic(r) },
                 { label: 'Edit…', icon: Pencil, onClick: () => setEdit(r) },
                 { label: 'Share…', icon: Share2, onClick: () => setShare(r) },
                 r.homepageUrl && { label: 'Open the website', icon: ExternalLink, onClick: () => window.open(r.homepageUrl, '_blank', 'noopener') },
@@ -363,18 +387,47 @@ export function Radio() {
               {playing === r.streamUrl ? <div className="ellipsis" style={{ fontSize: 13, color: 'var(--accent)' }}>{p.playing ? 'Playing' : 'Paused'}{p.current?.radioInfo?.title ? `: ${p.current.radioInfo.title}` : ''}</div> : <div className="faint mono ellipsis" style={{ fontSize: 12 }}>{r.streamUrl}</div>}
             </div>
             {r.homepageUrl && <a className="btn icon ghost" href={r.homepageUrl} target="_blank" rel="noopener noreferrer" aria-label="Website"><ExternalLink /></a>}
-            <button className="btn icon ghost" onClick={() => setPic(r)} aria-label="Change the picture" title="Change the picture"><Disc3 /></button>
             <button className="btn icon ghost" onClick={() => setShare(r)} aria-label="Share"><Share2 /></button>
-            <button className="btn icon ghost" onClick={() => setEdit(r)} aria-label="Edit"><Pencil /></button>
+            <button className="btn icon ghost" onClick={() => setEdit(r)} aria-label="Edit" title="Edit, change the picture"><Pencil /></button>
             <button className="btn icon ghost danger" onClick={async () => { if (await confirm({ title: `Remove ${r.name}?`, danger: true, confirm: 'Remove' })) del(`p/${pid}/radios/${r.id}`).then(reload, fail); }} aria-label="Remove"><Trash2 /></button>
           </div>
         ))}
       </div>
       {edit && (
-        <Modal title={edit.id ? 'Edit station' : 'Add a station'} onClose={() => setEdit(null)} footer={<><button className="btn ghost" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary" onClick={save} disabled={!edit.name || !edit.streamUrl}>Save</button></>}>
-          <Field label="Name"><input className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} autoFocus /></Field>
-          <Field label="Stream address"><input className="input mono" value={edit.streamUrl} onChange={(e) => setEdit({ ...edit, streamUrl: e.target.value })} placeholder="https://…/stream.mp3" /></Field>
-          <Field label="Website (optional)"><input className="input mono" value={edit.homepageUrl || ''} onChange={(e) => setEdit({ ...edit, homepageUrl: e.target.value })} /></Field>
+        <Modal
+          title={edit.id ? 'Edit station' : 'Add a station'}
+          onClose={closeEdit}
+          footer={<><button className="btn ghost" onClick={closeEdit}>Cancel</button><button className="btn primary" onClick={save} disabled={!edit.name || !edit.streamUrl}>Save</button></>}
+        >
+          <div className="station-edit">
+            <button className="station-pic" onClick={() => setPic(edit.id ? edit : { name: edit.name || 'new station', draft: true })} aria-label="Change the picture" title="Change the picture">
+              <Cover src={stationPic ? (stationPic.blob ? URL.createObjectURL(stationPic.blob) : `/api/fetch-image?url=${encodeURIComponent(stationPic.url)}`) : edit.id ? `/api/p/${pid}/image/radio/${encodeURIComponent(edit.id)}?v=${v}` : undefined} icon={RadioIcon} size={160} />
+              <span className="over"><Pencil /> Picture</span>
+            </button>
+            <div className="col grow" style={{ gap: 12 }}>
+              <Field label="Name">
+                <div className="row">
+                  <input className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} autoFocus onKeyDown={(e) => e.key === 'Enter' && edit.name && !looking && lookUp()} />
+                  <button className="btn" onClick={lookUp} disabled={!edit.name || looking} title="Find the address, website and logo online">{looking ? <Spinner size={14} /> : <Search />} Look up</button>
+                </div>
+              </Field>
+              <Field label="Stream address"><input className="input mono" value={edit.streamUrl} onChange={(e) => setEdit({ ...edit, streamUrl: e.target.value })} placeholder="https://…/stream.mp3" /></Field>
+              <Field label="Website (optional)"><input className="input mono" value={edit.homepageUrl || ''} onChange={(e) => setEdit({ ...edit, homepageUrl: e.target.value })} /></Field>
+            </div>
+          </div>
+          {looking && <div className="col" aria-busy="true">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 52, opacity: 1 - i * 0.2 }} />)}</div>}
+          {found && !found.length && <p className="faint" style={{ margin: 0 }}>No station with that name. Try fewer words.</p>}
+          {found?.length > 0 && (
+            <div className="group">
+              {found.map((x) => (
+                <button key={x.streamUrl} className="choice" onClick={() => { setEdit({ ...edit, name: x.name, streamUrl: x.streamUrl, homepageUrl: x.homepageUrl }); if (x.cover) setStationPic({ url: x.cover }); setFound(null); }}>
+                  {x.cover ? <img src={`/api/fetch-image?url=${encodeURIComponent(x.cover)}`} alt="" width={40} height={40} style={{ borderRadius: 6, objectFit: 'cover', background: 'var(--surface-2)' }} onError={(e) => (e.currentTarget.style.visibility = 'hidden')} /> : <RadioIcon />}
+                  <span className="grow" style={{ minWidth: 0 }}><b className="ellipsis" style={{ display: 'block' }}>{x.name}</b><small className="ellipsis" style={{ display: 'block' }}>{x.detail || x.streamUrl}</small></span>
+                  <span className="faint" style={{ fontSize: 12.5 }}>Use</span>
+                </button>
+              ))}
+            </div>
+          )}
         </Modal>
       )}
       {imp && (
@@ -413,10 +466,12 @@ export function Radio() {
           title={`Picture of ${pic.name}`}
           onClose={() => setPic(null)}
           onSave={async (blob) => {
-            await api(`p/${pid}/image/radio/${encodeURIComponent(pic.id)}`, { method: 'PUT', body: blob, headers: { 'Content-Type': blob.type } });
-            toast('Picture saved');
+            if (!pic.id) setStationPic({ blob }); // a station that isn't saved yet: it goes up with Save
+            else {
+              await api(`p/${pid}/image/radio/${encodeURIComponent(pic.id)}`, { method: 'PUT', body: blob, headers: { 'Content-Type': blob.type } });
+              setV((x) => x + 1);
+            }
             setPic(null);
-            setV((x) => x + 1);
           }}
         />
       )}

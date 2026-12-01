@@ -1,21 +1,38 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { Download, Upload, FolderUp, Link2, HardDrive, Check, CircleAlert, Wrench, RefreshCw, Inbox as InboxIcon, X, FolderOpen } from 'lucide-react';
+import { Download, Upload, FolderUp, HardDrive, Check, CircleAlert, Wrench, RefreshCw, X, FolderOpen, ClipboardPaste, FileAudio, Monitor, Server, ArrowRight, ChevronRight } from 'lucide-react';
 import { useApp, useLoad, useJob } from '../lib/app.jsx';
 import { get, post, uploadFile } from '../lib/api.js';
-import { fmtSize, cx, plural } from '../lib/util.js';
+import { fmtSize, cx, plural, ago } from '../lib/util.js';
 import { Field, Notice, Spinner, Toggle, Progress, Segmented, JobDetails } from '../components/ui.jsx';
 import { JobRow } from '../components/Shell.jsx';
 import { FolderPicker } from '../components/FolderPicker.jsx';
 import { useAdding } from '../lib/adding.jsx';
 import { InboxPanel } from './Inbox.jsx';
 
+// What each line is. Links go to the downloader, links to plain files are fetched, paths are folders on the server, the rest is searched by name.
+const FILE_LINK = /\.(zip|rar|7z|tar|tgz|gz|bz2|xz|mp3|flac|wav|ogg|opus|m4a|aac|wma|aiff?|mp4|mkv|webm|mov)(\?|#|$)/i;
+const SITE = /(spotify|youtube|youtu\.be|soundcloud|bandcamp|deezer|apple|mixcloud|audiomack|vimeo|tiktok|twitch|nicovideo|bilibili)/i;
+export function classify(line) {
+  const l = line.trim();
+  if (/^(\/|~\/|file:\/\/|[A-Za-z]:[\\/])/.test(l)) return { kind: 'path', label: 'Folder or file on the server', path: l.replace(/^file:\/\//, '') };
+  if (/^https?:\/\//i.test(l) && !l.includes('|')) {
+    try {
+      if (FILE_LINK.test(new URL(l).pathname + new URL(l).search) && !SITE.test(new URL(l).hostname)) return { kind: 'file-url', label: 'Direct file link' };
+    } catch {}
+  }
+  return { kind: 'download' };
+}
+
 function useDetectLines(text) {
   const [out, setOut] = useState([]);
   useEffect(() => {
     const lines = text.split(/\n+/).map((s) => s.trim()).filter(Boolean).slice(0, 50);
     const t = setTimeout(async () => {
-      const res = await Promise.all(lines.map((l) => post('downloads/detect', { input: l }).then((d) => ({ line: l, ...d })).catch(() => ({ line: l }))));
+      const res = await Promise.all(lines.map((l) => {
+        const c = classify(l);
+        return c.kind !== 'download' ? { line: l, ...c } : post('downloads/detect', { input: l }).then((d) => ({ line: l, kind: 'download', ...d })).catch(() => ({ line: l, kind: 'download' }));
+      }));
       setOut(res);
     }, 300);
     return () => clearTimeout(t);
@@ -51,28 +68,17 @@ export default function Add() {
   const setMine = (fn) => add.addJobs(fn([]));
   const uploads = add.uploads;
   const [over, setOver] = useState(false);
-  const [path, setPath] = useState('');
-  const [move, setMove] = useState(false);
   const [how, setHow] = useState('keep'); // keep | copy | move
   const [picker, setPicker] = useState(false);
-  const [url, setUrl] = useState('');
+  const [busyGo, setBusyGo] = useState(false);
+  const [where, setWhere] = useState('device'); // device: this browser's own file picker; server: the folder browser on the server (admins)
+  const boxRef = useRef(null);
   const tools = useLoad(() => get('downloads/tools'), []);
   const detected = useDetectLines(text);
   const folderInput = useRef(null);
   const fileInput = useRef(null);
   const privacy = settings?.privacy?.fullLocal;
   const libs = profiles.filter((p) => p.localPath);
-
-  const start = async () => {
-    try {
-      const r = await post('downloads', { input: text, profileId: target, autoImport: !review, video });
-      setMine((m) => [...r.jobs, ...m]);
-      setText('');
-      toast(`Started ${plural(r.jobs.length, 'download')}`);
-    } catch (e) {
-      fail(e);
-    }
-  };
 
   const queueFiles = (files) => add.addFiles(files, target);
 
@@ -101,41 +107,68 @@ export default function Add() {
     queueFiles(files);
   };
 
-  const fromPath = async () => {
-    try {
-      if (how === 'keep') {
-        // The files stay where they are: a folder already in a library is just read again,
-        // anything else becomes a library of its own.
-        const clean = path.trim().replace(/\/+$/, '') || '/';
-        const inside = profiles.find((p) => p.localPath && (clean === p.localPath.replace(/\/+$/, '') || clean.startsWith(`${p.localPath.replace(/\/+$/, '')}/`)));
-        if (inside) {
-          const r = await post(`p/${inside.id}/scan`, { full: false });
-          setMine((m) => [r.job, ...m]);
-          toast(`That folder is part of ${inside.name}. Reading it…`);
-          return;
-        }
-        const name = clean.split('/').filter(Boolean).pop() || 'Music';
-        const p = await post('profiles', { kind: 'local', name, localPath: clean });
-        await loadProfiles();
-        toast(`Added “${p.name}” as a library. The files stay in ${clean}.`, { kind: 'ok' });
-        return;
+  // One path on the server: leave it where it is (it becomes a library), or bring it through Check & import.
+  const addPath = async (raw) => {
+    if (how === 'keep') {
+      const clean = raw.trim().replace(/\/+$/, '') || '/';
+      const inside = profiles.find((p) => p.localPath && (clean === p.localPath.replace(/\/+$/, '') || clean.startsWith(`${p.localPath.replace(/\/+$/, '')}/`)));
+      if (inside) {
+        const r = await post(`p/${inside.id}/scan`, { full: false });
+        setMine((m) => [r.job, ...m]);
+        return `${clean} is part of ${inside.name}: reading it again`;
       }
-      const r = await post('inbox/from-path', { path, move, profileId: target });
-      setMine((m) => [r.job, ...m]);
-      toast('Reading the folder…');
-    } catch (e) {
-      fail(e);
+      const name = clean.split('/').filter(Boolean).pop() || 'Music';
+      const p = await post('profiles', { kind: 'local', name, localPath: clean });
+      await loadProfiles();
+      return `“${p.name}” is a library now; the files stay in ${clean}`;
     }
+    const r = await post('inbox/from-path', { path: raw.trim(), move: how === 'move', profileId: target });
+    setMine((m) => [r.job, ...m]);
+    return 'Reading the folder';
   };
-  const fromUrl = async () => {
+  // Whatever is in the box, line by line, goes where it belongs.
+  const go = async () => {
+    const lines = text.split(/\n+/).map((x) => x.trim()).filter(Boolean);
+    if (!lines.length) return;
+    setBusyGo(true);
+    const said = [];
     try {
-      const r = await post('inbox/from-url', { url, profileId: target });
-      setMine((m) => [r.job, ...m]);
-      setUrl('');
+      const kinds = lines.map((l) => ({ l, ...classify(l) }));
+      const dl = kinds.filter((k) => k.kind === 'download').map((k) => k.l);
+      if (dl.length) {
+        const r = await post('downloads', { input: dl.join('\n'), profileId: target, autoImport: !review, video });
+        setMine((m) => [...r.jobs, ...m]);
+        said.push(`${plural(r.jobs.length, 'download')} started`);
+      }
+      for (const k of kinds.filter((x) => x.kind === 'file-url')) {
+        const r = await post('inbox/from-url', { url: k.l, profileId: target });
+        setMine((m) => [r.job, ...m]);
+        said.push('fetching a file');
+      }
+      for (const k of kinds.filter((x) => x.kind === 'path')) {
+        if (!isAdmin) throw new Error('Folders on the server can only be added by an admin');
+        said.push(await addPath(k.path));
+      }
+      setText('');
+      toast(said.join(' · '), { kind: 'ok' });
     } catch (e) {
       fail(e);
     }
+    setBusyGo(false);
   };
+  const paste = async () => {
+    try {
+      const t = await navigator.clipboard.readText();
+      if (t) setText(text.trim() ? `${text.trim()}\n${t.trim()}` : t.trim());
+      else toast('The clipboard is empty');
+      boxRef.current?.focus();
+    } catch {
+      boxRef.current?.focus();
+      toast('Press Ctrl + V in the box: the browser didn’t allow reading the clipboard');
+    }
+  };
+  const pickFiles = () => (where === 'server' ? setPicker(true) : fileInput.current.click());
+  const pickFolder = () => (where === 'server' ? setPicker(true) : folderInput.current.click());
 
   const T = tools.data;
   const myJobs = mine.map((id) => jobs[id]).filter(Boolean);
@@ -147,7 +180,7 @@ export default function Add() {
       <div className="page-head">
         <div className="grow">
           <h1 className="page-title">Add music</h1>
-          <p className="page-sub">Two steps: <b>1</b> add music from anywhere, <b>2</b> check names and covers below, then import. It keeps running while you use the rest of the app.</p>
+          <p className="page-sub">Drop it, paste it or type it. Songs wait below so you can check names and covers before they go into your library, and adding keeps running while you use the rest of the app.</p>
         </div>
         <Field label="Into">
           <select className="select" style={{ width: 240 }} value={target || ''} onChange={(e) => setTarget(e.target.value)}>
@@ -158,94 +191,81 @@ export default function Add() {
       </div>
       {!libs.length && <Notice kind="warn">Importing needs a library with a linked folder. <Link to="/settings/profiles">Add or link one</Link>.</Notice>}
 
-      <h2 style={{ fontSize: 19, margin: '6px 0 12px' }}>1 · Add music</h2>
-      <section className="panel">
-        <h3><Download size={16} /> From the web</h3>
-        <p className="muted" style={{ margin: '4px 0 12px' }}>
-          Paste links, one per line: Spotify, YouTube Music, YouTube, SoundCloud, Bandcamp, Deezer, Apple Music and about 1,800 more sites, or just “Artist - Title”.
-          Want YouTube’s audio with Spotify’s names and cover? Put both on one line: <span className="mono">youtube-link|spotify-link</span>.
-        </p>
-        {privacy && <Notice kind="warn">Privacy mode is on, so nothing is downloaded from the internet. Turn it off in Settings → Privacy &amp; online.</Notice>}
-        <textarea className="textarea mono" rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder={'https://open.spotify.com/album/…\nhttps://music.youtube.com/playlist?list=…\nPorter Robinson - Shelter'} disabled={privacy} />
-        {detected.length > 0 && (
-          <div className="chips" style={{ marginTop: 8 }}>
-            {detected.map((d, i) => (
-              <span key={i} className="badge accent" title={d.hint}>{d.label || '?'} · {d.tool}</span>
-            ))}
-          </div>
-        )}
-        <div className="row wrap" style={{ marginTop: 12 }}>
-          <Toggle checked={review} onChange={setReview} label="Let me check before importing" description="Off: straight into the library." />
-          <Toggle checked={video} onChange={setVideo} label="Keep music videos for animated covers" description="YouTube only. Uses more data." />
-          <span className="grow" />
-          <button className="btn primary" onClick={start} disabled={!text.trim() || privacy}><Download /> Download</button>
-        </div>
-        {downloads.length > 0 && (
-          <div className="col dl-cards" style={{ gap: 8, marginTop: 14 }}>
-            {downloads.map((id) => <DownloadCard key={id} id={id} />)}
-            {downloads.some((id) => jobs[id] && !['queued', 'running'].includes(jobs[id].status)) && (
-              <button className="btn small ghost" style={{ alignSelf: 'flex-start' }} onClick={add.forgetJobs}>Clear finished</button>
-            )}
-          </div>
-        )}
-      </section>
-
-      <section className="panel">
-        <h3><Upload size={16} /> From this device</h3>
-        <div className={cx('drop', over && 'over')} style={{ marginTop: 10 }} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={onDrop}>
+      <section className={cx('add-hero', over && 'over')} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget) && setOver(false)} onDrop={onDrop}>
+        <div className="add-drop" role="button" tabIndex={0} onClick={pickFiles} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && pickFiles()}>
           <Upload className="big" />
-          <div><b>Drop songs, videos, folders or archives here</b></div>
-          <div className="faint" style={{ fontSize: 13, margin: '4px 0 14px' }}>Any format. Archives (zip, rar, 7z, tar …) are searched all the way down, also archives inside archives. Big files upload in parts and resume if the connection drops.</div>
-          <div className="row" style={{ justifyContent: 'center' }}>
-            <button className="btn" onClick={() => fileInput.current.click()}><Upload /> Choose files</button>
-            <button className="btn" onClick={() => folderInput.current.click()}><FolderUp /> Choose a folder</button>
-          </div>
-          <input ref={fileInput} type="file" multiple hidden onChange={(e) => queueFiles(e.target.files)} />
-          <input ref={folderInput} type="file" multiple hidden webkitdirectory="" directory="" onChange={(e) => queueFiles(e.target.files)} />
+          <b>Drop anything here</b>
+          <span>Songs, albums, folders, zip or rar files, videos. Whatever is music gets picked out; the rest is ignored.</span>
         </div>
-        {uploads.length > 0 && (
-          <div className="col" style={{ gap: 6, marginTop: 12, maxHeight: 260, overflow: 'auto' }}>
-            {uploads.map((u) => (
-              <div key={u.key} className="row">
-                {u.state === 'failed' ? <CircleAlert size={16} style={{ color: 'var(--danger)' }} /> : u.state === 'reading' ? <Check size={16} style={{ color: 'var(--ok)' }} /> : <Spinner size={14} />}
-                <span className="ellipsis grow" title={u.rel || u.file.name}>{u.rel || u.file.name}</span>
-                <span className="faint tabular" style={{ fontSize: 12 }}>{u.state === 'failed' ? u.error : u.state === 'reading' ? 'uploaded' : `${Math.round(u.progress * 100)}% of ${fmtSize(u.file.size)}`}</span>
-                <div style={{ width: 120 }}><Progress value={u.progress} /></div>
-              </div>
+        <input ref={fileInput} type="file" multiple hidden onChange={(e) => { queueFiles(e.target.files); e.target.value = ''; }} />
+        <input ref={folderInput} type="file" multiple hidden webkitdirectory="" directory="" onChange={(e) => { queueFiles(e.target.files); e.target.value = ''; }} />
+
+        <div className="add-field">
+          <textarea
+            ref={boxRef}
+            className="textarea"
+            rows={2}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || (!e.shiftKey && !text.includes('\n')))) { e.preventDefault(); go(); } }}
+            placeholder="Paste a link, type a song name, or give a folder path"
+            disabled={privacy && !isAdmin}
+            aria-label="Link, song name or folder"
+          />
+          <button className="btn primary" onClick={go} disabled={!text.trim() || busyGo || !libs.length}>{busyGo ? <Spinner size={14} /> : <ArrowRight />} Add</button>
+        </div>
+        {detected.length > 0 && (
+          <div className="chips">
+            {detected.map((d, i) => (
+              <span key={i} className={cx('badge', d.kind === 'path' && !isAdmin ? 'danger' : 'accent')} title={d.hint || d.line}>{d.kind === 'path' && !isAdmin ? 'Server folders are for admins' : d.label || 'Search by name'}{d.tool ? ` · ${d.tool}` : ''}</span>
             ))}
-            <button className="btn small ghost" style={{ alignSelf: 'flex-end' }} onClick={add.clearUploads}><X /> Clear finished</button>
           </div>
         )}
+        {privacy && <Notice kind="warn">Privacy mode is on, so nothing is downloaded from the internet. Files and folders still work.</Notice>}
+        {detected.some((d) => d.kind === 'path') && isAdmin && (
+          <div className="add-how">
+            <Segmented value={how} onChange={setHow} options={[{ value: 'keep', label: 'Leave them there' }, { value: 'copy', label: 'Copy in' }, { value: 'move', label: 'Move in' }]} />
+            <small className="faint">{how === 'keep' ? 'The folder becomes a library; the files stay where they are.' : how === 'copy' ? 'Copies go through Check & import; the originals stay.' : 'They go through Check & import and leave their folder.'}</small>
+          </div>
+        )}
+
+        <div className="add-quick" role="group" aria-label="Quick ways to add">
+          {isAdmin && <Segmented value={where} onChange={setWhere} options={[{ value: 'device', label: <><Monitor size={14} /> This device</> }, { value: 'server', label: <><Server size={14} /> The server</> }]} />}
+          <button className="btn" onClick={paste}><ClipboardPaste /> Paste</button>
+          {where === 'device' && <button className="btn" onClick={pickFiles}><FileAudio /> Choose files</button>}
+          <button className="btn" onClick={pickFolder}><FolderUp /> Choose a folder</button>
+        </div>
+        <p className="add-works faint">Spotify · YouTube · YouTube Music · SoundCloud · Bandcamp · Deezer · Apple Music · and about 1,800 more sites. Links, playlists, albums, “Artist - Title”, direct file links{isAdmin ? ', folders on the server' : ''}. Want YouTube’s audio with Spotify’s names? <span className="mono">youtube-link|spotify-link</span></p>
+        <details className="details add-options">
+          <summary><ChevronRight /> Options</summary>
+          <div className="col" style={{ marginTop: 10 }}>
+            <Toggle checked={review} onChange={setReview} label="Let me check before importing" description="Off: straight into the library." />
+            <Toggle checked={video} onChange={setVideo} label="Keep music videos for animated covers" description="Works with any site that has a video. Uses more data." />
+          </div>
+        </details>
       </section>
 
-      <div className="fields two" style={{ marginTop: 14 }}>
-        {isAdmin && (
-          <section className="panel">
-            <h3><HardDrive size={16} /> From a folder on the server</h3>
-            <p className="muted" style={{ margin: '4px 0 12px' }}>For music that is already on this machine, like a download folder or an old drive.</p>
-            <div className="row">
-              <input className="input mono" value={path} onChange={(e) => setPath(e.target.value)} placeholder="/mnt/music/!Download" />
-              <button className="btn icon" onClick={() => setPicker(true)} aria-label="Browse"><FolderOpen /></button>
+      {downloads.length > 0 && (
+        <div className="col dl-cards" style={{ gap: 8, marginTop: 14 }}>
+          {downloads.map((id) => <DownloadCard key={id} id={id} />)}
+          {downloads.some((id) => jobs[id] && !['queued', 'running'].includes(jobs[id].status)) && (
+            <button className="btn small ghost" style={{ alignSelf: 'flex-start' }} onClick={add.forgetJobs}>Clear finished</button>
+          )}
+        </div>
+      )}
+      {uploads.length > 0 && (
+        <div className="group" style={{ marginTop: 14, maxHeight: 280, overflow: 'auto' }}>
+          {uploads.map((u) => (
+            <div key={u.key} className="row" style={{ padding: '8px 14px' }}>
+              {u.state === 'failed' ? <CircleAlert size={16} style={{ color: 'var(--danger)' }} /> : u.state === 'reading' ? <Check size={16} style={{ color: 'var(--ok)' }} /> : <Spinner size={14} />}
+              <span className="ellipsis grow" title={u.rel || u.file.name}>{u.rel || u.file.name}</span>
+              <span className="faint tabular" style={{ fontSize: 12 }}>{u.state === 'failed' ? u.error : u.state === 'reading' ? 'uploaded' : `${Math.round(u.progress * 100)}% of ${fmtSize(u.file.size)}`}</span>
+              <div style={{ width: 100 }}><Progress value={u.progress} /></div>
             </div>
-            <div className="row" style={{ marginTop: 10 }}>
-              <Segmented value={how} onChange={(v) => { setHow(v); setMove(v === 'move'); }} options={[{ value: 'keep', label: 'Leave them there' }, { value: 'copy', label: 'Copy in' }, { value: 'move', label: 'Move in' }]} />
-              <span className="grow" />
-              <button className="btn primary" onClick={fromPath} disabled={!path}>{how === 'keep' ? 'Add folder' : 'Read folder'}</button>
-            </div>
-            <p className="faint" style={{ margin: '8px 0 0', fontSize: 12.5 }}>
-              {how === 'keep' ? 'The files stay where they are; the folder becomes a library you can switch to at the top.' : how === 'copy' ? 'Copies go through Check & import into your library; the originals stay.' : 'They go through Check & import into your library and leave this folder.'}
-            </p>
-          </section>
-        )}
-        <section className="panel">
-          <h3><Link2 size={16} /> From a direct link</h3>
-          <p className="muted" style={{ margin: '4px 0 12px' }}>A link straight to a music file or an archive (not a page).</p>
-          <div className="row">
-            <input className="input mono" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com/album.zip" />
-            <button className="btn primary" onClick={fromUrl} disabled={!url || privacy}>Fetch</button>
-          </div>
-        </section>
-      </div>
+          ))}
+          <div style={{ padding: '6px 10px', textAlign: 'right' }}><button className="btn small ghost" onClick={add.clearUploads}><X /> Clear finished</button></div>
+        </div>
+      )}
 
       {otherJobs.length > 0 && (
         <section className="section">
@@ -258,30 +278,75 @@ export default function Add() {
         <InboxPanel embedded />
       </section>
 
-      <section className="section">
-        <div className="section-head"><h2><Wrench size={17} /> Tools</h2><button className="more btn small ghost" onClick={tools.reload}><RefreshCw /> Check again</button></div>
-        {!T && <Spinner />}
-        {T && (
-          <div className="fields two">
-            {Object.entries(T).map(([name, t]) => (
-              <div key={name} className="panel row" style={{ padding: 12 }}>
+      {isAdmin && <ToolsSection tools={tools} privacy={privacy} onJob={(id) => setMine((m) => [id, ...m])} />}
+      {picker && <FolderPicker start={detected.find((d) => d.kind === 'path')?.path || '/'} onClose={() => setPicker(false)} onPick={(p) => { setText((t) => (t.trim() ? `${t.trim()}\n` : '') + p); setPicker(false); boxRef.current?.focus(); }} />}
+    </>
+  );
+}
+
+/** The helper programs, whether each is installed, and (for admins) whether a newer version exists. */
+function ToolsSection({ tools, privacy, onJob }) {
+  const { fail, jobs, afterJob } = useApp();
+  const T = tools.data;
+  const upd = useLoad(() => (privacy ? Promise.resolve({ offline: true, tools: {} }) : get('downloads/tools/updates')), [privacy]);
+  const [checking, setChecking] = useState(false);
+  const U = upd.data?.tools || {};
+  const outdated = Object.entries(U).filter(([, u]) => u.outdated).length;
+  const recheck = async () => {
+    setChecking(true);
+    try {
+      upd.setData(await get('downloads/tools/updates', { refresh: 1 }));
+      tools.reload();
+    } catch (e) {
+      fail(e);
+    }
+    setChecking(false);
+  };
+  const run = async (name, t) => {
+    try {
+      const r = await post(`downloads/tools/${name}/${t.path && name !== 'fpcalc' ? 'update' : 'install'}`);
+      onJob(r.job);
+      afterJob(r.job).then(recheck);
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const label = { spotdl: 'spotDL', ytdlp: 'yt-dlp', ffmpeg: 'FFmpeg', fpcalc: 'Chromaprint (fpcalc)', shazamio: 'Shazam (unofficial)' };
+  return (
+    <section className="section">
+      <div className="section-head">
+        <h2><Wrench size={17} /> Tools</h2>
+        {outdated > 0 && <span className="badge warn">{outdated} {outdated === 1 ? 'update' : 'updates'} available</span>}
+        <button className="more btn small ghost" onClick={recheck} disabled={checking || privacy}>{checking ? <Spinner size={13} /> : <RefreshCw />} Check for updates</button>
+      </div>
+      {!T && <div className="group" aria-busy="true">{[0, 1, 2].map((i) => <div key={i} className="row" style={{ padding: '14px 16px' }}><div className="skeleton" style={{ height: 14, width: '35%' }} /></div>)}</div>}
+      {T && (
+        <div className="group">
+          {Object.entries(T).map(([name, t]) => {
+            const u = U[name];
+            const busy = Object.values(jobs).some((j) => j.kind === 'install' && j.title.includes(label[name] ? name : '') && ['queued', 'running'].includes(j.status));
+            return (
+              <div key={name} className="row" style={{ padding: '12px 16px' }}>
                 <span className={cx('dot', t.path ? 'ok' : 'off')} />
                 <div className="grow" style={{ minWidth: 0 }}>
-                  <b>{{ spotdl: 'spotDL', ytdlp: 'yt-dlp', ffmpeg: 'FFmpeg', fpcalc: 'Chromaprint (fpcalc)', shazamio: 'Shazam (unofficial)' }[name] || name}</b>
-                  <div className="faint ellipsis" style={{ fontSize: 12 }}>{t.path ? `${t.version || 'installed'} · ${t.path}` : t.install}</div>
+                  <b>{label[name] || name}</b> {u?.outdated && <span className="badge warn">update available</span>}{u && !u.outdated && !u.error && u.installed && <span className="badge ok">up to date</span>}
+                  <div className="faint ellipsis" style={{ fontSize: 12 }}>
+                    {t.path ? [t.version || 'installed', u?.outdated && `newest is ${u.latest}`, u?.error, t.path].filter(Boolean).join(' · ') : t.install}
+                    {t.path && name === 'ffmpeg' && ' · updated with your system’s packages'}
+                  </div>
                 </div>
-                {isAdmin && name !== 'ffmpeg' && (
-                  <button className="btn small" disabled={privacy} onClick={async () => { const r = await post(`downloads/tools/${name}/${t.path && name !== 'shazamio' && name !== 'fpcalc' ? 'update' : 'install'}`); setMine((m) => [r.job, ...m]); }}>
-                    {t.path ? 'Update' : 'Install'}
+                {name !== 'ffmpeg' && (t.path ? u?.outdated : true) && (
+                  <button className={cx('btn small', u?.outdated && 'primary')} disabled={privacy || busy} onClick={() => run(name, t)}>
+                    {busy ? <Spinner size={13} /> : null} {t.path ? 'Update' : 'Install'}
                   </button>
                 )}
               </div>
-            ))}
-          </div>
-        )}
-      </section>
-      {picker && <FolderPicker start={path || '/'} onClose={() => setPicker(false)} onPick={(p) => { setPath(p); setPicker(false); }} />}
-    </>
+            );
+          })}
+        </div>
+      )}
+      {upd.data?.checkedAt && <p className="faint" style={{ fontSize: 12.5, margin: '8px 4px 0' }}>Checked {ago(upd.data.checkedAt)}. Versions are looked up on GitHub and PyPI.</p>}
+    </section>
   );
 }
 

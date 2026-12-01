@@ -444,6 +444,18 @@ export function PlayerProvider({ children }) {
     if (audio.current) audio.current.currentTime = t;
   }, []);
 
+  /** Put a queue back as it was (from a link): `start` is the song, `at` the second to wait at. Nothing plays until you press play. */
+  const restore = useCallback((songs, start = 0, at = 0, pid) => {
+    const items = songs.filter(Boolean).map((s) => toQueueItem(s, pid));
+    if (!items.length) return;
+    const i = Math.max(0, Math.min(start, items.length - 1));
+    loadedUid.current = null;
+    wantPlay.current = false;
+    if (at > 2 && !items[i].radio) store.set('resume', { uid: items[i].uid, t: Math.floor(at) });
+    setQueue(items);
+    setIndex(i);
+  }, []);
+
   /** Replace the queue and start at `start`. */
   const playList = useCallback(
     (songs, start = 0, pid) => {
@@ -583,11 +595,11 @@ export function PlayerProvider({ children }) {
   const value = useMemo(
     () => ({
       audio: audio.current, queue, index, current, playing, time, duration, buffering, volume, muted, shuffle, repeat, source, error,
-      play, pause, toggle, seek, next: () => next(), prev, playList, addToQueue, removeAt, move, clear, jump,
+      play, pause, toggle, seek, next: () => next(), prev, playList, restore, addToQueue, removeAt, move, clear, jump,
       setVolume: setVolumeState, setMuted, setShuffle, setRepeat, ensureAnalyser, analyser,
       extras, setExtras, trash, setTrash, bookmarks, setBookmarks, skipIn, cancelSkip: () => { setSkipIn(null); setError('Stopped skipping. Press next to move on.'); },
     }),
-    [queue, index, current, playing, time, duration, buffering, volume, muted, shuffle, repeat, source, error, play, pause, toggle, seek, next, prev, playList, addToQueue, removeAt, move, clear, jump, ensureAnalyser, extras, setExtras, trash, bookmarks, skipIn],
+    [queue, index, current, playing, time, duration, buffering, volume, muted, shuffle, repeat, source, error, play, pause, toggle, seek, next, prev, playList, restore, addToQueue, removeAt, move, clear, jump, ensureAnalyser, extras, setExtras, trash, bookmarks, skipIn],
   );
   return <PlayerCtx.Provider value={value}>{children}</PlayerCtx.Provider>;
 }

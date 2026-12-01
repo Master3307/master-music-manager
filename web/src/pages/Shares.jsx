@@ -4,7 +4,7 @@ import { useApp, useLoad } from '../lib/app.jsx';
 import { get, patch, del } from '../lib/api.js';
 import { ago, date, copy, cx, plural } from '../lib/util.js';
 import { useMenus } from '../components/menus.jsx';
-import { Empty, Field, Modal, Notice, Spinner, Segmented, Toggle, CopyField, useConfirm } from '../components/ui.jsx';
+import { Empty, Field, Modal, Notice, Spinner, Segmented, Toggle, CopyField, useConfirm, Loading } from '../components/ui.jsx';
 
 const KIND = { track: 'Song', album: 'Album', artist: 'Artist', playlist: 'Playlist', radio: 'Radio', selection: 'Songs' };
 
@@ -37,7 +37,7 @@ export default function Shares() {
       </div>
       {!settings?.public?.url && <Notice kind="warn">Set this app’s public address in Settings → General, so links work outside your network and previews show up in Discord and chats.</Notice>}
       {data?.errors?.map((e) => <Notice key={e.profile} kind="warn">{e.profile}: {e.error}</Notice>)}
-      {loading && !data && <Spinner />}
+      {loading && !data && <Loading rows={4} />}
       {error && <Notice kind="danger">{error.message}</Notice>}
       {data && !shares.length && <Empty icon={Share2} title="Nothing shared yet">Right-click a song or use the share button on an album, playlist or artist.</Empty>}
       <div className="col" style={{ gap: 8 }}>

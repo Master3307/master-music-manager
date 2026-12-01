@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { BarChart3, Sparkles, Flame, Clock, Disc3, Users, Music2, Upload } from 'lucide-react';
+import { BarChart3, Image, Flame, Clock, Disc3, Users, Music2, Upload } from 'lucide-react';
 import { useApp, useLoad } from '../lib/app.jsx';
 import { get } from '../lib/api.js';
 import { fmtLong, fmtTime, fmtSize, plural, date } from '../lib/util.js';
-import { Empty, Notice, Spinner, Segmented } from '../components/ui.jsx';
+import { Empty, Notice, Spinner, Segmented, Loading } from '../components/ui.jsx';
 
 export const PERIODS = [
   { value: 'week', label: '7 days' },
@@ -79,7 +79,7 @@ export function Listening() {
         )}
         <Segmented value={period} onChange={setPeriod} options={PERIODS} />
       </div>
-      {loading && !s && <Spinner />}
+      {loading && !s && <Loading kind="grid" rows={4} />}
       {error && <Notice kind="danger">{error.message}</Notice>}
       {s && !s.plays && (
         <Empty icon={BarChart3} title="No listens in this time" action={<Link className="btn primary" to="/scrobbles"><Upload /> Import listens</Link>}>
@@ -97,7 +97,7 @@ export function Listening() {
             <div className="kpi"><b>{String(s.peakHour).padStart(2, '0')}:00</b><span>your favourite hour</span></div>
           </div>
           <section className="section">
-            <div className="section-head"><h2>Every day</h2>{s.busiestDay && <span className="faint">busiest: {date(s.busiestDay.day)} with {s.busiestDay.plays}</span>}<Link className="more" to={`/wrapped?period=${period}`}><Sparkles size={14} /> Make a Wrapped card</Link></div>
+            <div className="section-head"><h2>Every day</h2>{s.busiestDay && <span className="faint">busiest: {date(s.busiestDay.day)} with {s.busiestDay.plays}</span>}<Link className="more" to={`/wrapped?period=${period}`}><Image size={14} /> Make a Wrapped card</Link></div>
             <div className="panel" style={{ padding: 10 }}><Timeline points={s.timeline} /></div>
           </section>
           <div className="fields two">

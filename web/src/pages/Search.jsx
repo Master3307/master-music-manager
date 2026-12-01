@@ -4,7 +4,7 @@ import { useApp, useLoad } from '../lib/app.jsx';
 import { get } from '../lib/api.js';
 import { SongList } from '../components/Songs.jsx';
 import { AlbumTile } from './Home.jsx';
-import { Cover, Empty, Spinner } from '../components/ui.jsx';
+import { Cover, Empty, Spinner, Loading } from '../components/ui.jsx';
 
 export default function Search() {
   const [params] = useSearchParams();
@@ -21,7 +21,7 @@ export default function Search() {
           </p>
         </div>
       </div>
-      {loading && <Spinner />}
+      {loading && <Loading />}
       {error && <Empty icon={SearchIcon} title="Search didn’t work">{error.message}</Empty>}
       {data && !data.songs.length && !data.albums.length && !data.artists.length && <Empty icon={SearchIcon} title="Nothing found">Try fewer words, or check the spelling.</Empty>}
       {data?.artists?.length > 0 && (

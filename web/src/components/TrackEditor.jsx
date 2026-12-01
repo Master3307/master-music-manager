@@ -1,19 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Tags, Captions, Image, AudioWaveform, Fingerprint, FileAudio, Plus, Trash2, Check, RotateCcw, Copy, Download, Save, ExternalLink, Info, Link2Off } from 'lucide-react';
+import { Tags, Captions, Image, AudioWaveform, FileAudio, Plus, Trash2, Check, RotateCcw, Copy, Download, Save, ExternalLink, Info, Link2Off, Search, Film } from 'lucide-react';
 import { useApp } from '../lib/app.jsx';
-import { usePlayer } from '../lib/player.jsx';
 import { get, post, patch, del, api } from '../lib/api.js';
 import { fmtTime, fmtSize, date, ago, cx, plural } from '../lib/util.js';
-import { Modal, Tabs, Field, Notice, Spinner, Toggle, Empty, useConfirm, JobProgress } from './ui.jsx';
+import { Modal, Tabs, Field, Notice, Spinner, Toggle, useConfirm, JobProgress } from './ui.jsx';
 import { ImageEditor } from './ImageEditor.jsx';
 import { LyricsEditor } from './LyricsEditor.jsx';
 import { AudioEditor } from './AudioEditor.jsx';
-import { FindDetails } from '../pages/Inbox.jsx';
 import { ReplaceAudio } from './ReplaceAudio.jsx';
 import { DetailsFinder } from './DetailsFinder.jsx';
-import { Wand2 } from 'lucide-react';
+import { AnimatedCoverEditor } from './AnimatedCover.jsx';
 
 const GROUPS = ['Main', 'People', 'Text', 'Sound', 'Release', 'Sorting', 'IDs'];
+const CUSTOM = 'More tags';
 const asText = (v) => (v == null ? '' : Array.isArray(v) ? v.join('; ') : String(v));
 
 /** Edit one song (all tabs) or many (details, custom tags, cover). */
@@ -21,8 +20,8 @@ export function TrackEditor({ ids, onClose, onSaved, start }) {
   const { pid, fields, settings, fail, toast, afterJob, jobs, task } = useApp();
   const [saving, setSaving] = useState(null); // the job saving (and moving) many songs
   const multi = ids.length > 1;
-  // start: 'find' opens the online search, 'recognize' the Recognize tab.
-  const [tab, setTab] = useState(start === 'recognize' ? 'recognize' : 'details');
+  // start: 'find' opens the finder, 'recognize' opens it with listening on.
+  const [tab, setTab] = useState('details');
   const [rows, setRows] = useState(null);
   const [detail, setDetail] = useState(null);
   const [edit, setEdit] = useState({});
@@ -40,9 +39,9 @@ export function TrackEditor({ ids, onClose, onSaved, start }) {
     if (tab !== 'cover' || multi || !rows?.[0]?.cover) return;
     fetch(`/api/p/${pid}/tracks/${rows[0].id}/cover?v=${coverV}`).then((r) => r.blob()).then((b) => setCoverBytes(b.size)).catch(() => setCoverBytes(0));
   }, [tab, coverV, rows, multi, pid]);
-  const [finding, setFinding] = useState(false);
-  const [filling, setFilling] = useState(start === 'find');
+  const [filling, setFilling] = useState(start === 'find' || start === 'recognize' ? { listen: start === 'recognize' } : null);
   const [replacing, setReplacing] = useState(false);
+  const [canvasOpen, setCanvasOpen] = useState(false);
   const confirm = useConfirm();
 
   const loadAll = async () => {
@@ -121,11 +120,9 @@ export function TrackEditor({ ids, onClose, onSaved, start }) {
   const t = rows?.[0];
   const tabs = [
     { id: 'details', label: 'Details', icon: Tags },
-    { id: 'custom', label: 'More tags', icon: Plus },
     !multi && { id: 'lyrics', label: 'Lyrics', icon: Captions },
     { id: 'cover', label: 'Cover', icon: Image },
     !multi && { id: 'sound', label: 'Sound', icon: AudioWaveform },
-    !multi && { id: 'recognize', label: 'Recognize', icon: Fingerprint },
     !multi && { id: 'file', label: 'File', icon: FileAudio },
   ].filter(Boolean);
 
@@ -135,7 +132,7 @@ export function TrackEditor({ ids, onClose, onSaved, start }) {
       title={multi ? `Edit ${plural(ids.length, 'song')}` : t ? t.title || t.filename : 'Edit'}
       onClose={close}
       footer={
-        ['details', 'custom'].includes(tab) && (
+        tab === 'details' && (
           <>
             <span className="grow row wrap" style={{ gap: 16 }}>
               <Toggle checked={organize} onChange={setOrganize} label="Rename and move by the folder layout" />
@@ -163,37 +160,22 @@ export function TrackEditor({ ids, onClose, onSaved, start }) {
                 )}
                 <div className="faint" style={{ fontSize: 12.5 }}>{[t.ext?.toUpperCase(), t.bitrate && `${t.bitrate} kbps`, t.samplerate && `${t.samplerate / 1000} kHz`, fmtTime(t.duration), fmtSize(t.size)].filter(Boolean).join(' · ')}</div>
               </div>
+              <button className="btn primary" onClick={() => setFilling({})}><Search /> Fill in details</button>
             </div>
           )}
           {saving && <JobProgress job={jobs[saving] || { id: saving, status: 'queued' }} what={organize ? `Saving and moving ${plural(ids.length, 'song')}` : `Saving ${plural(ids.length, 'song')}`} onDone={() => setSaving(null)} />}
           <Tabs tabs={tabs} value={tab} onChange={setTab} />
-          {tab === 'details' && !multi && (
-            <div className="row" style={{ marginTop: -6 }}>
-              <button className="btn small primary" onClick={() => setFilling(true)}><Wand2 /> Fill in everything</button>
-              <button className="btn small ghost" onClick={() => setFinding(true)}>Search by name</button>
-              <span className="faint" style={{ fontSize: 12.5 }}>From links, a file or by itself. You see everything before it’s saved.</span>
-            </div>
-          )}
-          {finding && t && (
-            <FindDetails
-              track={{ ...t, ...Object.fromEntries(Object.entries(edit)) }}
-              onClose={() => setFinding(false)}
-              onApply={async (c) => {
-                setEdit((e) => ({ ...e, ...Object.fromEntries(Object.entries(c.tags).map(([k, v]) => [k, Array.isArray(v) ? v.join('; ') : String(v)])) }));
-                if (c.cover && !t.cover) await api(`p/${pid}/tracks/${t.id}/cover`, { method: 'PUT', query: { url: c.cover } }).then(() => setCoverV((x) => x + 1)).catch(() => {});
-                setFinding(false);
-                toast('Filled in. Check and press Save.');
-              }}
-            />
-          )}
           {tab === 'details' && (
-            <div style={{ display: 'grid', gridTemplateColumns: '150px minmax(0, 1fr)', gap: 20, minHeight: 0 }}>
-              <div className="settings-nav" style={{ position: 'static' }}>
-                {GROUPS.map((g) => (
-                  <a key={g} href="#" className={cx(group === g && 'active')} onClick={(e) => { e.preventDefault(); setGroup(g); }}>{g === 'IDs' ? 'Identifiers' : g}</a>
+            <div className="te-details">
+              <div className="te-groups" role="tablist">
+                {[...GROUPS, CUSTOM].map((g) => (
+                  <button key={g} role="tab" aria-selected={group === g} className={cx(group === g && 'active')} onClick={() => setGroup(g)}>
+                    {g === 'IDs' ? 'Identifiers' : g}
+                    {g === CUSTOM ? (Object.keys({ ...commonCustom, ...custom }).length ? <span className="count">{Object.keys({ ...commonCustom, ...custom }).filter((k) => custom[k] !== '').length}</span> : null) : (fields?.tags || []).some((f) => f.group === g && f.key in edit) && <span className="dot" />}
+                  </button>
                 ))}
               </div>
-              <div className="fields" style={{ alignContent: 'start' }}>
+              {group !== CUSTOM && <div className="fields" style={{ alignContent: 'start' }}>
                 {(fields?.tags || []).filter((f) => f.group === group).map((f) => {
                   const c = common[f.key] || {};
                   const val = edit[f.key] ?? c.value ?? '';
@@ -213,12 +195,10 @@ export function TrackEditor({ ids, onClose, onSaved, start }) {
                     </Field>
                   );
                 })}
-              </div>
-            </div>
-          )}
-          {tab === 'custom' && (
+              </div>}
+              {group === CUSTOM && (
             <div className="col" style={{ gap: 12 }}>
-              <p className="muted" style={{ margin: 0 }}>Tags that don’t have their own field, like language notes, ratings from other apps or anything a tagger added. Written as TXXX frames in MP3, Vorbis comments in FLAC / Ogg and freeform atoms in M4A.</p>
+              <p className="muted" style={{ margin: 0 }}>Tags without a field of their own: ratings from other apps, notes, anything a tagger added.</p>
               {Object.entries({ ...commonCustom, ...Object.fromEntries(Object.keys(custom).map((k) => [k, commonCustom[k] || {}])) }).map(([name, c]) => (
                 <div key={name} className="row">
                   <input className="input mono" style={{ width: 240 }} value={name} readOnly />
@@ -235,6 +215,8 @@ export function TrackEditor({ ids, onClose, onSaved, start }) {
                 <Notice icon={Info}>This file has {detail.comments.length} comments in different languages: {detail.comments.map((c) => `${c.language || '?'}${c.descriptor ? ` (${c.descriptor})` : ''}`).join(', ')}.</Notice>
               )}
             </div>
+              )}
+            </div>
           )}
           {tab === 'lyrics' && t && <LyricsEditor track={t} detail={detail} onSaved={() => { loadAll(); onSaved?.(); }} />}
           {tab === 'cover' && (
@@ -242,7 +224,11 @@ export function TrackEditor({ ids, onClose, onSaved, start }) {
               <div className="row wrap" style={{ gap: 16, alignItems: 'flex-start' }}>
                 {!multi && t && (
                   <div className="col" style={{ gap: 6 }}>
-                    <img src={`/api/p/${pid}/tracks/${t.id}/cover?v=${coverV}`} alt="" style={{ width: 260, height: 260, objectFit: 'cover', borderRadius: 12, background: 'var(--surface)' }} onLoad={(e) => setCoverDims(`${e.currentTarget.naturalWidth} × ${e.currentTarget.naturalHeight} px`)} onError={(e) => { e.currentTarget.style.opacity = 0.2; setCoverDims(null); }} />
+                    {t.cover ? (
+                      <img src={`/api/p/${pid}/tracks/${t.id}/cover?v=${coverV}`} alt="" style={{ width: 260, height: 260, objectFit: 'cover', borderRadius: 12, background: 'var(--surface)' }} onLoad={(e) => setCoverDims(`${e.currentTarget.naturalWidth} × ${e.currentTarget.naturalHeight} px`)} onError={() => setCoverDims(null)} />
+                    ) : (
+                      <div style={{ width: 260, height: 260, borderRadius: 12, background: 'var(--surface)', display: 'grid', placeItems: 'center', color: 'var(--text-3)' }}><Image size={40} /></div>
+                    )}
                     {coverDims && <span className="faint" style={{ fontSize: 12.5 }}>{coverDims}{coverBytes ? `, ${fmtSize(coverBytes)}` : ''}</span>}
                   </div>
                 )}
@@ -252,10 +238,19 @@ export function TrackEditor({ ids, onClose, onSaved, start }) {
                     <button className="btn danger" onClick={async () => { await del(`p/${pid}/tracks/${t.id}/cover`).catch(fail); setCoverV((v) => v + 1); loadAll(); }}><Trash2 /> Remove the cover</button>
                   )}
                   {!multi && detail?.pictures?.length > 0 && <span className="faint" style={{ fontSize: 12.5 }}>{detail.pictures.length} picture{detail.pictures.length > 1 ? 's' : ''} in the file: {detail.pictures.map((p) => `${p.type || 'picture'} (${p.format}, ${fmtSize(p.size)})`).join(', ')}</span>}
-                  {!multi && detail?.canvas && <span className="badge accent">Has an animated cover</span>}
                 </div>
               </div>
-              <Notice>Covers are stored inside the file, so every player sees them. Animated covers come from music videos (Add → upload a video) and play here and on share pages.</Notice>
+              {!multi && t && (
+                <div className="panel row" style={{ gap: 16, alignItems: 'center' }}>
+                  {detail?.canvas?.mp4 ? <video className="canvas-now" src={`/api/p/${pid}/tracks/${t.id}/canvas/mp4?v=${coverV}`} autoPlay loop muted playsInline /> : <span className="canvas-now" aria-hidden="true" style={{ display: 'grid', placeItems: 'center', color: 'var(--text-3)' }}><Film /></span>}
+                  <div className="grow" style={{ minWidth: 0 }}>
+                    <h3 style={{ margin: 0 }}>Animated cover</h3>
+                    <p className="muted" style={{ margin: '4px 0 10px' }}>{detail?.canvas ? 'A short loop that plays on the cover in the player and on share pages.' : 'None yet. Make a loop from a video or GIF, or from a link to one.'}</p>
+                    <button className="btn" onClick={() => setCanvasOpen(true)}><Film /> {detail?.canvas ? 'Change or remove' : 'Add one'}</button>
+                  </div>
+                </div>
+              )}
+              <Notice>Covers are stored inside the file, so every player sees them. Animated covers are stored next to the song, so they follow it when it moves.</Notice>
             </div>
           )}
           {tab === 'sound' && t && (
@@ -268,10 +263,10 @@ export function TrackEditor({ ids, onClose, onSaved, start }) {
               <AudioEditor track={t} onSaved={() => { loadAll(); onSaved?.(); }} />
             </>
           )}
-          {filling && t && <DetailsFinder track={t} pid={pid} onClose={() => setFilling(false)} onSaved={() => { loadAll(); onSaved?.(); }} />}
-          {replacing && t && <ReplaceAudio track={t} pid={pid} onClose={() => setReplacing(false)} onDone={() => { loadAll(); onSaved?.(); }} onFindDetails={() => { setTab('details'); setFilling(true); }} onRecognize={() => setTab('recognize')} />}
-          {tab === 'recognize' && t && <Recognize track={t} onApplied={() => { loadAll(); onSaved?.(); }} />}
+          {filling && t && <DetailsFinder track={t} pid={pid} startWithListening={filling.listen} onClose={() => setFilling(null)} onSaved={() => { loadAll(); onSaved?.(); }} />}
+          {replacing && t && <ReplaceAudio track={t} pid={pid} onClose={() => setReplacing(false)} onDone={() => { loadAll(); onSaved?.(); }} onFindDetails={() => setFilling({})} onRecognize={() => setFilling({ listen: true })} />}
           {tab === 'file' && t && detail && <FileTab track={t} detail={detail} onChanged={() => { loadAll(); onSaved?.(); }} />}
+          {canvasOpen && t && <AnimatedCoverEditor pid={pid} track={{ ...t, canvas: detail?.canvas }} onClose={() => setCanvasOpen(false)} onChanged={() => { setCoverV((v) => v + 1); loadAll(); onSaved?.(); }} />}
           {coverOpen && (
             <ImageEditor
               title="Cover"
@@ -291,82 +286,6 @@ export function TrackEditor({ ids, onClose, onSaved, start }) {
         </>
       )}
     </Modal>
-  );
-}
-
-function Recognize({ track, onApplied }) {
-  const { pid, fail, toast } = useApp();
-  const p = usePlayer();
-  const [res, setRes] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [providers, setProviders] = useState(null);
-  useEffect(() => {
-    get('recognize/providers').then(setProviders).catch(() => {});
-  }, []);
-  const run = async () => {
-    setBusy(true);
-    setRes(null);
-    try {
-      setRes(await post(`p/${pid}/tracks/${track.id}/recognize`, {}));
-    } catch (e) {
-      fail(e);
-    }
-    setBusy(false);
-  };
-  const apply = async (c) => {
-    try {
-      await patch(`p/${pid}/tracks/${track.id}`, { tags: c.tags });
-      toast('Applied the recognized details');
-      onApplied();
-    } catch (e) {
-      fail(e);
-    }
-  };
-  return (
-    <div className="col" style={{ gap: 14 }}>
-      <p className="muted" style={{ margin: 0 }}>Listens to the song itself and looks it up, for when the tags don’t match what you hear. Check the result with the links before applying it.</p>
-      {providers && (
-        <div className="chips">
-          {Object.entries(providers).map(([k, v]) => (
-            <span key={k} className={cx('badge', v.enabled ? 'ok' : '')} title={v.note}>{v.enabled ? '✓' : '–'} {v.label}</span>
-          ))}
-          <span className="faint" style={{ fontSize: 12 }}>Turn on more in Settings → Privacy &amp; online.</span>
-        </div>
-      )}
-      <div className="row">
-        <button className="btn primary" onClick={run} disabled={busy}>{busy ? <Spinner size={14} /> : <Fingerprint />} {busy ? 'Listening…' : 'Recognize this song'}</button>
-        <button className="btn" onClick={() => p.playList([{ id: `l:${track.id}`, localId: track.id, title: track.title, artist: track.artist }], 0, pid)}>Listen</button>
-      </div>
-      {res?.errors?.map((e) => <Notice key={e.provider} kind="warn">{e.provider}: {e.error}</Notice>)}
-      {res && !res.candidates.length && <Empty icon={Fingerprint} title="No match">The song wasn’t found. Short clips and live recordings are hard; try Shazam (unofficial) in the settings.</Empty>}
-      {res?.candidates?.map((c, i) => (
-        <div key={i} className="panel" style={{ padding: 14 }}>
-          <div className="row">
-            <span className={cx('badge', c.score >= 85 ? 'ok' : c.score >= 60 ? 'warn' : 'danger')} title={c.scoreNote}>{c.score}% match</span>
-            <span className="badge">{c.provider === 'shazam' ? 'Shazam (unofficial)' : c.provider === 'audd' ? 'AudD' : 'AcoustID'}</span>
-            <b className="grow ellipsis">{c.artist} – {c.title}</b>
-            <button className="btn small primary" onClick={() => apply(c)}><Check /> Apply</button>
-          </div>
-          <div className="faint" style={{ fontSize: 13, marginTop: 6 }}>
-            {[c.album, c.year, c.albumType, c.country, c.duration && fmtTime(c.duration), c.label, c.isrc].filter(Boolean).join(' · ')}
-          </div>
-          <div className="mono" style={{ fontSize: 12.5, marginTop: 8 }}>
-            {['title', 'artist', 'album', 'year'].map((k) => {
-              const cur = track[k] ?? '';
-              const nv = c.tags?.[k] ?? '';
-              if (!nv || String(cur) === String(nv)) return null;
-              return <div key={k}><span className="faint">{k}: </span><span className="change-old">{String(cur) || '∅'}</span> → <span className="change-new">{String(nv)}</span></div>;
-            })}
-            {c.duration && track.duration && Math.abs(c.duration - track.duration) > 10 && <div style={{ color: 'var(--warn)' }}>length differs: {fmtTime(track.duration)} here vs {fmtTime(c.duration)}</div>}
-          </div>
-          <div className="links" style={{ marginTop: 10 }}>
-            {Object.entries(c.links || {}).filter(([, u]) => u).map(([k, u]) => (
-              <a key={k} className="link-chip" href={u} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} /> {{ spotify: 'Check on Spotify', ytmusic: 'Check on YouTube Music', youtube: 'YouTube', musicbrainz: 'MusicBrainz', shazam: 'Shazam', apple: 'Apple Music', audd: 'song.link' }[k] || k}</a>
-            ))}
-          </div>
-        </div>
-      ))}
-    </div>
   );
 }
 

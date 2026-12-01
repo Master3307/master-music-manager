@@ -4,7 +4,7 @@ import { Network, RefreshCw, Check, WifiOff, HardDrive } from 'lucide-react';
 import { useApp, useLoad } from '../lib/app.jsx';
 import { get, post } from '../lib/api.js';
 import { fmtTime, store, cx } from '../lib/util.js';
-import { Empty, Notice, Spinner } from '../components/ui.jsx';
+import { Empty, Notice, Spinner, Loading } from '../components/ui.jsx';
 
 /** Every song every linked instance has, merged by identical audio. */
 export default function Everywhere() {
@@ -30,7 +30,7 @@ export default function Everywhere() {
         {(nodes.data?.nodes || []).map((n) => <span key={n.id} className={cx('chip', n.online && 'active')}>{n.online ? <Check /> : <WifiOff />} {n.name} · {n.tracks}</span>)}
       </div>
       <input className="input" placeholder="Search across everything" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 380, marginBottom: 14 }} />
-      {loading && !data && <Spinner />}
+      {loading && !data && <Loading rows={5} />}
       {data && !data.length && <Empty>Nothing found.</Empty>}
       {data?.map((t, i) => (
         <div key={i} className="row" style={{ padding: '7px 0', borderBottom: '1px solid var(--line)', opacity: t.available ? 1 : 0.5 }}>

@@ -3,7 +3,7 @@ import { History, Upload, Download, Send, Trash2, Database, Copy } from 'lucide-
 import { useApp, useLoad } from '../lib/app.jsx';
 import { get, post, uploadFile, api } from '../lib/api.js';
 import { ago, plural, date } from '../lib/util.js';
-import { Empty, Field, Modal, Notice, Spinner, useConfirm } from '../components/ui.jsx';
+import { Empty, Field, Modal, Notice, Spinner, useConfirm, Loading } from '../components/ui.jsx';
 
 export default function Scrobbles() {
   const { profiles, pid, caps, settings, fail, toast, afterJob, isAdmin } = useApp();
@@ -72,7 +72,7 @@ export default function Scrobbles() {
         </div>
       </div>
       <input className="input" placeholder="Search listens" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} style={{ maxWidth: 360, marginBottom: 12 }} />
-      {loading && !data && <Spinner />}
+      {loading && !data && <Loading />}
       {data && !data.total && <Empty icon={History} title="No listens yet">Install the Navidrome plugin, play something here, or import a file.</Empty>}
       {data?.items?.map((s) => (
         <div key={s.id} className="row" style={{ padding: '7px 0', borderBottom: '1px solid var(--line)' }}>

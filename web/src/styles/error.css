@@ -1,0 +1,56 @@
+/* Error pages: the app's own (components/ErrorPage.jsx) and the server's (lib/errorPage.js uses this same file).
+   A record that spins, a needle that skips when something is wrong, and the code in bars that move like an equalizer. */
+.err { --err: var(--accent); min-height: min(78dvh, 720px); display: grid; place-items: center; padding: 32px 20px; text-align: center; }
+.err.compact { min-height: 0; padding: 36px 16px; }
+.err.warn { --err: var(--warn); }
+.err.bad { --err: var(--danger); }
+.err-in { display: flex; flex-direction: column; align-items: center; gap: 14px; max-width: 520px; }
+.err-scene { position: relative; width: 190px; height: 190px; margin-bottom: 4px; animation: err-in .7s var(--ease) both; }
+.err.compact .err-scene { width: 120px; height: 120px; }
+.err-glow { position: absolute; inset: -22%; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in oklab, var(--err) 34%, transparent), transparent); animation: err-breathe 4s ease-in-out infinite; }
+.err-record { position: absolute; inset: 0; width: 100%; height: 100%; animation: err-spin 5.5s linear infinite; transform-origin: 50% 50%; }
+.err-record .disc { fill: #15131d; stroke: rgba(255, 255, 255, 0.08); }
+:root[data-mode='light'] .err-record .disc { fill: #2a2736; }
+.err-record .groove { fill: none; stroke: rgba(255, 255, 255, 0.07); stroke-width: 1.2; }
+.err-record .label { fill: var(--err); }
+.err-record .hole { fill: var(--bg); }
+.err-record .shine { fill: none; stroke: rgba(255, 255, 255, 0.28); stroke-width: 2; stroke-linecap: round; }
+.err-arm { position: absolute; right: -6%; top: -4%; width: 52%; height: 70%; transform-origin: 86% 12%; animation: err-arm 7s ease-in-out infinite; }
+.err-arm path, .err-arm circle { fill: none; stroke: var(--text-2); stroke-width: 4; stroke-linecap: round; }
+.err-arm circle { fill: var(--text-2); stroke: none; }
+.err-notes { position: absolute; inset: 0; pointer-events: none; }
+.err-notes i { position: absolute; bottom: 30%; left: 50%; font-style: normal; font-size: 22px; color: var(--err); opacity: 0; animation: err-note 5s ease-out infinite; }
+.err-notes i:nth-child(1) { margin-left: -70px; animation-delay: 0s; }
+.err-notes i:nth-child(2) { margin-left: 10px; animation-delay: 1.7s; font-size: 28px; }
+.err-notes i:nth-child(3) { margin-left: 70px; animation-delay: 3.3s; }
+.err.warn .err-record, .err.bad .err-record { animation-duration: 9s; }
+.err.bad .err-scene { animation: err-in .7s var(--ease) both, err-shake 6s 1.2s ease-in-out infinite; }
+
+.err-code { display: flex; gap: 6px; align-items: flex-end; height: 76px; font-weight: 800; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.err.compact .err-code { height: 52px; }
+.err-code span { display: inline-block; font-size: 76px; line-height: 1; color: transparent; background: linear-gradient(180deg, var(--text) 10%, color-mix(in oklab, var(--err) 80%, var(--text)) 130%); -webkit-background-clip: text; background-clip: text; transform-origin: 50% 100%; animation: err-bar 1.6s ease-in-out infinite, err-in .6s var(--ease) both; }
+.err.compact .err-code span { font-size: 52px; }
+.err-code span:nth-child(2) { animation-delay: .25s, .08s; }
+.err-code span:nth-child(3) { animation-delay: .5s, .16s; }
+.err-code span:nth-child(4) { animation-delay: .75s, .24s; }
+.err-code.word span { font-size: 40px; letter-spacing: -0.02em; }
+.err-title { margin: 6px 0 0; font-size: 26px; letter-spacing: -0.02em; animation: err-in .6s .18s var(--ease) both; }
+.err.compact .err-title { font-size: 20px; }
+.err-msg { margin: 0; color: var(--text-2); line-height: 1.6; max-width: 46ch; animation: err-in .6s .26s var(--ease) both; }
+.err-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px; animation: err-in .6s .34s var(--ease) both; }
+.err-actions .btn { min-width: 108px; }
+.err-details { margin-top: 8px; width: 100%; text-align: left; animation: err-in .6s .42s var(--ease) both; }
+.err-details summary { cursor: pointer; color: var(--text-3); font-size: 13px; text-align: center; list-style: none; }
+.err-details summary::-webkit-details-marker { display: none; }
+.err-details pre { margin: 10px 0 0; max-height: 200px; overflow: auto; padding: 12px; border-radius: var(--radius-s); background: var(--surface); color: var(--text-2); font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.err-js-only { display: none; }
+.has-js .err-js-only { display: inline-flex; }
+
+@keyframes err-in { from { opacity: 0; transform: translateY(14px) scale(0.98); } }
+@keyframes err-spin { to { transform: rotate(360deg); } }
+@keyframes err-breathe { 50% { transform: scale(1.08); opacity: 0.75; } }
+@keyframes err-bar { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(0.86); } }
+@keyframes err-arm { 0%, 38% { transform: rotate(0); } 42% { transform: rotate(-3deg); } 45% { transform: rotate(1.5deg); } 48%, 82% { transform: rotate(-1deg); } 90% { transform: rotate(7deg); } 100% { transform: rotate(0); } }
+@keyframes err-note { 0% { opacity: 0; transform: translate(0, 0) rotate(-8deg); } 15% { opacity: 0.9; } 100% { opacity: 0; transform: translate(14px, -92px) rotate(12deg); } }
+@keyframes err-shake { 0%, 92%, 100% { transform: translateX(0); } 94% { transform: translateX(-4px); } 96% { transform: translateX(4px); } 98% { transform: translateX(-2px); } }
+@media (prefers-reduced-motion: reduce) { .err * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; } }

@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { NavLink, Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router';
 import {
   Settings as Cog, Palette, Library, FolderTree, FileAudio, Download, Play, Share2, Shield, User, Network, Puzzle, Archive, ScrollText, RefreshCw, Plus, Trash2, Pencil, Wifi, WifiOff,
-  HardDrive, ExternalLink, Check, Copy as CopyIcon, ArrowLeftRight,
+  HardDrive, ExternalLink, Check, Copy as CopyIcon, ArrowLeftRight, Search, TerminalSquare,
 } from 'lucide-react';
 import { SyncSettings } from './Sync.jsx';
 import { YouTubeCookies } from './Cookies.jsx';
@@ -14,27 +14,20 @@ import { Field, Toggle, Notice, Segmented, Modal, Spinner, useConfirm, CopyField
 import { ProfileForm, useDetect } from '../../components/ProfileForm.jsx';
 import { Account, Instances, Plugin, Backup, Logs, System } from './More.jsx';
 import { ThemeStudio } from './Themes.jsx';
+import { SettingsSearch, useFindHighlight } from './Search.jsx';
+import { ErrorPage } from '../../components/ErrorPage.jsx';
+import Terminal from './Terminal.jsx';
+import Storage from './Storage.jsx';
+import { ManagedTag } from './ManagedTag.jsx';
 import { useMenus } from '../../components/menus.jsx';
 import { CssEditor } from '../../components/CssEditor.jsx';
 import { useLayout, setLayout, resetLayout, HIDEABLE } from '../../lib/layout.js';
 
-const NAV = [
-  ['general', 'General', Cog],
-  ['look', 'Look', Palette],
-  ['profiles', 'Libraries', Library],
-  ['library', 'Library & naming', FolderTree],
-  ['import', 'Import & formats', FileAudio],
-  ['downloads', 'Downloads', Download],
-  ['player', 'Player', Play],
-  ['sharing', 'Sharing', Share2],
-  ['privacy', 'Privacy & online', Shield],
-  ['account', 'Account & security', User],
-  ['instances', 'Linked instances', Network],
-  ['sync', 'Keep in sync', ArrowLeftRight],
-  ['plugin', 'Navidrome plugin', Puzzle],
-  ['backup', 'Backup', Archive],
-  ['logs', 'Logs', ScrollText],
-  ['system', 'System & updates', RefreshCw],
+const NAV_GROUPS = [
+  ['You', [['look', 'Look', Palette], ['player', 'Player', Play], ['account', 'Account & security', User]]],
+  ['Music', [['profiles', 'Libraries', Library], ['library', 'Library & naming', FolderTree], ['import', 'Import & formats', FileAudio], ['downloads', 'Downloads', Download], ['lookup', 'Lookups', Search]]],
+  ['Server', [['general', 'General', Cog], ['sharing', 'Sharing', Share2], ['privacy', 'Privacy & online', Shield], ['instances', 'Linked instances', Network], ['sync', 'Keep in sync', ArrowLeftRight], ['plugin', 'Navidrome plugin', Puzzle]]],
+  ['Maintenance', [['storage', 'Storage', HardDrive], ['backup', 'Backup', Archive], ['terminal', 'Terminal', TerminalSquare], ['logs', 'Logs', ScrollText], ['system', 'System & updates', RefreshCw]]],
 ];
 
 // Changes wait as drafts until you press Save (or Revert). They live outside
@@ -44,7 +37,7 @@ const draftStore = { drafts: {} };
 const DraftContext = createContext(null);
 // The look applies at once (it's personal and shows itself as a preview).
 const INSTANT = new Set(['appearance']);
-const KEY_LABELS = { public: 'General', instance: 'General', auth: 'Account & security', library: 'Library & naming', duplicates: 'Library & naming', convert: 'Import & formats', downloads: 'Downloads', player: 'Player', shares: 'Sharing', privacy: 'Privacy & online' };
+const KEY_LABELS = { public: 'General', instance: 'General', auth: 'Account & security', library: 'Library & naming', duplicates: 'Library & naming', convert: 'Import & formats', downloads: 'Downloads', player: 'Player', shares: 'Sharing', privacy: 'Privacy & online', lookup: 'Lookups', storage: 'Storage' };
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** A settings section bound to one settings key: [value with your drafts, change]. */
@@ -166,13 +159,14 @@ function SaveBar({ d }) {
   );
 }
 
+/** A titled group of settings: one rounded block, one row per setting, hairlines between. */
 export function Section({ title, children, description }) {
   return (
-    <div className="panel">
+    <section className="sgroup">
       <h3>{title}</h3>
-      {description && <p className="muted" style={{ marginTop: 4 }}>{description}</p>}
-      <div className="col" style={{ gap: 12, marginTop: 12 }}>{children}</div>
-    </div>
+      <div className="sgroup-body">{children}</div>
+      {description && <p className="sgroup-note">{description}</p>}
+    </section>
   );
 }
 
@@ -183,17 +177,28 @@ export default function Settings() {
   const dirty = useRef(false);
   dirty.current = d.dirty;
   useEffect(() => () => dirty.current && toast('Your unsaved settings are kept. Open Settings to save or revert them.'), []);
+  useFindHighlight();
   return (
     <DraftContext.Provider value={d}>
+    <SettingsSearch admin={isAdmin} />
     <div className="settings" style={{ marginTop: 10 }}>
       <nav className="settings-nav" aria-label="Settings">
-        {NAV.filter(([id]) => isAdmin || ['look', 'account', 'player'].includes(id)).map(([id, label, I]) => (
-          <NavLink key={id} to={`/settings/${id}`} className={({ isActive }) => cx(isActive && 'active')}>
-            <I /> {label}
-          </NavLink>
-        ))}
+        {NAV_GROUPS.map(([group, items]) => {
+          const shown = items.filter(([id]) => isAdmin || ['look', 'account', 'player'].includes(id));
+          return shown.length > 0 && (
+            <div key={group} className="settings-nav-group">
+              <span>{group}</span>
+              {shown.map(([id, label, I]) => (
+                <NavLink key={id} to={`/settings/${id}`} className={({ isActive }) => cx(isActive && 'active')}>
+                  <I /> {label}
+                </NavLink>
+              ))}
+            </div>
+          );
+        })}
       </nav>
       <div className="setting-list">
+        {!isAdmin && !['look', 'player', 'account', undefined, ''].includes(location.pathname.split('/')[2]) ? <ErrorPage compact code={403} /> : (
         <Routes>
           <Route index element={<Navigate to={isAdmin ? 'general' : 'look'} replace />} />
           <Route path="general" element={<General />} />
@@ -205,14 +210,18 @@ export default function Settings() {
           <Route path="player" element={<PlayerSettings />} />
           <Route path="sharing" element={<Sharing />} />
           <Route path="privacy" element={<Privacy />} />
+          <Route path="lookup" element={<Lookups />} />
           <Route path="account" element={<Account />} />
           <Route path="instances" element={<Instances />} />
           <Route path="sync" element={<SyncSettings />} />
           <Route path="plugin" element={<Plugin />} />
           <Route path="backup" element={<Backup />} />
+          <Route path="terminal" element={<Terminal />} />
+          <Route path="storage" element={<Storage />} />
           <Route path="logs" element={<Logs />} />
           <Route path="system" element={<System />} />
         </Routes>
+        )}
         <SaveBar d={d} />
       </div>
     </div>
@@ -503,10 +512,18 @@ function LibrarySettings() {
         <p className="faint" style={{ margin: 0, fontSize: 12.5 }}>Single songs can be excluded too: “Keep artists together” in the editor, or the command <span className="mono">keep-together on</span>.</p>
       </Section>
       <Section title="Duplicates">
+        <Field label="When a song is already in the library" hint="Checked while importing. A replaced copy always goes to the trash first, so it can be put back.">
+          <select className="select" value={l.onDuplicate || 'merge'} onChange={(e) => setL({ onDuplicate: e.target.value })}>
+            <option value="merge">Merge: keep the better copy, fill in what it lacks</option>
+            <option value="skip">Skip: leave my library as it is</option>
+            <option value="keepBoth">Keep both</option>
+          </select>
+        </Field>
         <Toggle checked={d.autoMergeExact} onChange={(v) => setD({ autoMergeExact: v })} label="Merge identical copies by itself" description="Only exact same audio. The better copy stays, the other goes to the trash." />
         <Field label={`Lengths count as the same within ${d.durationTolerance ?? 3} s`}><input type="range" min={1} max={15} value={d.durationTolerance ?? 3} onChange={(e) => setD({ durationTolerance: Number(e.target.value) })} style={{ accentColor: 'var(--accent)', maxWidth: 320 }} /></Field>
         <Toggle checked={d.ignoreFeat} onChange={(v) => setD({ ignoreFeat: v })} label="Ignore featured artists when comparing" />
       </Section>
+      <ManagedTag />
     </>
   );
 }
@@ -587,6 +604,7 @@ function PlayerSettings() {
       </Section>
       <Section title="Looks">
         <Toggle checked={p.visualizer} onChange={(v) => setP({ visualizer: v })} label="Visualizer" />
+        <Toggle checked={p.mergeLyricsViz} onChange={(v) => setP({ mergeLyricsViz: v })} label="Show lyrics and visualizer together" description="One tab: the visualizer moves quietly behind the lyrics." disabled={!p.visualizer} />
         <Toggle checked={p.canvas} onChange={(v) => setP({ canvas: v })} label="Animated covers in the player" />
       </Section>
       <Notice>Speed, equalizer, sleep timer, A–B loop, crossfade and more are in the player itself: the sliders button next to the volume.</Notice>
@@ -636,6 +654,33 @@ function Privacy() {
 }
 
 export { useMemo, CopyField, CopyIcon, ago, get };
+
+function Lookups() {
+  const [l, setL] = useSection('lookup');
+  const [pv] = useSection('privacy');
+  const off = pv.fullLocal;
+  return (
+    <>
+      <h1 className="page-title">Lookups</h1>
+      <p className="page-sub">What “Fill in details” may ask, and where. Every result is shown first; nothing is written until you accept it.{off && ' Privacy mode is on, so nothing is looked up online right now.'}</p>
+      <Section title="Where to look" description="Found by the song’s name. Switch off the ones you don’t trust or don’t need.">
+        <Toggle disabled={off} checked={l.musicbrainz} onChange={(v) => setL({ musicbrainz: v })} label="MusicBrainz" description="The most complete tags: release type, label, ISRC, barcode, identifiers." />
+        <Toggle disabled={off} checked={l.deezer} onChange={(v) => setL({ deezer: v })} label="Deezer" description="Good covers, BPM, label and track counts." />
+        <Toggle disabled={off} checked={l.appleMusic} onChange={(v) => setL({ appleMusic: v })} label="Apple Music" description="Large covers, genre, disc and track counts." />
+        <Toggle disabled={off} checked={l.lyrics} onChange={(v) => setL({ lyrics: v })} label="Lyrics" description="LRCLIB, NetEase and lyrics.ovh. Shown for you to read first." />
+        <Toggle disabled={off} checked={l.radioBrowser} onChange={(v) => setL({ radioBrowser: v })} label="Radio stations" description="Finds a station’s address, website and logo by name (radio-browser.info)." />
+      </Section>
+      <Section title="From the sound" description="These work on the audio file itself.">
+        <Toggle checked={l.measure} onChange={(v) => setL({ measure: v })} label="Measure BPM and key" description="Only when no source knows them. Stays on this machine." />
+        <Toggle disabled={off} checked={l.recognize} onChange={(v) => setL({ recognize: v })} label="Listen to the song by default" description="Sends a short clip to AcoustID (and Shazam or AudD if you turned them on under Privacy & online). You can still switch it per song." />
+      </Section>
+      <Section title="What gets saved">
+        <Toggle checked={l.saveLinks} onChange={(v) => setL({ saveLinks: v })} label="Keep the source link in the file" description="Downloads and looked-up songs get the page they came from in their Source link tag, so you can find it again." />
+        <Field label={`Fill confident matches at ${l.autoFillScore}% or better`} hint="The button in Check & import uses online matches at or above this score. Lower scores always wait for you."><input type="range" min={60} max={100} step={5} value={l.autoFillScore} onChange={(e) => setL({ autoFillScore: Number(e.target.value) })} style={{ accentColor: 'var(--accent)', maxWidth: 320 }} /></Field>
+      </Section>
+    </>
+  );
+}
 
 function LayoutSection() {
   const l = useLayout();

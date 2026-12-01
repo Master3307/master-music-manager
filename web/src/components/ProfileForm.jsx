@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Server, HardDrive, Check, CircleAlert, FolderOpen, Wifi, WifiOff, Sparkles } from 'lucide-react';
+import { Server, HardDrive, Check, CircleAlert, FolderOpen, Wifi, WifiOff } from 'lucide-react';
 import { get, post, patch } from '../lib/api.js';
 import { useApp } from '../lib/app.jsx';
 import { Field, Notice, Spinner, Toggle } from './ui.jsx';
@@ -105,7 +105,7 @@ export function ProfileForm({ detected, existing, onDone, onCancel, compact }) {
                 {k.id === 'local' ? <HardDrive /> : <Server />}
                 <span>
                   <b>
-                    {k.label} {found && <span className="badge accent"><Sparkles size={11} /> found</span>}
+                    {k.label} {found && <span className="badge accent"><Check size={11} /> found</span>}
                   </b>
                   <small>{found ? `Running at ${found.url}${found.version ? ` (version ${found.version})` : ''}` : k.note}</small>
                 </span>

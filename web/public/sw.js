@@ -1,8 +1,8 @@
 // Master Music Manager's service worker: starts the app fast and lets it open
 // without a connection. It never stores API answers, songs or your data:
 // /api, /dav, /share and /s always go straight to the server.
-const CACHE = 'mmm-shell-v1';
-const SHELL = ['/', '/site.webmanifest', '/favicon.svg', '/icons/icon-192.png'];
+const CACHE = 'mmm-shell-v2';
+const SHELL = ['/', '/theme-init.js', '/site.webmanifest', '/favicon.svg', '/icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

@@ -2,14 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, Link } from 'react-router';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
-  Play, ListPlus, ListMusic, Pencil, Terminal, X, Columns3, ArrowUp, ArrowDown, ImageOff, Tags, Sparkles, FileAudio, Clock, Image, Download, Share2, Trash2, RefreshCw, HelpCircle,
+  Play, ListPlus, ListMusic, Pencil, Terminal, X, Columns3, ArrowUp, ArrowDown, ImageOff, Tags, CloudOff, FileAudio, Clock, Image, Download, Share2, Trash2, RefreshCw, HelpCircle,
   ArrowRightLeft, FolderPlus, Search, CircleAlert,
 } from 'lucide-react';
 import { useApp } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { get, post, api } from '../lib/api.js';
 import { fmtTime, fmtSize, date, cx, store, plural } from '../lib/util.js';
-import { Cover, Empty, Menu, MenuItem, MenuSep, Modal, Notice, Spinner, Toggle, useConfirm } from '../components/ui.jsx';
+import { Cover, Empty, Menu, MenuItem, MenuSep, Modal, Notice, Spinner, Toggle, useConfirm, Loading } from '../components/ui.jsx';
 import { SongMenu, AddToPlaylist, ShareDialog } from '../components/Songs.jsx';
 import { ReplaceAudio } from '../components/ReplaceAudio.jsx';
 import { TrackEditor } from '../components/TrackEditor.jsx';
@@ -60,7 +60,7 @@ const QUICK = [
   { label: 'Lossless', q: 'is:lossless', icon: FileAudio },
   { label: 'Low quality', q: 'bitrate<192 is:lossy', icon: CircleAlert },
   { label: 'Over 8 minutes', q: 'duration>8:00', icon: Clock },
-  { label: 'Not on the server', q: '-has:online', icon: Sparkles, needsService: true },
+  { label: 'Not on the server', q: '-has:online', icon: CloudOff, needsService: true },
 ];
 
 const FILTER_HELP = [
@@ -255,7 +255,7 @@ export default function Library() {
   return (
     <div className="col" style={{ gap: 12, height: '100%' }}>
       <div className="row wrap" style={{ gap: 8 }}>
-        <div className="grow faint" style={{ fontSize: 13 }}>{query ? <>Filtering by <span className="mono">{query}</span> <button className="btn small ghost" onClick={() => applyQuery('')}><X /> Clear</button></> : 'Type in the search box above to filter. Tags work too: artist:"daft punk" year>2000'}</div>
+        <div className="grow faint lib-hint" style={{ fontSize: 13 }}>{query ? <>Filtering by <span className="mono">{query}</span> <button className="btn small ghost" onClick={() => applyQuery('')}><X /> Clear</button></> : 'Type in the search box above to filter. Tags work too: artist:"daft punk" year>2000'}</div>
         <button className="btn icon" onClick={() => setHelp(true)} aria-label="How filtering works" title="How filtering works"><HelpCircle /></button>
         <button className={cx('btn', cmdOpen && 'on')} onClick={() => setCmdOpen(!cmdOpen)} title="Command line (>)"><Terminal /> Command</button>
         <button className="btn icon" onClick={(e) => setColMenu({ x: e.currentTarget.getBoundingClientRect().right, y: e.currentTarget.getBoundingClientRect().bottom + 4 })} aria-label="Columns" title="Columns"><Columns3 /></button>
@@ -328,6 +328,7 @@ export default function Library() {
                 <div
                   key={t.id}
                   className={cx('trow', sel.has(t.id) && 'sel', playing && 'playing')}
+                  data-song-id={`l:${t.id}`}
                   style={{ gridTemplateColumns: grid, transform: `translateY(${v.start}px)`, height: v.size }}
                   onClick={(e) => clickRow(e, t, v.index)}
                   onDoubleClick={() => p.playList(songs(rows), v.index, pid)}
@@ -376,7 +377,7 @@ export default function Library() {
               {query ? 'Try fewer conditions. The ? button explains the filter.' : 'Add music, or rescan the folder if you just copied files in.'}
             </Empty>
           )}
-          {loading && !rows.length && <div style={{ padding: 40 }}><Spinner /></div>}
+          {loading && !rows.length && <Loading rows={12} />}
         </div>
       </div>
 
@@ -465,13 +466,14 @@ function CommandPreview({ preview, setPreview, onApply }) {
       onClose={() => setPreview(null)}
       footer={
         <>
-          <span className="grow"><Toggle checked={restore} onChange={(v) => setPreview({ ...preview, restore: v })} label="Make restore points" description="Copies each file first so you can undo. Uses disk space." /></span>
+          <span className="grow">{preview.noRestore ? <span className="faint" style={{ fontSize: 12.5 }}>No restore copies are made for this.</span> : <Toggle checked={restore} onChange={(v) => setPreview({ ...preview, restore: v })} label="Make restore points" description="Copies each file first so you can undo. Uses disk space." />}</span>
           <button className="btn ghost" onClick={() => setPreview(null)}>Cancel</button>
           <button className="btn primary" onClick={onApply} disabled={!preview.total}>Apply to {plural(preview.total, 'song')}</button>
         </>
       }
     >
       <p className="faint mono" style={{ margin: 0, fontSize: 12.5 }}>&gt; {preview.body.command} · checked {preview.scanned}</p>
+      {preview.note && <Notice>{preview.note}</Notice>}
       {!preview.total && <Notice>Nothing would change. The values are already like that, or the find text isn’t there.</Notice>}
       <div style={{ maxHeight: '55vh', overflow: 'auto' }}>
         {preview.preview.map((it) => (

@@ -1,14 +1,13 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router';
-import { Sparkles } from 'lucide-react';
+import { Compass } from 'lucide-react';
 import { useApp } from '../lib/app.jsx';
 import { store } from '../lib/util.js';
 import { Modal } from './ui.jsx';
 
 const STEPS = [
-  { sel: '.rail a[href="/"]', title: 'Listen', text: 'Your music: albums, artists, playlists, favorites and radio. Right-click anything for more (play next, add to a playlist, share …).' },
-  { sel: '.rail a[href="/library"]', title: 'Library', text: 'Every song as a table. Select songs and edit them all at once, fix covers and tags, find duplicates. Hidden in the simple player.', full: true },
+  { sel: '.rail a[href="/"]', title: 'Library', text: 'All your music in one place: albums, artists, playlists, favorites and radio to listen, and after the divider the song table, duplicates, organizing and export. Right-click anything for more.' },
   { sel: '.rail a[href="/add"]', title: 'Add', text: 'Drop files, folders or zips, or paste links from Spotify, YouTube and more. New songs wait for a quick check before they go into your library.' },
   { sel: '.topbar .searchbar', title: 'Search and commands', text: 'Type to search. Filters like artist:nujabes or year>2010 work too, and > runs a command on your library (try > help). Ctrl K jumps here.' },
   { sel: '.deck, .capsule', title: 'The player', text: 'What’s playing, what’s next, synced lyrics and a visualizer. The sliders button has speed, equalizer, sleep timer and more. P hides it.' },
@@ -37,7 +36,7 @@ export function TourOffer() {
   return (
     <Modal
       title="Want a quick look around?"
-      icon={<Sparkles />}
+      icon={<Compass />}
       onClose={() => close(false)}
       footer={
         <>
