@@ -194,7 +194,7 @@ export default function Artist() {
       )}
 
       {edit && <ArtistEditor artist={a} info={info.data} suggestedAbout={suggested ? about : ''} onClose={() => setEdit(false)} onSaved={() => { info.reload(); reload(); }} />}
-      {share && <ShareDialog kind="artist" refData={{ id: a.id }} title={a.name} pid={pid} onClose={() => setShare(false)} />}
+      {share && <ShareDialog kind="artist" refData={{ id: a.id }} title={a.name} coverArt={a.coverArt} pid={pid} onClose={() => setShare(false)} />}
       {img && (
         <ImageEditor
           title={`Picture of ${a.name}`}

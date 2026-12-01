@@ -223,7 +223,7 @@ export function Playlist() {
           {!pl.local && caps.kind !== 'jellyfin' && <Toggle checked={edit.public} onChange={(x) => setEdit({ ...edit, public: x })} label="Public" description="Other people on the server can see it." />}
         </Modal>
       )}
-      {share && <ShareDialog kind="playlist" refData={{ id: pl.id }} title={pl.name} pid={pid} onClose={() => setShare(false)} />}
+      {share && <ShareDialog kind="playlist" refData={{ id: pl.id }} title={pl.name} coverArt={pl.coverArt} count={songs.length} pid={pid} onClose={() => setShare(false)} />}
       {img && (
         <ImageEditor
           title={`Cover of ${pl.name}`}

@@ -53,7 +53,7 @@ export function SongMenu({ songs, menu, onClose, onEdit, pid: pidIn, extra }) {
         </Menu>
       )}
       {dialog === 'playlist' && <AddToPlaylist songs={songs} pid={pid} onClose={() => setDialog(null)} />}
-      {dialog === 'share' && <ShareDialog kind={many ? 'selection' : 'track'} refData={{ ids: songs.map((x) => x.id) }} title={many ? `${songs.length} songs` : s.title} pid={pid} onClose={() => setDialog(null)} />}
+      {dialog === 'share' && <ShareDialog kind={many ? 'selection' : 'track'} refData={{ ids: songs.map((x) => x.id) }} title={many ? `${songs.length} songs` : s.title} subtitle={many ? undefined : s.artist} coverArt={s.coverArt} count={songs.length} pid={pid} onClose={() => setDialog(null)} />}
     </>
   );
 }
@@ -98,102 +98,7 @@ export function AddToPlaylist({ songs, pid, onClose }) {
   );
 }
 
-/** Create a share (ours, optionally also on Navidrome). */
-export function ShareDialog({ kind, refData, title, pid, onClose }) {
-  const { settings, caps, fail } = useApp();
-  const d = settings?.shares || {};
-  const [f, setF] = useState({ name: '', description: '', visibility: d.defaultVisibility || 'public', allowDownload: Boolean(d.defaultDownload), expires: d.defaultExpiryDays ? String(d.defaultExpiryDays) : '', key: '', alsoOnService: false });
-  const [made, setMade] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const submit = async () => {
-    setBusy(true);
-    try {
-      const r = await post('shares', {
-        profileId: pid,
-        kind,
-        ref: refData,
-        name: f.name,
-        description: f.description,
-        visibility: f.visibility,
-        key: f.key,
-        allowDownload: f.allowDownload,
-        expiresAt: f.expires ? Date.now() + Number(f.expires) * 86400e3 : null,
-        alsoOnService: f.alsoOnService,
-      });
-      setMade(r);
-    } catch (e) {
-      fail(e);
-    }
-    setBusy(false);
-  };
-  if (made)
-    return (
-      <Modal title="Share link ready" onClose={onClose} footer={<button className="btn primary" onClick={onClose}>Done</button>}>
-        <CopyField value={made.url} />
-        {made.key && (
-          <Field label="Key" hint="People need this key to open the share. It is shown only now.">
-            <CopyField value={made.key} />
-          </Field>
-        )}
-        {made.remoteUrl && <Field label="On the music server too"><CopyField value={made.remoteUrl} /></Field>}
-        {made.serviceError && <Notice kind="warn">Not created on the server: {made.serviceError}</Notice>}
-        {!settings?.public?.url && <Notice kind="warn">Set this app’s public address in Settings → General, or the link only works where you are now.</Notice>}
-      </Modal>
-    );
-  return (
-    <Modal
-      title={`Share ${title ? `“${title}”` : ''}`}
-      onClose={onClose}
-      footer={
-        <>
-          <button className="btn ghost" onClick={onClose}>Cancel</button>
-          <button className="btn primary" onClick={submit} disabled={busy}><Share2 /> Create link</button>
-        </>
-      }
-    >
-      <Field label="Name (optional)" hint="Shown on the share page and in link previews.">
-        <input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={title} />
-      </Field>
-      <Field label="Description (optional)">
-        <textarea className="textarea" rows={2} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
-      </Field>
-      <Field label="Who can open it">
-        <Segmented
-          value={f.visibility}
-          onChange={(v) => setF({ ...f, visibility: v })}
-          options={[
-            { value: 'public', label: 'Anyone with the link', icon: Globe },
-            { value: 'key', label: 'Needs a key', icon: Lock },
-            { value: 'private', label: 'Only me', icon: EyeOff },
-          ]}
-        />
-      </Field>
-      {f.visibility === 'key' && (
-        <Field label="Key" hint="Leave empty and one is made for you.">
-          <input className="input mono" value={f.key} onChange={(e) => setF({ ...f, key: e.target.value })} />
-        </Field>
-      )}
-      {f.visibility !== 'public' && <p className="faint" style={{ margin: 0, fontSize: 12.5 }}>Link previews (Discord, WhatsApp …) only show the title and cover for public shares.</p>}
-      <div className="fields two">
-        <Field label="Expires after">
-          <select className="select" value={f.expires} onChange={(e) => setF({ ...f, expires: e.target.value })}>
-            <option value="">Never</option>
-            <option value="1">1 day</option>
-            <option value="7">1 week</option>
-            <option value="30">30 days</option>
-            <option value="365">1 year</option>
-          </select>
-        </Field>
-        <div style={{ alignSelf: 'end' }}>
-          <Toggle checked={f.allowDownload} onChange={(v) => setF({ ...f, allowDownload: v })} label="Allow downloads" />
-        </div>
-      </div>
-      {caps.serviceShares && ['track', 'album', 'playlist', 'selection'].includes(kind) && (
-        <Toggle checked={f.alsoOnService} onChange={(v) => setF({ ...f, alsoOnService: v })} label={`Also create it on ${caps.kindLabel}`} description="Then it shows in the server’s own share list too." />
-      )}
-    </Modal>
-  );
-}
+export { ShareDialog } from './ShareDialog.jsx';
 
 /** A plain song list (album, playlist, search results). */
 export function SongList({ songs, pid: pidIn, showCover = true, showAlbum = true, numbered = 'track', onReorder, onRemove, onEdit }) {

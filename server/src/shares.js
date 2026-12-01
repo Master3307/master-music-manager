@@ -15,19 +15,103 @@ import { shortId, hashPassword, verifyPassword, sha256, safeEqual } from './lib/
 import * as tags from './library/tags.js';
 import * as midi from './midi.js';
 import { ZipArchive } from 'archiver';
-import { REPO_URL, AUTHOR_URL } from './config.js';
+import { splitArtists } from './library/naming.js';
+import { aboutByName } from './artists.js';
+import { renderShare, renderArtist, renderGate, shell, esc, fmt } from './sharePage.js';
 
 const keyLimit = limiter({ windowMs: 10 * 60_000, max: 30 });
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const fmt = (s) => {
-  s = Math.round(s || 0);
-  const h = Math.floor(s / 3600);
-  return h ? `${h}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-};
-
 function publicBase(req) {
   const pub = settings.get('public').url;
   return pub ? pub.replace(/\/$/, '') : `${req.protocol}://${req.get('host')}`;
+}
+
+
+/** Everything the page builders need about this share and this request. */
+function pageCtx(req, s, ref) {
+  const lc = settings.get('library');
+  const split = (v) => splitArtists(v, lc);
+  const names = [...new Set((ref.items || []).filter((i) => !i.radio).flatMap((i) => split(i.artist || '')))];
+  return { site: settings.get('shares').siteName || 'Master Music Manager', url: `${publicBase(req)}/share/${s.id}`, base: `${publicBase(req)}/share/${s.id}`, accent: settings.get('appearance').accent || '#8b5cf6', names, split };
+}
+
+const artistCache = new Map(); // "profile|name" -> { at, albums }
+/** What this site has by an artist, for the public artist page: albums (name, year, song count, a cover) from the library. */
+async function albumsBy(p, name) {
+  const key = `${p.id}|${name}`;
+  const hit = artistCache.get(key);
+  if (hit && Date.now() - hit.at < 300_000) return hit.albums;
+  const lc = settings.get('library');
+  const k = name.toLowerCase();
+  const map = new Map();
+  for (const t of p.local_path ? lib.all(p.id) : []) {
+    const names = [...splitArtists(t.artist || '', lc, { noSplit: t.nosplit }), ...splitArtists(t.albumartist || '', lc, { noSplit: t.nosplit })];
+    if (!names.some((x) => x.toLowerCase() === k) || !t.album) continue;
+    const a = map.get(t.album) || { name: t.album, year: t.year || null, count: 0, cover: null };
+    a.count++;
+    if (!a.cover && t.cover) a.cover = `l:${t.id}`;
+    map.set(t.album, a);
+  }
+  let albums = [...map.values()];
+  if (!albums.length && p.url) {
+    try {
+      const r = await forProfile(p).search(name, 12);
+      albums = r.albums.filter((al) => String(al.artist || '').toLowerCase().includes(k)).map((al) => ({ name: al.name, year: al.year || null, count: al.songCount || 0, cover: al.coverArt || null }));
+    } catch {}
+  }
+  albums.sort((a, b) => (b.year || 0) - (a.year || 0) || a.name.localeCompare(b.name));
+  albums = albums.slice(0, 40);
+  artistCache.set(key, { at: Date.now(), albums });
+  return albums;
+}
+
+
+/** Is this address only reachable inside a home network? (a share link to it would not open for anybody else) */
+export function isLocalBase(url) {
+  try {
+    const h = new URL(url).hostname.toLowerCase();
+    return h === 'localhost' || /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^169\.254\./.test(h) || h.endsWith('.local') || h.endsWith('.lan') || h.endsWith('.home') || h.endsWith('.internal') || !h.includes('.');
+  } catch {
+    return true;
+  }
+}
+
+/** A share that exists on the music server (Navidrome), as one of ours: the same songs, played by this app. `localOf(songId)` finds a local copy. */
+export function buildMirror(sh, localOf = () => null) {
+  const songs = sh.songs || [];
+  const items = songs.map((x) => ({ local: localOf(x.id)?.id ?? null, remote: x.id, title: x.title, artist: x.artist, album: x.album, duration: x.duration, cover: x.coverArt || null }));
+  const albums = new Set(songs.map((x) => x.album).filter(Boolean));
+  const kind = songs.length === 1 ? 'track' : albums.size === 1 ? 'album' : 'selection';
+  const first = songs[0] || {};
+  const title = sh.description || (kind === 'album' ? first.album : first.title) || 'Shared music';
+  const subtitle = kind === 'track' ? first.artist || '' : kind === 'album' ? [first.artist, first.year].filter(Boolean).join(' · ') : '';
+  const expires = Date.parse(sh.expires);
+  return { kind, items, title, subtitle, cover: items.find((i) => i.cover)?.cover || null, expires: expires > Date.parse('2001-01-01') ? expires : null, created: Date.parse(sh.created) || null };
+}
+
+/** Bring the music server's own shares into the list as ours (they get a link of this app, which always works), and drop mirrors of shares deleted over there. */
+async function mirrorRemote(user, errors) {
+  for (const p of visibleProfiles(user).filter((x) => x.url && x.kind !== 'jellyfin')) {
+    let list;
+    try {
+      list = await forProfile(p).shares();
+    } catch (e) {
+      errors.push({ profile: p.name, error: e.message, offline: e.offline });
+      continue;
+    }
+    const have = db.prepare('SELECT id, remote_id, source FROM shares WHERE profile_id = ? AND remote_id IS NOT NULL').all(p.id);
+    const byRemote = p.local_path ? new Map(lib.all(p.id).filter((t) => t.remoteId).map((t) => [t.remoteId, t])) : new Map();
+    for (const sh of list) {
+      if (have.some((h) => h.remote_id === sh.id)) continue;
+      const m = buildMirror(sh, (id) => byRemote.get(id));
+      if (!m.items.length) continue;
+      let id = shortId(10);
+      while (row(id)) id = shortId(10);
+      db.prepare('INSERT INTO shares (id, name, description, kind, ref, profile_id, visibility, key_hash, allow_download, expires_at, remote_id, source, owner_id, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
+        id, sh.description || null, null, m.kind, JSON.stringify({ title: m.title, subtitle: m.subtitle, cover: m.cover, items: m.items, remoteUrl: sh.url }), p.id, 'public', null, 0, m.expires, sh.id, 'navidrome', user.id, m.created || now(),
+      );
+    }
+    for (const h of have) if (h.source === 'navidrome' && !list.some((sh) => sh.id === h.remote_id)) db.prepare('DELETE FROM shares WHERE id = ?').run(h.id);
+  }
 }
 
 function row(id) {
@@ -54,7 +138,8 @@ function out(s, req) {
     title: ref.title,
     subtitle: ref.subtitle,
     url: `${publicBase(req)}/share/${s.id}`,
-    remoteUrl: ref.remoteUrl || null,
+    cover: ref.cover || null,
+    onServer: Boolean(s.remote_id), // also on the music server; its own link is never shown (it often does not work from outside)
   };
 }
 
@@ -141,20 +226,11 @@ export function register(app) {
     '/api/shares',
     requireUser,
     json(async (req) => {
-      const own = db.prepare('SELECT * FROM shares ORDER BY created_at DESC').all().filter((s) => req.user.role === 'admin' || s.owner_id === req.user.id).map((s) => out(s, req));
-      const remote = [];
       const errors = [];
-      for (const p of visibleProfiles(req.user).filter((x) => x.url && x.kind !== 'jellyfin')) {
-        try {
-          for (const sh of await forProfile(p).shares()) {
-            if (own.some((o) => o.remoteId === sh.id)) continue;
-            remote.push({ id: sh.id, remote: true, profileId: p.id, profileName: p.name, name: sh.description, description: sh.description, url: sh.url, createdAt: Date.parse(sh.created), expiresAt: sh.expires ? Date.parse(sh.expires) : null, views: sh.visitCount, lastVisited: sh.lastVisited ? Date.parse(sh.lastVisited) : null, count: sh.songs.length, kind: 'selection', source: 'navidrome', visibility: 'public', allowDownload: null });
-          }
-        } catch (e) {
-          errors.push({ profile: p.name, error: e.message, offline: e.offline });
-        }
-      }
-      return { shares: [...own, ...remote], errors };
+      await mirrorRemote(req.user, errors);
+      const shares = db.prepare('SELECT * FROM shares ORDER BY created_at DESC').all().filter((s) => req.user.role === 'admin' || s.owner_id === req.user.id).map((s) => ({ ...out(s, req), profileName: getProfile(s.profile_id)?.name || null }));
+      const pub = settings.get('public').url || '';
+      return { shares, errors, publicUrl: pub || null, base: publicBase(req), local: isLocalBase(pub || publicBase(req)) };
     }),
   );
 
@@ -261,7 +337,7 @@ export function register(app) {
         return { ok: true };
       }
       if (req.user.role !== 'admin' && s.owner_id !== req.user.id) throw httpError(403, 'Not yours');
-      if (s.remote_id && bool(req.query.alsoOnService)) {
+      if (s.remote_id && (bool(req.query.alsoOnService) || s.source === 'navidrome')) { // a mirror must go from the server too, or it would be brought in again
         try {
           await forProfile(getProfile(s.profile_id)).deleteShare(s.remote_id);
         } catch {}
@@ -301,13 +377,45 @@ export function register(app) {
   app.all('/share/:id', async (req, res, next) => {
     try {
       const a = await access(req, res);
-      if (a.error) return res.status(a.error === 401 ? 200 : a.error).type('html').send(gatePage(req, a));
+      if (a.error) return res.status(a.error === 401 ? 200 : a.error).type('html').send(renderGate(a.s ? pageCtx(req, a.s, JSON.parse(a.s.ref)) : { site: settings.get('shares').siteName || 'Master Music Manager', url: `${publicBase(req)}${req.path}`, accent: settings.get('appearance').accent }, a));
       const s = a.s;
       db.prepare('UPDATE shares SET views = views + 1, last_visited = ? WHERE id = ?').run(now(), s.id);
-      res.type('html').send(sharePage(req, s));
+      const ref = JSON.parse(s.ref);
+      res.type('html').send(s.kind === 'theme' ? themePage(req, s) : renderShare(pageCtx(req, s, ref), s, ref));
     } catch (e) {
       next(e);
     }
+  });
+
+  // The page of one artist in a share: what this site knows about them (bio, albums), and their songs in this share to play.
+  const artistOf = async (req, a) => {
+    const ref = JSON.parse(a.s.ref);
+    const ctx = pageCtx(req, a.s, ref);
+    const i = Number(req.params.n);
+    const name = ctx.names[i];
+    if (!name) return null;
+    const p = getProfile(a.s.profile_id);
+    const indices = ref.items.map((it, n) => (!it.radio && ctx.split(it.artist || '').includes(name) ? n : -1)).filter((n) => n >= 0);
+    return { ref, ctx, p, data: { index: i, name, indices, albums: await albumsBy(p, name), bio: aboutByName(name)?.about || null } };
+  };
+  app.get('/share/:id/artist/:n', async (req, res, next) => {
+    try {
+      const a = await access(req, res);
+      if (a.error) return res.status(a.error === 401 ? 200 : a.error).type('html').send(renderGate(pageCtx(req, a.s || { id: req.params.id, ref: '{"items":[]}' }, a.s ? JSON.parse(a.s.ref) : { items: [] }), a));
+      const x = await artistOf(req, a);
+      if (!x) return res.redirect(`/share/${a.s.id}`);
+      res.type('html').send(renderArtist(x.ctx, a.s, x.ref, x.data));
+    } catch (e) {
+      next(e);
+    }
+  });
+  // An album cover of an artist page (the k-th album the page lists): only what that page shows can be asked for.
+  app.get('/share/:id/art/:n/:k', async (req, res) => {
+    const a = await access(req, res);
+    if (a.error) return res.status(a.error === 401 ? 403 : a.error).end();
+    const x = await artistOf(req, a);
+    const cover = x?.data.albums[Number(req.params.k)]?.cover || x?.data.albums.find((al) => al.cover)?.cover;
+    await sendCover(x?.p, cover, res);
   });
 
   // A shared theme: the CSS is served live, so the person who shared it updates it for everyone.
@@ -412,43 +520,7 @@ async function sendCover(p, coverId, res) {
   res.redirect('/share-placeholder.svg');
 }
 
-// ---- HTML ----
-function shell(req, { title, description, image, type, audio, body, color = '#8b5cf6', robots = 'noindex' }) {
-  const site = esc(settings.get('shares').siteName || 'Master Music Manager');
-  const url = `${publicBase(req)}${req.path}`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)} · ${site}</title>
-<meta name="robots" content="${robots}">
-<meta name="description" content="${esc(description)}">
-<meta name="theme-color" content="${esc(color)}">
-<meta property="og:site_name" content="${site}">
-<meta property="og:title" content="${esc(title)}">
-<meta property="og:description" content="${esc(description)}">
-<meta property="og:url" content="${esc(url)}">
-<meta property="og:type" content="${type || 'website'}">
-${image ? `<meta property="og:image" content="${esc(image)}"><meta property="og:image:width" content="600"><meta property="og:image:height" content="600"><meta name="twitter:image" content="${esc(image)}">` : ''}
-${audio ? `<meta property="og:audio" content="${esc(audio)}"><meta property="og:audio:type" content="audio/mpeg">` : ''}
-<meta name="twitter:card" content="${image ? 'summary_large_image' : 'summary'}">
-<meta name="twitter:title" content="${esc(title)}"><meta name="twitter:description" content="${esc(description)}">
-<link rel="icon" href="/favicon.svg">
-<style>${SHARE_CSS}</style></head><body>${body}
-<footer><a href="${REPO_URL}" target="_blank" rel="noopener">Master Music Manager</a> · <a href="${AUTHOR_URL}" target="_blank" rel="noopener">by MrKoby07</a></footer>
-</body></html>`;
-}
-
-function gatePage(req, a) {
-  const msgs = { 404: ['Not found', 'This share does not exist (anymore).'], 410: ['Expired', 'This share has expired.'], 403: ['Private', 'Only its owner can open this share.'], 429: ['Slow down', 'Too many wrong keys. Try again in a few minutes.'] };
-  if (a.error === 401) {
-    return shell(req, {
-      title: 'Protected share',
-      description: 'This share needs a key to open.',
-      body: `<main class="gate"><div class="lock">🔒</div><h1>This share is protected</h1><p>Enter the key you were given.</p><form method="post"><input name="k" type="password" autocomplete="off" placeholder="Key" autofocus required>${a.wrongKey ? '<p class="err">That key is not right.</p>' : ''}<button>Open</button></form></main>`,
-    });
-  }
-  const [t, d] = msgs[a.error] || ['Error', 'Something went wrong.'];
-  return shell(req, { title: t, description: d, body: `<main class="gate"><h1>${t}</h1><p>${d}</p></main>` });
-}
-
+// ---- HTML: see sharePage.js ----
 /** Make sure the theme's header points back here for updates. */
 function withUpdateUrl(css, url) {
   const m = css.match(/\/\*\s*==MMMTheme==([\s\S]*?)==\/MMMTheme==\s*\*\//);
@@ -465,108 +537,15 @@ function themePage(req, s) {
   const m = t?.css.match(/==MMMTheme==([\s\S]*?)==\/MMMTheme==/);
   if (m) for (const line of m[1].split('\n')) { const x = line.match(/@(\w+)\s+(.+)/); if (x) meta[x[1]] = x[2].trim(); }
   const name = meta.name || t?.name || 'Theme';
-  return shell(req, {
+  return shell({ ...pageCtx(req, s, ref), copyButton: false }, {
     title: name,
     description: meta.description || 'A theme for Master Music Manager',
-    body: `<main class="share"><header class="hero"><div class="meta"><span class="kind">Theme for Master Music Manager</span><h1>${esc(name)}</h1>
+    body: `<main class="wrap"><header class="hero" style="grid-template-columns:1fr"><div class="info"><span class="kind">Theme for Master Music Manager</span><h1>${esc(name)}</h1>
 <p class="facts">${[meta.author && `by ${esc(meta.author)}`, meta.version && `version ${esc(meta.version)}`, meta.license && esc(meta.license)].filter(Boolean).join(' · ')}</p>
 ${meta.description ? `<p class="desc">${esc(meta.description)}</p>` : ''}
-<div class="actions"><a class="primary" style="padding:10px 20px;border-radius:999px;background:var(--acc);color:#fff;text-decoration:none" href="${base}/theme.css" download="${esc(name)}.css">Download</a><button id="copy" class="ghost">Copy install link</button></div>
+<div class="actions"><a class="btn primary" href="${base}/theme.css" download="${esc(name)}.css">Download</a><button id="copy2" class="btn" type="button">Copy install link</button></div>
 <p class="desc">In Master Music Manager: Settings → Look → Install a theme, and paste the install link. It updates by itself when ${meta.author ? esc(meta.author) : 'the author'} changes it.</p></div></header>
 <pre style="margin-top:28px;padding:16px;border-radius:14px;background:var(--card);border:1px solid var(--line);overflow:auto;max-height:50vh;font:12px/1.5 ui-monospace,monospace">${esc(t?.css || '')}</pre></main>
-<script>document.getElementById('copy').onclick=async e=>{await navigator.clipboard.writeText(${JSON.stringify(`${base}/theme.css`)});e.target.textContent='Copied'}</script>`,
+<script>document.getElementById('copy2').onclick=async e=>{await navigator.clipboard.writeText(${JSON.stringify(`${base}/theme.css`)});e.target.textContent='Copied'}</script>`,
   });
 }
-
-function sharePage(req, s) {
-  if (s.kind === 'theme') return themePage(req, s);
-  const ref = JSON.parse(s.ref);
-  const base = `${publicBase(req)}/share/${s.id}`;
-  const title = s.name || ref.title || 'Shared music';
-  const total = ref.items.reduce((a, i) => a + (i.duration || 0), 0);
-  const kindLabel = { track: 'Song', album: 'Album', artist: 'Artist', playlist: 'Playlist', radio: 'Radio station', selection: 'Selection' }[s.kind];
-  const desc = s.description || [kindLabel, ref.subtitle, ref.items.length > 1 ? `${ref.items.length} songs · ${fmt(total)}` : ref.items[0]?.duration ? fmt(ref.items[0].duration) : ''].filter(Boolean).join(' · ');
-  const isPublic = s.visibility === 'public';
-  const single = ref.items.length === 1 && !ref.items[0].radio;
-  const items = ref.items
-    .map(
-      (i, n) => `<li data-n="${n}" ${i.radio ? `data-radio="${esc(i.streamUrl)}"` : ''}><button class="row" aria-label="Play ${esc(i.title)}"><span class="n">${n + 1}</span>${i.cover && !single ? `<img loading="lazy" src="${base}/cover.jpg?n=${n}" alt="">` : ''}<span class="t"><b>${esc(i.title)}</b><small>${esc([i.artist, s.kind !== 'album' ? i.album : ''].filter(Boolean).join(' · '))}</small></span><span class="d">${i.duration ? fmt(i.duration) : i.radio ? 'Live' : ''}</span></button>${s.allow_download && !i.radio ? `<a class="dl" href="${base}/download/${n}" title="Download" aria-label="Download ${esc(i.title)}">↓</a>` : ''}</li>`,
-    )
-    .join('');
-  const body = `<div class="bg" style="background-image:url('${base}/cover.jpg')"></div>
-<main class="share">
-  <header class="hero">
-    <img class="cover" src="${base}/cover.jpg" alt="" width="240" height="240">
-    <div class="meta">
-      <span class="kind">${esc(kindLabel)}</span>
-      <h1>${esc(title)}</h1>
-      ${ref.subtitle ? `<p class="sub">${esc(ref.subtitle)}</p>` : ''}
-      <p class="facts">${ref.items.length > 1 ? `${ref.items.length} songs · ${fmt(total)}` : ''}${s.expires_at ? ` · available until ${new Date(s.expires_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}</p>
-      ${s.description ? `<p class="desc">${esc(s.description)}</p>` : ''}
-      <div class="actions"><button id="play" class="primary">▶ Play</button>${s.allow_download && ref.items.length > 1 ? `<a class="ghost" href="${base}/download">Download all</a>` : s.allow_download && single ? `<a class="ghost" href="${base}/download/0">Download</a>` : ''}<button id="copy" class="ghost">Copy link</button></div>
-    </div>
-  </header>
-  <ol class="list">${items}</ol>
-  <div class="player" hidden><div class="now"><b id="nt"></b><small id="na"></small></div><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position"><span id="time">0:00</span><button id="pp" aria-label="Pause">❚❚</button></div>
-  <audio id="audio" preload="none"></audio>
-</main>
-<script>${SHARE_JS.replace('__BASE__', JSON.stringify(base))}</script>`;
-  return shell(req, {
-    title,
-    description: desc,
-    image: isPublic ? `${base}/cover.jpg` : null,
-    type: s.kind === 'track' ? 'music.song' : s.kind === 'album' ? 'music.album' : s.kind === 'playlist' ? 'music.playlist' : s.kind === 'radio' ? 'music.radio_station' : 'website',
-    audio: isPublic && single ? `${base}/stream/0` : null,
-    body,
-    color: settings.get('appearance').accent,
-  });
-}
-
-const SHARE_CSS = `
-:root{--bg:#0f0d14;--fg:#f1eef7;--mut:#a8a1b8;--card:rgba(255,255,255,.06);--line:rgba(255,255,255,.08);--acc:#8b5cf6;color-scheme:dark}
-@media(prefers-color-scheme:light){:root{--bg:#f6f4fa;--fg:#1d1a24;--mut:#6b6478;--card:rgba(255,255,255,.7);--line:rgba(20,10,40,.08);color-scheme:light}}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--bg);color:var(--fg);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column}
-.bg{position:fixed;inset:-80px;background-size:cover;background-position:center;filter:blur(70px) saturate(1.4);opacity:.45;z-index:-1;transform:scale(1.1)}
-.bg::after{content:"";position:absolute;inset:0;background:linear-gradient(to bottom,transparent,var(--bg) 70%)}
-main{width:min(900px,100% - 32px);margin:48px auto 24px;flex:1}
-.hero{display:flex;gap:28px;align-items:flex-end;flex-wrap:wrap}
-.cover{width:240px;height:240px;border-radius:14px;object-fit:cover;box-shadow:0 24px 60px -20px rgba(0,0,0,.6);background:var(--card)}
-.meta{flex:1;min-width:240px}.kind{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);font-weight:600}
-h1{font-size:clamp(28px,5vw,52px);line-height:1.05;margin:.2em 0;letter-spacing:-.02em}
-.sub{margin:0;font-size:17px;font-weight:500}.facts,.desc{color:var(--mut);margin:.4em 0 0}
-.actions{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
-button,.ghost{font:inherit;border:0;border-radius:999px;padding:10px 20px;cursor:pointer;text-decoration:none;color:var(--fg);transition:transform .15s,background .15s}
-.primary{background:var(--acc);color:#fff;font-weight:600}.primary:hover{transform:scale(1.04)}
-.ghost{background:var(--card);border:1px solid var(--line)}.ghost:hover{background:var(--line)}
-.list{list-style:none;padding:0;margin:32px 0 0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;backdrop-filter:blur(20px)}
-.list li{display:flex;align-items:center;border-bottom:1px solid var(--line)}.list li:last-child{border:0}
-.row{all:unset;display:flex;align-items:center;gap:14px;flex:1;padding:10px 16px;cursor:pointer;min-width:0}
-.row:hover{background:var(--line)}.row img{width:40px;height:40px;border-radius:6px;object-fit:cover}
-.n{width:22px;text-align:right;color:var(--mut);font-variant-numeric:tabular-nums}
-.t{display:flex;flex-direction:column;min-width:0;flex:1}.t b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.t small{color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.d{color:var(--mut);font-variant-numeric:tabular-nums}.dl{padding:0 16px;color:var(--mut);text-decoration:none;font-size:18px}.dl:hover{color:var(--fg)}
-li.playing .t b,li.playing .n{color:var(--acc)}
-.player{position:sticky;bottom:16px;margin-top:16px;display:flex;gap:14px;align-items:center;padding:12px 16px;border-radius:14px;background:var(--card);border:1px solid var(--line);backdrop-filter:blur(30px)}
-.player .now{display:flex;flex-direction:column;min-width:0;width:30%}.player small{color:var(--mut)}.player b,.player small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#seek{flex:1;accent-color:var(--acc)}#time{color:var(--mut);font-variant-numeric:tabular-nums;min-width:44px}#pp{padding:8px 14px;background:var(--acc);color:#fff}
-.gate{text-align:center;margin-top:18vh;max-width:380px}.gate .lock{font-size:42px}.gate form{display:flex;gap:8px;margin-top:20px;flex-wrap:wrap;justify-content:center}
-.gate input{flex:1;font:inherit;padding:10px 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--fg)}.gate button{background:var(--acc);color:#fff}.err{color:#f87171;width:100%}
-footer{text-align:center;padding:24px;color:var(--mut);font-size:13px}footer a{color:inherit}
-@media(max-width:560px){.hero{flex-direction:column;align-items:flex-start}.cover{width:180px;height:180px}.player .now{display:none}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}`;
-
-const SHARE_JS = `
-const base=__BASE__,a=document.getElementById('audio'),items=[...document.querySelectorAll('.list li')];let cur=-1;
-const fmt=s=>{s=Math.floor(s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
-function play(n){const li=items[n];if(!li)return;cur=n;items.forEach(x=>x.classList.toggle('playing',x===li));a.src=li.dataset.radio||base+'/stream/'+n;a.play();
-document.querySelector('.player').hidden=false;document.getElementById('nt').textContent=li.querySelector('b').textContent;document.getElementById('na').textContent=li.querySelector('small').textContent;
-if('mediaSession' in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:li.querySelector('b').textContent,artist:li.querySelector('small').textContent,artwork:[{src:base+'/cover.jpg',sizes:'600x600'}]})}
-items.forEach((li,n)=>li.querySelector('.row').onclick=()=>play(n));
-document.getElementById('play').onclick=()=>cur<0?play(0):a.paused?a.play():a.pause();
-document.getElementById('pp').onclick=()=>a.paused?a.play():a.pause();
-a.onplay=()=>document.getElementById('pp').textContent='❚❚';a.onpause=()=>document.getElementById('pp').textContent='▶';
-a.ontimeupdate=()=>{if(a.duration&&isFinite(a.duration))document.getElementById('seek').value=a.currentTime/a.duration*1000;document.getElementById('time').textContent=fmt(a.currentTime)};
-document.getElementById('seek').oninput=e=>{if(a.duration)a.currentTime=e.target.value/1000*a.duration};
-a.onended=()=>play(cur+1);
-if('mediaSession' in navigator){navigator.mediaSession.setActionHandler('nexttrack',()=>play(cur+1));navigator.mediaSession.setActionHandler('previoustrack',()=>play(Math.max(0,cur-1)))}
-document.getElementById('copy').onclick=async e=>{await navigator.clipboard.writeText(location.href.split('?')[0]);e.target.textContent='Copied';setTimeout(()=>e.target.textContent='Copy link',1500)};`;
