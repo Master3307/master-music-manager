@@ -13,6 +13,7 @@ import { log } from './lib/log.js';
 import { httpError, json } from './lib/http.js';
 import { requireAdmin } from './auth.js';
 import { cmpVer } from './updater.js';
+import { isPrivate } from './lib/net.js';
 
 const DIR = path.join(DATA_DIR, 'backups');
 const cfg = () => settings.get('homelab');
@@ -31,7 +32,8 @@ export async function notify(event, title, body = '') {
     return false;
   }
   // Privacy mode keeps messages on your own network.
-  if (!settings.online() && !(net.isIP(u.hostname) ? /^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(u.hostname) : /\.(local|lan|home|internal)$|^[^.]+$/.test(u.hostname))) return false;
+  const host = u.hostname.replace(/^\[|\]$/g, '');
+  if (!settings.online() && !(net.isIP(host) ? isPrivate(host) : /\.(local|lan|home|internal)$|^[^.]+$/.test(host))) return false;
   const text = body ? `${title}\n${body}` : title;
   const req = n.kind === 'discord'
     ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: `**${title}**${body ? `\n${body}` : ''}`.slice(0, 1900) }) }
@@ -111,8 +113,17 @@ export function register(app) {
     return { ok: true };
   }));
   app.post('/api/homelab/token', requireAdmin, json(() => ({ token: settings.set('homelab', { metrics: { ...cfg().metrics, token: crypto.randomBytes(24).toString('base64url') } }).metrics.token })));
+  // A big import can fail 80 songs in seconds: the first one is sent at once, the rest as one summary a minute later.
+  let lastSent = 0;
+  let held = 0;
   jobs.subscribe((e) => {
-    if (e.type === 'job' && e.job?.status === 'failed' && e.job.kind !== 'scan') notify('jobFailed', `Failed: ${e.job.title}`, String(e.job.error || '').slice(0, 300));
+    if (e.type !== 'job' || e.job?.status !== 'failed' || e.job.kind === 'scan') return;
+    if (Date.now() - lastSent > 60_000) {
+      lastSent = Date.now();
+      notify('jobFailed', `Failed: ${e.job.title}`, String(e.job.error || '').slice(0, 300));
+    } else if (!held++) {
+      setTimeout(() => { notify('jobFailed', `${held} more jobs failed`, 'Look at Activity in the app.'); held = 0; lastSent = Date.now(); }, 60_000).unref();
+    }
   });
   setTimeout(() => tick().catch(() => {}), 60_000).unref();
   setInterval(() => tick().catch(() => {}), 10 * 60_000).unref();

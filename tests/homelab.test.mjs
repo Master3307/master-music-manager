@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 process.env.MMM_DATA_DIR = `${process.env.TMPDIR || '/tmp'}/mmm-test-homelab-${process.pid}`;
 const settings = await import('../server/src/settings.js');
-const { notify, backupNow } = await import('../server/src/homelab.js');
+const { notify, backupNow, register } = await import('../server/src/homelab.js');
+const jobs = await import('../server/src/jobs.js');
 
 const got = [];
 const srv = http.createServer((req, res) => { let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => { got.push({ path: req.url, title: req.headers.title, body: b }); res.end('ok'); }); });
@@ -38,4 +39,14 @@ test('backups keep only the newest few', async () => {
   for (let i = 0; i < 4; i++) { await backupNow(); await new Promise((r) => setTimeout(r, 15)); }
   const { DATA_DIR } = await import('../server/src/config.js');
   assert.equal(fs.readdirSync(`${DATA_DIR}/backups`).filter((f) => f.startsWith('scheduled-')).length, 2);
+});
+
+test('eighty failed jobs in a row send one message, not eighty', async () => {
+  settings.set('homelab', { notify: { kind: 'ntfy', url, on: { jobFailed: true } } });
+  register({ get() {}, post() {} }); // only the job listener matters here
+  const n = got.length;
+  for (let i = 0; i < 80; i++) jobs.announce({ type: 'job', job: { status: 'failed', kind: 'download', title: `Song ${i}`, error: 'gone' } });
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(got.length - n, 1);
+  assert.equal(got.at(-1).title, 'Failed: Song 0');
 });

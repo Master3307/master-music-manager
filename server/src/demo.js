@@ -27,6 +27,7 @@ export const resetAt = () => STARTED + LIMITS.resetHours * 3600_000;
 
 export const CATALOG = JSON.parse(fs.readFileSync(path.join(ROOT, 'demo/catalog.json'), 'utf8'));
 export const SEED_KEY = crypto.randomBytes(16).toString('hex'); // lets the demo's own start-up requests through the walls
+const COVER_HOSTS = ['coverartarchive.org', 'archive.org', 'mzstatic.com', 'dzcdn.net', 'deezer.com', 'musicbrainz.org'];
 const stations = new Set(CATALOG.radios.map((r) => r.streamUrl));
 
 // ---------- what may be changed ----------
@@ -86,24 +87,31 @@ const api = makeLimiter(150, 60_000); // any request to the API
 const media = makeLimiter(500, 60_000); // covers and songs (a page loads dozens)
 const heavy = makeLimiter(10, 60_000); // anything that makes the server work: uploads, edits, exports, rendering
 const heavyHour = makeLimiter(90, 3600_000);
+const heavyAll = makeLimiter(120, 60_000); // everybody together: one CPU only
+const audio = makeLimiter(60, 60_000); // songs and original files: big, unlike covers
 const shareMake = makeLimiter(8, 3600_000);
 // Looking things up online uses other people's free services: few per visitor, and a ceiling for everybody together.
 const lookupMin = makeLimiter(6, 60_000);
 const lookupHour = makeLimiter(40, 3600_000);
 const lookupAll = makeLimiter(500, 3600_000);
-setInterval(() => [api, media, heavy, heavyHour, shareMake, lookupMin, lookupHour, lookupAll].forEach((l) => l.sweep()), 120_000).unref();
+setInterval(() => [api, media, audio, heavy, heavyHour, heavyAll, shareMake, lookupMin, lookupHour, lookupAll].forEach((l) => l.sweep()), 120_000).unref();
 
 const isLoopback = (a) => /^(::1|127\.|::ffff:127\.)/.test(String(a || ''));
 /** The visitor's address: behind the Cloudflare tunnel (from this machine) it is in a header, else it is the connection. */
 export function clientIp(req) {
   const peer = req.socket?.remoteAddress;
   const cf = req.get?.('cf-connecting-ip');
-  return String((isLoopback(peer) && cf) || req.ip || peer || 'unknown');
+  const ip = String((isLoopback(peer) && cf) || req.ip || peer || 'unknown').replace(/^::ffff:/, '');
+  // A person with an IPv6 block can use a new address on every request: count the whole /64 as one visitor.
+  return ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip;
 }
 const HEAVY = /^\/api\/(uploads|inbox|export|editor)(\/|$)|\/(edit\/(apply|preview)|waveform|midi|merge|compare|rescan|duplicates\/scan|managed-tag)(\/|$)/;
+const AUDIO = /\/(stream|file|download)(\/|$)/;
 const MEDIA = /\/(stream|cover|canvas|image|file)(\/|$)|^\/share\/[^/]+\/(stream|cover\.jpg|art|download)/;
 
 let visitor = null; // the shared demo account, set once it exists
+let seeded = 0; // songs after seeding: far fewer means somebody emptied the demo
+const SEED_FILES = new Set(); // what the seed put in the library (visitors editing those must not get them deleted)
 
 // ---------- the disk ----------
 let usage = { at: 0, bytes: 0 };
@@ -126,7 +134,12 @@ export function guard(req, res, next) {
     const ipL = clientIp(req);
     const r = [lookupMin.hit(ipL), lookupHour.hit(ipL), lookupAll.hit('all')].find((x) => !x.ok);
     if (r) return res.set('Retry-After', String(r.retryAfter)).status(429).json({ error: `The demo shares its lookups with everybody and this one is used up for now. Try again in ${Math.ceil(r.retryAfter / 60)} min.`, demo: true });
-    if (p === '/api/fetch-image') return next(); // an address given by the lookup's own cover picks; the server refuses private addresses
+    if (p === '/api/fetch-image') {
+      // Only the cover sources the lookup itself uses: this is not a general image proxy.
+      let host = '';
+      try { host = new URL(String(req.query.url || '')).hostname; } catch {}
+      return COVER_HOSTS.some((h) => host === h || host.endsWith(`.${h}`)) ? next() : res.status(403).json(NO);
+    }
     // No pasted links; listening to the song (its own file) is fine, within the lookup limits.
     req.body = { query: Object.fromEntries(['title', 'artist', 'album'].map((k) => [k, String(req.body?.query?.[k] || '').slice(0, 120)])), track: req.body?.track, inbox: req.body?.inbox, urls: [], recognize: Boolean(req.body?.recognize) };
     return next();
@@ -136,7 +149,7 @@ export function guard(req, res, next) {
   const ip = clientIp(req);
   const slow = (r) => res.set('Retry-After', String(r.retryAfter)).status(429).json({ error: `Slow down: the demo is shared by everybody. Try again in ${r.retryAfter} s.`, demo: true });
   if (MEDIA.test(p)) {
-    const r = media.hit(ip);
+    const r = (AUDIO.test(p) ? audio : media).hit(ip);
     if (!r.ok) return slow(r);
     return next();
   }
@@ -148,6 +161,8 @@ export function guard(req, res, next) {
       r = heavy.hit(ip);
       if (!r.ok) return slow(r);
       r = heavyHour.hit(ip);
+      if (!r.ok) return slow(r);
+      r = heavyAll.hit('all');
       if (!r.ok) return slow(r);
       if (usage.bytes > LIMITS.capBytes * 0.95) return res.status(507).json({ error: 'The demo is full. It is wiped and starts fresh soon.', demo: true });
     }
@@ -187,7 +202,7 @@ function visitorFiles() {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
       const f = path.join(d, e.name);
       if (e.isDirectory()) walk(f);
-      else if (e.name !== '.demo') {
+      else if (e.name !== '.demo' && !SEED_FILES.has(f)) {
         const st = fs.statSync(f);
         if (st.mtimeMs > STARTED) out.push({ f, t: st.mtimeMs, size: st.size });
       }
@@ -196,7 +211,13 @@ function visitorFiles() {
   try { walk(DEMO_LIBRARY); } catch {}
   return out.sort((a, b) => b.t - a.t);
 }
+const listFiles = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? listFiles(path.join(d, e.name)) : [path.join(d, e.name)]));
 export async function janitor() {
+  // Everything trashed or deleted: start again now instead of showing an empty demo for hours.
+  if (seeded && db.prepare('SELECT COUNT(*) n FROM tracks').get().n < Math.ceil(seeded * 0.75)) {
+    log.info('Demo emptied: starting again from the seed');
+    process.exit(0);
+  }
   await removeOlder(PATHS.exports, LIMITS.ttlMs);
   await removeOlder(PATHS.uploads, LIMITS.ttlMs);
   await removeOlder(PATHS.inbox, LIMITS.ttlMs);
@@ -243,6 +264,8 @@ async function seedAccount() {
   const { seedMock } = await import('./demoSeed.js');
   await seedMock({ profile, userId: visitor.id, username: 'demo', port: PORT });
   const songs = db.prepare('SELECT COUNT(*) n FROM tracks WHERE profile_id = ?').get(pid).n;
+  seeded = songs;
+  for (const f of listFiles(DEMO_LIBRARY)) SEED_FILES.add(f);
   audit(admin, 'demo.seed', { songs });
   log.info(`Demo ready: ${songs} songs, resets at ${new Date(resetAt()).toISOString()}`);
 }

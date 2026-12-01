@@ -24,7 +24,9 @@ http.createServer((req, res) => {
     const want = `sha256=${crypto.createHmac('sha256', SECRET).update(body).digest('hex')}`;
     const got = String(req.headers['x-hub-signature-256'] || '');
     if (req.method !== 'POST' || got.length !== want.length || !crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want))) return res.writeHead(401).end('no');
-    if (req.headers['x-github-event'] === 'push' && JSON.parse(body.toString() || '{}').ref === 'refs/heads/master') update();
+    let ref;
+    try { ref = JSON.parse(body.toString() || '{}').ref; } catch {} // signed but not JSON: nothing to do
+    if (req.headers['x-github-event'] === 'push' && ref === 'refs/heads/master') update();
     res.writeHead(202).end('ok');
   });
 }).listen(Number(process.env.MMM_HOOK_PORT || 9000), '127.0.0.1');
