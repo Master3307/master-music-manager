@@ -1,0 +1,42 @@
+import { useMenus } from './menus.jsx';
+import { usePlayer } from '../lib/player.jsx';
+import { usePlayerUi, setSidebar, useSidebar } from '../lib/playerUi.js';
+import { Cover } from './ui.jsx';
+import { ArtistLinks, AlbumLink } from './Links.jsx';
+import { SeekBar, ControlRow } from './PlayerControls.jsx';
+
+/**
+ * The player along the bottom of the page, from edge to edge: the song on the left, the buttons and the position in
+ * the middle, the extras on the right. Style, size and every button are set in Settings → Player layout.
+ */
+export function MiniPlayer({ onExtras }) {
+  const p = usePlayer();
+  const ui = usePlayerUi();
+  const side = useSidebar();
+  const menus = useMenus();
+  const cur = p.current;
+  if (!cur) return null;
+  const full = () => window.dispatchEvent(new CustomEvent('mmm:fullplayer'));
+  return (
+    <div className="mp" data-style={ui.style} data-size={ui.size} data-tint={ui.tint ? '1' : undefined} data-seek={ui.seek} role="region" aria-label="Now playing" onContextMenu={(e) => menus.nowPlaying(e, { onFull: full })}>
+      {ui.seek === 'top' && <SeekBar thin />}
+      <div className="mp-left">
+        {ui.cover && (
+          <button className="mp-cover" onClick={() => setSidebar({ open: !side.open })} aria-label={side.open ? 'Close the sidebar' : 'Open the player in the sidebar'} title={side.open ? 'Close the sidebar' : 'Open in the sidebar'}>
+            <Cover pid={cur.pid} id={cur.coverArt} size={120} />
+          </button>
+        )}
+        <div className="mp-meta">
+          <b className="ellipsis" title={cur.title}>{cur.title}</b>
+          <span className="ellipsis">{cur.artist && !cur.radio ? <ArtistLinks song={cur} /> : cur.artist}</span>
+          {cur.album && !cur.radio && <small className="ellipsis"><AlbumLink song={cur} /></small>}
+        </div>
+      </div>
+      <div className="mp-center">
+        <ControlRow ids={ui.mini.center} onExtras={onExtras} className="ctl" />
+        {ui.seek === 'under' && <SeekBar />}
+      </div>
+      <div className="mp-right"><ControlRow ids={ui.mini.right} onExtras={onExtras} /></div>
+    </div>
+  );
+}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorPage, codeOf } from '../components/ErrorPage.jsx';
-import { Shuffle, Share2, Pencil, Folder, Radio as RadioIcon, Plus, Trash2, Heart, Play, ExternalLink, Disc3, Music2, Copy, Search } from 'lucide-react';
+import { Shuffle, Share2, Pencil, Folder, Radio as RadioIcon, Plus, Trash2, Heart, Play, ExternalLink, Disc3, Music2, Copy, Search, Wand2 } from 'lucide-react';
 import { useCanonicalPath } from '../lib/useLinks.js';
 import { useApp, useLoad } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
@@ -290,7 +290,7 @@ export function Favorites() {
 }
 
 export function Radio() {
-  const { pid, fail, toast } = useApp();
+  const { pid, fail, toast, afterJob } = useApp();
   const menus = useMenus();
   const p = usePlayer();
   const confirm = useConfirm();
@@ -314,7 +314,41 @@ export function Radio() {
   const [looking, setLooking] = useState(false);
   const [stationPic, setStationPic] = useState(null); // picture picked for the station being edited: { blob?, url? }
   const [v, setV] = useState(0); // bumps after a new picture so it shows right away
-  const closeEdit = () => { setEdit(null); setStationPic(null); setFound(null); };
+  const [logoBusy, setLogoBusy] = useState(false);
+  const [logoNote, setLogoNote] = useState('');
+  const closeEdit = () => { setEdit(null); setStationPic(null); setFound(null); setLogoNote(''); };
+  // A logo for the station being edited, looked for the way a person would (directory, website, usual icon addresses).
+  const findLogo = async () => {
+    setLogoBusy(true);
+    setLogoNote('');
+    try {
+      const r = await post(`p/${pid}/radios/logo`, { name: edit.name, streamUrl: edit.streamUrl, homepageUrl: edit.homepageUrl });
+      setStationPic({ blob: await (await fetch(r.image)).blob() });
+      setLogoNote(r.source === 'generated' ? 'No logo found anywhere, so this is a tile with the name. You can pick your own picture.' : `Found: ${r.source}`);
+    } catch (e) {
+      fail(e);
+    }
+    setLogoBusy(false);
+  };
+  // Every station without a picture at once, as a background job.
+  const [logos, setLogos] = useState(false);
+  const findLogos = async (force) => {
+    setLogos(true);
+    try {
+      const r = await post(`p/${pid}/radios/logos`, { force });
+      if (!r.job) toast('Every station has a picture already');
+      else {
+        toast(`Looking for logos for ${r.total} ${r.total === 1 ? 'station' : 'stations'}…`);
+        const j = await afterJob(r.job);
+        toast(j.status === 'done' ? `${j.result.found} logos found${j.result.tiles?.length ? `, ${j.result.tiles.length} got a name tile` : ''}` : j.error, { kind: j.status === 'done' ? 'ok' : 'error' });
+        setV((x) => x + 1);
+        reload();
+      }
+    } catch (e) {
+      fail(e);
+    }
+    setLogos(false);
+  };
   const lookUp = async () => {
     setLooking(true);
     try {
@@ -353,6 +387,12 @@ export function Radio() {
         </div>
         {raw?.canSaveOnServer && <button className="btn" onClick={() => copyFrom('fromServer')}>Keep a copy here</button>}
         {raw?.canSaveOnServer && data?.some((x) => x.local) && <button className="btn" onClick={() => copyFrom('toServer')}>Put mine on the server</button>}
+        {data?.length > 0 && (() => {
+          const missing = data.filter((x) => !x.hasPicture).length;
+          return missing > 0
+            ? <button className="btn" onClick={() => findLogos(false)} disabled={logos} title="Looks for each station’s logo: the radio directory, the station’s website, the usual icon addresses"><Wand2 /> {logos ? 'Looking…' : `Find ${missing === 1 ? 'a logo' : `${missing} logos`}`}</button>
+            : <button className="btn ghost" onClick={async () => { if (await confirm({ title: 'Look for every logo again?', body: 'Pictures you chose yourself are replaced too.', confirm: 'Look again' })) findLogos(true); }} disabled={logos}><Wand2 /> Redo logos</button>;
+        })()}
         <button className="btn" onClick={() => setImp({ url: '', text: '' })}>From a playlist</button>
         <button className="btn primary" onClick={() => setEdit({ name: '', streamUrl: '', homepageUrl: '' })}><Plus /> Add a station</button>
       </div>
@@ -379,7 +419,7 @@ export function Radio() {
             }
           >
             <button className="station-cover" onClick={() => p.playList([stationSong(r)], 0, pid)} aria-label={`Play ${r.name}`}>
-              <Cover src={`/api/p/${pid}/image/radio/${encodeURIComponent(r.id)}?v=${v}`} icon={RadioIcon} size={96} />
+              <Cover src={`/api/p/${pid}/image/radio/${encodeURIComponent(r.id)}?v=${v}&cover=${encodeURIComponent(r.coverArt || '')}`} icon={RadioIcon} size={96} />
               <span className="over"><Play fill="currentColor" /></span>
             </button>
             <div className="grow" style={{ minWidth: 0 }}>
@@ -411,6 +451,10 @@ export function Radio() {
                   <button className="btn" onClick={lookUp} disabled={!edit.name || looking} title="Find the address, website and logo online">{looking ? <Spinner size={14} /> : <Search />} Look up</button>
                 </div>
               </Field>
+              <div className="row wrap" style={{ gap: 10 }}>
+                <button className="btn small" onClick={findLogo} disabled={!edit.name || !edit.streamUrl || logoBusy}>{logoBusy ? <Spinner size={13} /> : <Wand2 />} Find a logo</button>
+                {logoNote && <small className="faint">{logoNote}</small>}
+              </div>
               <Field label="Stream address"><input className="input mono" value={edit.streamUrl} onChange={(e) => setEdit({ ...edit, streamUrl: e.target.value })} placeholder="https://…/stream.mp3" /></Field>
               <Field label="Website (optional)"><input className="input mono" value={edit.homepageUrl || ''} onChange={(e) => setEdit({ ...edit, homepageUrl: e.target.value })} /></Field>
             </div>

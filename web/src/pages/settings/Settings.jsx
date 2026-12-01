@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { NavLink, Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router';
 import {
   Settings as Cog, Palette, Library, FolderTree, FileAudio, Download, Play, Share2, Shield, User, Network, Puzzle, Archive, ScrollText, RefreshCw, Plus, Trash2, Pencil, Wifi, WifiOff,
-  HardDrive, ExternalLink, Check, Copy as CopyIcon, ArrowLeftRight, Search, TerminalSquare,
+  HardDrive, ExternalLink, Check, Copy as CopyIcon, ArrowLeftRight, Search, TerminalSquare, PanelBottom,
 } from 'lucide-react';
 import { SyncSettings } from './Sync.jsx';
 import { YouTubeCookies } from './Cookies.jsx';
@@ -18,13 +18,14 @@ import { SettingsSearch, useFindHighlight } from './Search.jsx';
 import { ErrorPage } from '../../components/ErrorPage.jsx';
 import Terminal from './Terminal.jsx';
 import Storage from './Storage.jsx';
+import PlayerLayout from './PlayerLayout.jsx';
 import { ManagedTag } from './ManagedTag.jsx';
 import { useMenus } from '../../components/menus.jsx';
 import { CssEditor } from '../../components/CssEditor.jsx';
 import { useLayout, setLayout, resetLayout, HIDEABLE } from '../../lib/layout.js';
 
 const NAV_GROUPS = [
-  ['You', [['look', 'Look', Palette], ['player', 'Player', Play], ['account', 'Account & security', User]]],
+  ['You', [['look', 'Look', Palette], ['player', 'Player', Play], ['playerui', 'Player layout', PanelBottom], ['account', 'Account & security', User]]],
   ['Music', [['profiles', 'Libraries', Library], ['library', 'Library & naming', FolderTree], ['import', 'Import & formats', FileAudio], ['downloads', 'Downloads', Download], ['lookup', 'Lookups', Search]]],
   ['Server', [['general', 'General', Cog], ['sharing', 'Sharing', Share2], ['privacy', 'Privacy & online', Shield], ['instances', 'Linked instances', Network], ['sync', 'Keep in sync', ArrowLeftRight], ['plugin', 'Navidrome plugin', Puzzle]]],
   ['Maintenance', [['storage', 'Storage', HardDrive], ['backup', 'Backup', Archive], ['terminal', 'Terminal', TerminalSquare], ['logs', 'Logs', ScrollText], ['system', 'System & updates', RefreshCw]]],
@@ -184,7 +185,7 @@ export default function Settings() {
     <div className="settings" style={{ marginTop: 10 }}>
       <nav className="settings-nav" aria-label="Settings">
         {NAV_GROUPS.map(([group, items]) => {
-          const shown = items.filter(([id]) => isAdmin || ['look', 'account', 'player'].includes(id));
+          const shown = items.filter(([id]) => isAdmin || ['look', 'account', 'player', 'playerui'].includes(id));
           return shown.length > 0 && (
             <div key={group} className="settings-nav-group">
               <span>{group}</span>
@@ -198,7 +199,7 @@ export default function Settings() {
         })}
       </nav>
       <div className="setting-list">
-        {!isAdmin && !['look', 'player', 'account', undefined, ''].includes(location.pathname.split('/')[2]) ? <ErrorPage compact code={403} /> : (
+        {!isAdmin && !['look', 'player', 'playerui', 'account', undefined, ''].includes(location.pathname.split('/')[2]) ? <ErrorPage compact code={403} /> : (
         <Routes>
           <Route index element={<Navigate to={isAdmin ? 'general' : 'look'} replace />} />
           <Route path="general" element={<General />} />
@@ -218,6 +219,7 @@ export default function Settings() {
           <Route path="backup" element={<Backup />} />
           <Route path="terminal" element={<Terminal />} />
           <Route path="storage" element={<Storage />} />
+          <Route path="playerui" element={<PlayerLayout />} />
           <Route path="logs" element={<Logs />} />
           <Route path="system" element={<System />} />
         </Routes>

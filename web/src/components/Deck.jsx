@@ -12,11 +12,8 @@ import { get, post } from '../lib/api.js';
 import { fmtTime, cx, coverUrl } from '../lib/util.js';
 import { CanvasCover, Cover, Range, Modal, Toggle, Segmented, Field, Empty } from './ui.jsx';
 import { useMenus } from './menus.jsx';
-
-function VolumeIcon({ v, muted }) {
-  if (muted || v === 0) return <VolumeX />;
-  return v < 0.5 ? <Volume1 /> : <Volume2 />;
-}
+import { SeekBar, ControlRow } from './PlayerControls.jsx';
+import { usePlayerUi, useSidebar, setSidebar } from '../lib/playerUi.js';
 
 export function Transport({ compact }) {
   const p = usePlayer();
@@ -52,46 +49,6 @@ export function Transport({ compact }) {
   );
 }
 
-function Volume() {
-  const p = usePlayer();
-  const ref = useRef(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || !p.extras.wheelVolume) return;
-    const w = (e) => {
-      e.preventDefault();
-      p.setVolume(Math.min(1, Math.max(0, p.volume - Math.sign(e.deltaY) * 0.05)));
-    };
-    el.addEventListener('wheel', w, { passive: false });
-    return () => el.removeEventListener('wheel', w);
-  }, [p]);
-  return (
-    <div className="vol-row" ref={ref} title={`Volume ${Math.round(p.volume * 100)}%`}>
-      <button className="btn icon small ghost" onClick={() => p.setMuted(!p.muted)} aria-label={p.muted ? 'Unmute' : 'Mute'}>
-        <VolumeIcon v={p.volume} muted={p.muted} />
-      </button>
-      <Range value={p.muted ? 0 : p.volume} max={1} onChange={(v) => { p.setVolume(v); if (p.muted) p.setMuted(false); }} label="Volume" />
-      <input
-        className="pct-input"
-        type="number"
-        min={0}
-        max={100}
-        value={Math.round((p.muted ? 0 : p.volume) * 100)}
-        aria-label="Volume in percent"
-        title="Type an exact volume"
-        onFocus={(e) => e.target.select()}
-        onChange={(e) => {
-          const n = Number(e.target.value);
-          if (e.target.value === '' || Number.isNaN(n)) return;
-          p.setVolume(Math.min(1, Math.max(0, n / 100)));
-          if (p.muted) p.setMuted(false);
-        }}
-      />
-      <span className="faint" style={{ fontSize: 11.5, marginLeft: -4 }}>%</span>
-    </div>
-  );
-}
-
 function SourceLine() {
   const p = usePlayer();
   const { profiles } = useApp();
@@ -111,35 +68,6 @@ function SourceLine() {
       {p.extras.rate !== 1 && <span className="badge">{p.extras.rate}×</span>}
       {p.extras.sleepAt && <span className="badge"><Moon size={11} /> {Math.max(1, Math.round((p.extras.sleepAt - Date.now()) / 60000))} min</span>}
     </div>
-  );
-}
-
-function HeartButton() {
-  const p = usePlayer();
-  const { profiles, fail } = useApp();
-  const cur = p.current;
-  const prof = profiles.find((x) => x.id === cur?.pid);
-  const [on, setOn] = useState(Boolean(cur?.starred));
-  useEffect(() => setOn(Boolean(cur?.starred)), [cur]);
-  if (!cur || !prof?.features?.favorites) return null;
-  const remote = String(cur.id).startsWith('l:') ? null : cur.id;
-  if (!remote) return null;
-  return (
-    <button
-      className={cx('btn icon ghost', on && 'on')}
-      aria-label={on ? 'Remove from favorites' : 'Add to favorites'}
-      onClick={async () => {
-        setOn(!on);
-        try {
-          await post(`p/${cur.pid}/star`, { ids: [remote], on: !on });
-        } catch (e) {
-          setOn(on);
-          fail(e);
-        }
-      }}
-    >
-      <Heart fill={on ? 'currentColor' : 'none'} />
-    </button>
   );
 }
 
@@ -465,11 +393,13 @@ export function Deck({ onClose }) {
   const p = usePlayer();
   const menus = useMenus();
   const { settings } = useApp();
+  const ui = usePlayerUi();
+  const side = useSidebar();
   const together = settings?.player?.mergeLyricsViz === true;
-  const [tab0, setTab] = useState('next');
-  const tab = together && tab0 === 'viz' ? 'lyrics' : tab0;
+  const tab = together && side.tab === 'viz' ? 'lyrics' : side.tab;
+  const setTab = (t) => setSidebar({ tab: t });
   const [extras, setExtras] = useState(false);
-  const [full, setFull] = useState(false);
+  const full = () => window.dispatchEvent(new CustomEvent('mmm:fullplayer'));
   const cur = p.current;
   // On a phone the player covers the screen: a bar with a close button that is always there, and a swipe down to leave.
   const swipe = useRef(null);
@@ -481,11 +411,11 @@ export function Deck({ onClose }) {
         <button className="btn icon ghost" onClick={() => setExtras(true)} aria-label="Player extras"><SlidersHorizontal /></button>
       </div>
       <div className="deck-top">
-        <div className="deck-art" onClick={() => cur && setFull(true)} onContextMenu={(e) => menus.nowPlaying(e, { onFull: () => setFull(true), onHide: onClose })}>
+        <div className="deck-art" onClick={() => cur && full()} onContextMenu={(e) => menus.nowPlaying(e, { onFull: full, onHide: onClose })}>
           {cur ? <CanvasCover pid={cur.pid} localId={cur.localId} coverArt={cur.coverArt} /> : <div className="cover" style={{ width: '100%', height: '100%' }}><div className="ph"><Music2 /></div></div>}
           <div className="deck-tools">
-            <button className="btn icon small" onClick={(e) => { e.stopPropagation(); setFull(true); }} aria-label="Full screen"><Maximize2 /></button>
-            <button className="btn icon small" onClick={(e) => { e.stopPropagation(); onClose(); }} aria-label="Hide the player"><X /></button>
+            <button className="btn icon small" onClick={(e) => { e.stopPropagation(); full(); }} aria-label="Full screen"><Maximize2 /></button>
+            <button className="btn icon small" onClick={(e) => { e.stopPropagation(); onClose(); }} aria-label="Hide the sidebar"><X /></button>
           </div>
         </div>
         <div className="deck-meta">
@@ -497,7 +427,6 @@ export function Deck({ onClose }) {
             </div>
             <SourceLine />
           </div>
-          <HeartButton />
         </div>
         {p.error && (
           <div className="notice danger" style={{ fontSize: 12.5, padding: '8px 10px' }}>
@@ -505,25 +434,9 @@ export function Deck({ onClose }) {
             {p.skipIn != null && <button className="btn small" onClick={p.cancelSkip}>Stay</button>}
           </div>
         )}
-        <Transport />
-        <div className="row">
-          <div className="grow"><Volume /></div>
-          <button className="btn icon small ghost deck-extras-inline" onClick={() => setExtras(true)} aria-label="Player extras" title="Speed, EQ, sleep timer and more">
-            <SlidersHorizontal />
-          </button>
-          {cur && (
-            <button
-              className="btn icon small ghost"
-              title="Never play this song again (trash bin)"
-              aria-label="Put this song in the trash bin"
-              onClick={() => {
-                p.setTrash({ ...p.trash, songs: [...new Set([...p.trash.songs, `${cur.title}|${cur.artist}`])] });
-                p.next();
-              }}
-            >
-              <Ban />
-            </button>
-          )}
+        <SeekBar />
+        <div className="transport">
+          {ui.expanded.rows.map((ids, i) => ids.length > 0 && <ControlRow key={i} ids={ids} onExtras={() => setExtras(true)} className="ctl" />)}
         </div>
       </div>
       <div className="deck-tabs" role="tablist">
@@ -540,7 +453,6 @@ export function Deck({ onClose }) {
         {tab === 'marks' && <Bookmarks />}
       </div>
       {extras && <ExtrasSheet onClose={() => setExtras(false)} />}
-      {full && <FullPlayer onClose={() => setFull(false)} />}
     </aside>
   );
 }

@@ -3,7 +3,9 @@ import { Routes, Route, Navigate, useLocation, useNavigate, Link } from 'react-r
 import { useApp } from './lib/app.jsx';
 import { usePlayer } from './lib/player.jsx';
 import { Topbar, Rail, SubNav, Toasts, useInboxCount } from './components/Shell.jsx';
-import { Deck, Capsule } from './components/Deck.jsx';
+import { Deck, Capsule, FullPlayer, ExtrasSheet } from './components/Deck.jsx';
+import { MiniPlayer } from './components/MiniPlayer.jsx';
+import { useSidebar, setSidebar } from './lib/playerUi.js';
 import { AddressSync } from './components/AddressSync.jsx';
 import { ErrorPage } from './components/ErrorPage.jsx';
 import { TourOffer } from './components/Tour.jsx';
@@ -56,11 +58,18 @@ function Loading() {
 function Shell() {
   const { pathname } = useLocation();
   const p = usePlayer();
-  const [deck, setDeck] = useState(() => store.get('deck', innerWidth > 1180));
+  const deck = useSidebar().open; // the sidebar: separate from the bar along the bottom
+  const setDeck = (v) => setSidebar((s) => ({ open: typeof v === 'function' ? v(s.open) : v }));
+  const [extras, setExtras] = useState(false);
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    const open = () => setFull(true);
+    window.addEventListener('mmm:fullplayer', open);
+    return () => window.removeEventListener('mmm:fullplayer', open);
+  }, []);
   const inbox = useInboxCount();
   const layout = useLayout();
   const menus = useMenus();
-  useEffect(() => store.set('deck', deck), [deck]);
   // App shortcut "Shuffle everything" (long-press the app icon): /?do=shuffle.
   const { pid, toast } = useApp();
   const nav = useNavigate();
@@ -89,7 +98,7 @@ function Shell() {
   }, [pathname]);
   const small = typeof matchMedia !== 'undefined' && matchMedia('(max-width: 820px)').matches;
   return (
-    <div className={cx('app', !deck && 'deck-closed')} data-nav={layout.nav} data-deck={layout.deck}>
+    <div className={cx('app', !deck && 'deck-closed', !small && p.current && 'has-bar')} data-nav={layout.nav} data-deck={layout.deck}>
       <div className="ambient" aria-hidden="true" />
       <Topbar deckOpen={deck} toggleDeck={() => setDeck((d) => !d)} />
       <Rail inboxCount={inbox} />
@@ -137,7 +146,9 @@ function Shell() {
         </div>
       </main>
       {deck && <Deck onClose={() => setDeck(false)} />}
-      {(!deck || small) && p.current && <Capsule onOpen={() => setDeck(true)} />}
+      {small ? p.current && <Capsule onOpen={() => setDeck(true)} /> : <MiniPlayer onExtras={() => setExtras(true)} />}
+      {extras && <ExtrasSheet onClose={() => setExtras(false)} />}
+      {full && <FullPlayer onClose={() => setFull(false)} />}
       <AddressSync />
       <Toasts />
       <TourOffer />
