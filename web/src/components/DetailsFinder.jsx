@@ -182,7 +182,7 @@ export function DetailsFinder({ track, item, pid, onClose, onSaved, queue, onSki
         ) : (
           <>
             {onSkip ? <button className="btn ghost" onClick={onSkip} disabled={Boolean(busy)}><SkipForward /> Skip</button> : <button className="btn ghost" onClick={onClose} disabled={Boolean(busy)}>Cancel</button>}
-            <button className="btn primary" onClick={look} disabled={Boolean(busy) || !(q.title || links.trim() || file)}>{busy ? <Spinner size={14} /> : listen && !q.title ? <Fingerprint /> : <Search />} {links.trim() || file ? 'Look these up' : 'Find details'}</button>
+            <button className="btn primary" onClick={look} disabled={Boolean(busy)}>{busy ? <Spinner size={14} /> : listen && !q.title ? <Fingerprint /> : <Search />} {links.trim() || file ? 'Look these up' : 'Find details'}</button>
           </>
         )
       }

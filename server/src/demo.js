@@ -127,8 +127,8 @@ export function guard(req, res, next) {
     const r = [lookupMin.hit(ipL), lookupHour.hit(ipL), lookupAll.hit('all')].find((x) => !x.ok);
     if (r) return res.set('Retry-After', String(r.retryAfter)).status(429).json({ error: `The demo shares its lookups with everybody and this one is used up for now. Try again in ${Math.ceil(r.retryAfter / 60)} min.`, demo: true });
     if (p === '/api/fetch-image') return next(); // an address given by the lookup's own cover picks; the server refuses private addresses
-    // No pasted links and no listening to the song: the search by title and artist only.
-    req.body = { query: String(req.body?.query || '').slice(0, 120), track: req.body?.track, inbox: req.body?.inbox, urls: [], recognize: false };
+    // No pasted links; listening to the song (its own file) is fine, within the lookup limits.
+    req.body = { query: String(req.body?.query || '').slice(0, 120), track: req.body?.track, inbox: req.body?.inbox, urls: [], recognize: Boolean(req.body?.recognize) };
     return next();
   }
   if (p === '/api/radios/stream' && !stations.has(String(req.query.url || ''))) return res.status(403).json(NO);
