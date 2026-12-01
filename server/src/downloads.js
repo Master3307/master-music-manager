@@ -13,6 +13,7 @@ import * as jobs from './jobs.js';
 import { ingest, importItems, fromPage } from './inbox.js';
 import { scanPage } from './scrape.js';
 import { stash } from './uploads.js';
+import { cleanTitle } from './lib/names.js';
 import { safeFetch, checkUrl } from './lib/net.js';
 import { httpError, json, str, bool } from './lib/http.js';
 import { requireUser, requireAdmin } from './auth.js';
@@ -70,13 +71,6 @@ export async function tools() {
     shazamio: { path: fs.existsSync(path.join(PATHS.data, 'venv-shazam/bin/python')) ? path.join(PATHS.data, 'venv-shazam') : null, version: null, install: 'Unofficial Shazam for recognizing songs (optional, may break)' },
     fpcalc: { path: fpcalc, version: fpcalc ? (await version('fpcalc', ['-version']))?.match(/\d+(\.\d+)+/)?.[0] || 'yes' : null, install: 'sudo apt install libchromaprint-tools (needed to recognize songs)' },
   };
-}
-
-function cleanTitle(s) {
-  return String(s || '')
-    .replace(/\s*[[(](official\s*(music\s*)?(video|audio|lyric(s)?\s*video|visualizer)|lyrics?|hd|hq|4k|mv|m\/v|audio)[)\]]/gi, '')
-    .replace(/\s+/g, ' ')
-    .trim();
 }
 
 /** yt-dlp metadata (info.json) → our tags. */

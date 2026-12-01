@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Link } from 'react-router';
-import { Inbox as InboxIcon, Check, Trash2, Play, Pause, Image, CircleAlert, Film, Search, Copy, Music2, ListChecks, Zap, Merge } from 'lucide-react';
+import { Inbox as InboxIcon, Check, Trash2, Play, Pause, Image, CircleAlert, Film, Search, Copy, Music2, ListChecks, Zap, Merge, Eraser } from 'lucide-react';
 import { useApp, useLoad } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { get, post, patch, del, api } from '../lib/api.js';
@@ -94,6 +94,16 @@ export function InboxPanel({ embedded }) {
     reload();
     toast(`${plural(n, 'song')} filled in from matches of ${minScore}% or better`);
   };
+  const tidy = async () => {
+    try {
+      const r = await post('inbox/tidy', sel.size ? { ids: [...sel] } : {});
+      toast(r.changed ? `Tidied the names of ${plural(r.changed, 'song')}` : 'The names already look tidy', { kind: 'ok' });
+      setV((x) => x + 1);
+      reload();
+    } catch (e) {
+      fail(e);
+    }
+  };
   const doImport = async (ids, misc) => {
     const list = all.filter((i) => ids.includes(i.id));
     const unknown = list.filter((i) => !i.meta.tags.title && !i.meta.tags.artist).length;
@@ -149,6 +159,7 @@ export function InboxPanel({ embedded }) {
             </div>
             <div className="row wrap" style={{ gap: 8 }}>
               {confident.length > 0 && <button className="btn small" onClick={fillConfident} disabled={Boolean(busy)} title={`Uses the online match for every song that has one of ${minScore}% or better`}><Zap /> Fill {plural(confident.length, 'confident match', 'confident matches')}</button>}
+              <button className="btn small" onClick={tidy} title="Takes “[Monstercat Release]”, video ids and a repeated “Artist - ” out of the titles, and fixes artists taken from a playlist or channel"><Eraser /> Tidy names</button>
               {attention.length > 0 && <button className="btn small" onClick={() => startWalk(attention)}><ListChecks /> Go through the {attention.length} that need a look</button>}
               <span className="grow" />
               <label className="row" style={{ gap: 6, fontSize: 13 }}><input type="checkbox" checked={everything} onChange={() => setSel(everything ? new Set() : new Set(items.map((i) => i.id)))} /> Select all</label>

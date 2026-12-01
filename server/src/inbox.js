@@ -22,6 +22,7 @@ import { safeFetch } from './lib/net.js';
 import { log } from './lib/log.js';
 import * as dupes from './library/duplicates.js';
 import { scanPage } from './scrape.js';
+import { cleanTitle, tidyTags } from './lib/names.js';
 import * as managed from './managed.js';
 
 const ARCHIVE = /\.(zip|rar|7z|tar|tgz|tbz2?|txz|tar\.(gz|bz2|xz|zst|lz4)|gz|bz2|xz|zst|iso|cab|lzh|arj|cpio|jar|apk)$/i;
@@ -62,15 +63,18 @@ const fileSize = (f) => {
 
 /** Guess "Artist - Title" from a file name when there are no tags. */
 export function guessFromName(name) {
-  let base = name.replace(/\.[^.]+$/, '').replace(/_/g, ' ');
-  base = base.replace(/\s*[[(](official\s*(music\s*)?(video|audio|lyric(s)?\s*video|visualizer)|lyrics?|hd|hq|4k|audio|mv|m\/v)[)\]]\s*/gi, ' ').trim();
+  let base = cleanTitle(name.replace(/\.[^.]+$/, '').replace(/_/g, ' '));
   const num = base.match(/^(\d{1,3})[\s.\-_]+(.*)$/);
   let track;
   if (num) {
     track = Number(num[1]);
     base = num[2];
   }
-  const parts = base.split(/\s+[-–—]\s+/);
+  let parts = base.split(/\s+[-–—]\s+/);
+  // "Playlist - [Group] - Artist - Title": a part that is only a bracketed tag is a label, not a name.
+  const tagged = parts.some((p) => /^\[[^\]]*\]$/.test(p));
+  parts = parts.filter((p) => !/^\[[^\]]*\]$/.test(p));
+  if (parts.length >= 3 && (tagged || num)) return { artist: parts.at(-2).trim(), title: parts.at(-1).trim(), track };
   if (parts.length >= 2) return { artist: parts[0].trim(), title: parts.slice(1).join(' - ').trim(), track };
   return { title: base.trim(), track };
 }
@@ -107,6 +111,7 @@ export async function ingest(file, { source, sourceUrl, name, jobId, profileId, 
   const lc = settings.get('library');
   const m = Object.fromEntries(Object.entries({ ...guess, ...stripEmpty(read.tags), ...stripEmpty(extra) }).filter(([, v]) => v !== undefined && v !== ''));
   if (!m.title) m.title = guess.title;
+  Object.assign(m, tidyTags(m, source)); // names as they should read, whatever the video called them
   if (!m.album && m.albumFolder) m.album = m.albumFolder;
   if (!m.artist && m.artistFolder) m.artist = m.artistFolder;
   delete m.albumFolder;
@@ -617,6 +622,26 @@ export function register(app) {
     const ext = path.extname(f).slice(1).toLowerCase();
     res.type(PLAYABLE.has(ext) ? ext : 'application/octet-stream').sendFile(f, { acceptRanges: true, headers: { 'Cache-Control': 'private, no-store', 'Content-Disposition': 'inline' } });
   });
+
+  // Tidy the names of songs that are already waiting (the same clean-up new ones get): ids, or all of them.
+  app.post(
+    '/api/inbox/tidy',
+    requireUser,
+    json((req) => {
+      const ids = Array.isArray(req.body.ids) ? req.body.ids : null;
+      let changed = 0;
+      for (const row of db.prepare("SELECT * FROM inbox WHERE status IN ('pending','failed')").all()) {
+        if (ids && !ids.includes(row.id)) continue;
+        const meta = JSON.parse(row.meta);
+        const patch = tidyTags(meta.tags || {}, row.source);
+        if (!Object.keys(patch).length) continue;
+        meta.tags = { ...meta.tags, ...patch };
+        db.prepare('UPDATE inbox SET meta = ? WHERE id = ?').run(JSON.stringify(meta), row.id);
+        changed++;
+      }
+      return { changed };
+    }),
+  );
 
   // Same edit for many inbox items at once.
   app.post(
