@@ -5,6 +5,7 @@ import { get, post } from '../../lib/api.js';
 import { fmtSize } from '../../lib/util.js';
 import { Field, Toggle, Spinner, Loading, useConfirm, Notice } from '../../components/ui.jsx';
 import { Section, useSection } from './Settings.jsx';
+import Inventory from './Inventory.jsx';
 
 const DAYS = [[0, 'Never'], [7, '7 days'], [30, '30 days'], [90, '3 months'], [180, '6 months'], [365, 'A year']];
 const AGES = [[0, 'Everything'], [7, 'Older than a week'], [30, 'Older than 30 days'], [90, 'Older than 3 months']];
@@ -139,6 +140,8 @@ export default function Storage() {
           )}
         </>
       )}
+
+      <Inventory />
 
       <Section title="Tidy up by itself" description="Runs a few times a day. “Never” keeps everything until you delete it here. Restore points always keep the last five per song.">
         <Field label="Delete logs after"><select className="select" value={st.logDays} onChange={(e) => setSt({ logDays: Number(e.target.value) })}>{DAYS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>

@@ -122,6 +122,7 @@ const commands = {
   ${c.acc('mmm logs')} [-f]         show the log (-f keeps following)
   ${c.acc('mmm update')} [version]  install the newest version (or any other: it asks first), with a progress bar
   ${c.acc('mmm versions')} / ${c.acc('changelog')} [v]   every version / what changed in one
+  ${c.acc('mmm soundfont')}         download the free General MIDI soundfont (for MIDI files)
   ${c.acc('mmm pin')} [v] / ${c.acc('unpin')}  stay on a version (no update notices) / follow new ones again
   ${c.acc('mmm scan')} [--full]     read every library folder again
   ${c.acc('mmm jobs')}              what's running
@@ -232,6 +233,18 @@ const commands = {
     });
     bar.done(c.ok(`✓ ${r.from} → ${r.to}${r.backup ? c.dim(`  (data saved to ${r.backup})`) : ''}`));
     console.log(`Start it with: ${c.acc('mmm start')}`);
+  },
+  async soundfont() {
+    const id = args.find((a) => !a.startsWith('-')) || 'generaluser';
+    if (await running()) {
+      const r = await api('midi/soundfonts/download', { method: 'POST', body: { id } });
+      return waitJob(r.job);
+    }
+    // Not running: download here, into the same folder the app reads from.
+    const midi = await import('../server/src/midi.js');
+    const bar = makeBar();
+    const r = await midi.downloadSoundfont(id, (f) => bar.draw(f, 'Downloading the soundfont'));
+    bar.done(c.ok(`✓ ${r.file} (${Math.round(r.size / 1048576)} MB)`));
   },
   async versions() {
     const current = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;

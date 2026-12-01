@@ -114,6 +114,21 @@ const CLEAN = {
   },
 };
 
+const BACKUPS = path.join(PATHS.data, 'backups');
+/** The copies of the database taken before a version change: the newest two stay. */
+CLEAN.backups = async () => {
+  let freed = 0;
+  let removed = 0;
+  const files = (await fsp.readdir(BACKUPS).catch(() => [])).filter((f) => f.startsWith('pre-update-')).sort().reverse().slice(2);
+  for (const f of files) {
+    const st = await fsp.stat(path.join(BACKUPS, f)).catch(() => null);
+    await fsp.rm(path.join(BACKUPS, f), { force: true });
+    freed += st?.size || 0;
+    removed++;
+  }
+  return { freed, removed };
+};
+
 /** The overview: the disk, every area with its size, and the libraries. */
 export async function overview() {
   const st = (() => {
@@ -137,6 +152,7 @@ export async function overview() {
     { id: 'trash', label: 'Trash', note: 'Songs taken out of the library. They can be put back from Library → Trash.', ...trash, clean: { label: 'Delete', days: 30, danger: true } },
     { id: 'inbox', label: 'Waiting to be imported', note: 'Songs in Check & import. Import or throw them away there.', ...inbox, link: '/add' },
     { id: 'covers', label: 'Pictures', note: 'Pictures you set for playlists, stations and profiles. They can’t be made again.', ...covers },
+    { id: 'backups', label: 'Update backups', note: 'A copy of the database from before each version change, so going back is possible. The newest two stay when you clean.', ...(await sizeOf(BACKUPS)), clean: { label: 'Keep the newest two' } },
     { id: 'database', label: 'Database', note: 'Settings, accounts, listens and the library index. Needed.', bytes: dbBytes, files: 1 },
   ];
   const libraries = [];

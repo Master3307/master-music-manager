@@ -5,6 +5,7 @@ import { execFile } from 'node:child_process';
 import { requireUser } from './auth.js';
 import { httpError, json } from './lib/http.js';
 import { audit } from './db.js';
+import * as jobs from './jobs.js';
 import * as lib from './library/index.js';
 import { profileOf } from './library/routes.js';
 import * as midi from './midi.js';
@@ -12,7 +13,7 @@ import * as midi from './midi.js';
 const MAX_SF = 600 * 1024 * 1024;
 
 export function register(app) {
-  app.get('/api/midi/soundfonts', requireUser, json(async () => ({ soundfonts: midi.soundfontList(), default: midi.soundfont()?.id || null, player: await available('fluidsynth') })));
+  app.get('/api/midi/soundfonts', requireUser, json(async () => ({ soundfonts: midi.soundfontList(), downloadable: midi.downloadable(), default: midi.soundfont()?.id || null, player: await available('fluidsynth') })));
 
   // The body is streamed to a file (soundfonts are big), the size capped and the first bytes checked before it is kept.
   app.put('/api/midi/soundfonts', requireUser, (req, res, next) => {
@@ -48,6 +49,22 @@ export function register(app) {
       res.json({ ok: true, soundfonts: midi.soundfontList() });
     });
   });
+  // A free soundfont from the internet, with a progress bar (admins).
+  app.post(
+    '/api/midi/soundfonts/download',
+    requireUser,
+    json((req) => {
+      const d = midi.DOWNLOADABLE.find((x) => x.id === String(req.body.id));
+      if (!d) throw httpError(404, 'No such soundfont to download');
+      audit(req.user.id, 'midi.soundfont.download', { id: d.id });
+      return { job: jobs.start('system', `Downloading the ${d.name} soundfont`, async (ctx) => {
+        ctx.log(`Downloading ${d.name} (${Math.round(d.size / 1048576)} MB)…`);
+        const r = await midi.downloadSoundfont(d.id, (f) => ctx.progress(f, `${Math.round(f * 100)}%`));
+        ctx.log(`Saved as ${r.file}`);
+        return r;
+      }, { userId: req.user.id }) };
+    }),
+  );
   app.delete(
     '/api/midi/soundfonts/:name',
     requireUser,

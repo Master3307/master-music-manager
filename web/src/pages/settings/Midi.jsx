@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
-import { Upload, Trash2, Check } from 'lucide-react';
+import { Upload, Trash2, Check, CloudDownload } from 'lucide-react';
 import { useApp, useLoad } from '../../lib/app.jsx';
-import { get, api, del } from '../../lib/api.js';
+import { get, post, api, del } from '../../lib/api.js';
 import { fmtSize, cx, store } from '../../lib/util.js';
-import { Notice } from '../../components/ui.jsx';
+import { Notice, JobProgress } from '../../components/ui.jsx';
 import { Section } from './Settings.jsx';
 
 /** Soundfonts: the ones that came with the computer and the ones an admin uploaded (everyone can use both). */
@@ -13,6 +13,8 @@ export default function MidiSettings() {
   const [pick, setPick] = useState(() => store.get('soundfont', null));
   const [busy, setBusy] = useState(false);
   const file = useRef(null);
+  const [job, setJob] = useState(null);
+  const getFont = async (id) => { try { setJob((await post('midi/soundfonts/download', { id })).job); } catch (e) { fail(e); } };
   const chosen = data?.soundfonts.find((s) => s.id === pick)?.id || data?.default;
   const choose = (id) => { setPick(id); store.set('soundfont', id); toast('MIDI files now sound like this on this device', { kind: 'ok' }); };
   const upload = async (f) => {
@@ -44,6 +46,19 @@ export default function MidiSettings() {
           ))}
         </div>
       </Section>
+      {isAdmin && data?.downloadable?.length > 0 && (
+        <Section title="Get a free soundfont" description="Downloaded from the internet into this server, and then everybody can pick it.">
+          <div className="col" style={{ gap: 8 }}>
+            {data.downloadable.map((d) => (
+              <div key={d.id} className="panel row" style={{ gap: 12, padding: '10px 14px' }}>
+                <span className="grow"><b>{d.name}</b> <small className="faint">{fmtSize(d.size)}</small><br /><small className="muted">{d.note}</small></span>
+                {d.installed ? <span className="badge ok"><Check size={12} /> installed</span> : <button className="btn" disabled={Boolean(job)} onClick={() => getFont(d.id)}><CloudDownload /> Download</button>}
+              </div>
+            ))}
+            {job && <JobProgress job={{ id: job }} what="the soundfont" onDone={() => { setJob(null); reload(); }} />}
+          </div>
+        </Section>
+      )}
       {isAdmin && (
         <Section title="Add a soundfont" description="Only admins can add them. Everyone who uses this server can pick them. .sf2 and .sf3 files, up to 600 MB.">
           <input ref={file} type="file" accept=".sf2,.sf3" hidden onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />

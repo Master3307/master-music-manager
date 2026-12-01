@@ -10,7 +10,9 @@
 #   --docker         run the container image instead of installing the app (needs Docker with Compose)
 #   --music <path>   (docker) your music folder   (~/Music if it exists, else <dir>/music)
 #   --no-service     don't start it with the computer
-#   --no-extras      skip spotDL, yt-dlp, Chromaprint, FluidSynth and archive tools
+#   --no-extras      don't ask about optional tools (nothing extra is installed)
+#   --with <list>    optional tools to install without asking: recognition,midi,archives,spotdl,soundfont (comma separated)
+#   --demo           set it up as a public demo (sandboxed, limited, resets by itself); see docs/demo.md
 #   --version <x.y.z> install this release    (the newest release; --branch master for the development version)
 #   --branch <b>     git branch              (a release, not a branch, unless given)
 #   --yes            no questions
@@ -24,6 +26,8 @@ VERSION=""
 PORT=""
 SERVICE=1
 EXTRAS=1
+WITH=""
+DEMO=0
 YES=0
 UNINSTALL=0
 DOCKER=0
@@ -37,6 +41,8 @@ while [ $# -gt 0 ]; do
     --port) PORT="$2"; shift 2 ;;
     --no-service) SERVICE=0; shift ;;
     --no-extras) EXTRAS=0; shift ;;
+    --with) WITH="$2"; shift 2 ;;
+    --demo) DEMO=1; shift ;;
     --branch) BRANCH="$2"; BRANCH_SET=1; shift 2 ;;
     --version) VERSION="${2#v}"; shift 2 ;;
     --yes|-y) YES=1; shift ;;
@@ -47,8 +53,10 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-purple=$'\e[35m'; bold=$'\e[1m'; dim=$'\e[2m'; red=$'\e[31m'; green=$'\e[32m'; off=$'\e[0m'
-BAR_N=0; BAR_TOTAL=5
+purple=$'\e[38;5;141m'; bold=$'\e[1m'; dim=$'\e[2m'; red=$'\e[38;5;203m'; green=$'\e[38;5;78m'; yellow=$'\e[38;5;221m'; cyan=$'\e[38;5;80m'; blue=$'\e[38;5;75m'; off=$'\e[0m'
+[ -t 1 ] || { purple=''; bold=''; dim=''; red=''; green=''; yellow=''; cyan=''; blue=''; off=''; }
+BAR_N=0; BAR_TOTAL=6
+[ "$EXTRAS" -eq 0 ] && BAR_TOTAL=5 || true
 # Every stage shows how far along the whole install is, as a bar that fills with dashes: "<-------------        > 3/5".
 step() {
   BAR_N=$((BAR_N + 1)); [ "$BAR_N" -gt "$BAR_TOTAL" ] && BAR_N=$BAR_TOTAL
@@ -57,8 +65,25 @@ step() {
   for ((i = f; i < w; i++)); do rest+=" "; done
   printf '\n%s◉%s %s<%s%s%s%s>%s %s/%s  %s%s%s\n' "$purple" "$off" "$dim" "$purple" "$fill" "$dim" "$rest" "$off" "$BAR_N" "$BAR_TOTAL" "$bold" "$*" "$off"
 }
-info() { printf '  %s\n' "$*"; }
+info() { printf '  %s•%s %s\n' "$cyan" "$off" "$*"; }
+ok() { printf '  %s✓%s %s\n' "$green" "$off" "$*"; }
+warn() { printf '  %s!%s %s%s%s\n' "$yellow" "$off" "$yellow" "$*" "$off"; }
 fail() { printf '\n%s✗ %s%s\n' "$red" "$*" "$off" >&2; exit 1; }
+
+# A yes/no question. Asks on the terminal even when the script itself comes through a pipe (curl | bash); --yes or no terminal: the default.
+HAVE_TTY=0; if ( : </dev/tty ) 2>/dev/null; then HAVE_TTY=1; fi
+ask_yn() { # ask_yn "question" y|n
+  local def="${2:-y}" a="" hint="[Y/n]"
+  [ "$def" = n ] && hint="[y/N]"
+  if [ "$YES" -eq 0 ] && [ "$HAVE_TTY" -eq 1 ]; then
+    printf '  %s?%s %s %s%s%s ' "$purple" "$off" "$1" "$dim" "$hint" "$off" >/dev/tty
+    read -r a </dev/tty || a=""
+  fi
+  a="${a:-$def}"
+  case "$a" in [Yy]*) return 0 ;; *) return 1 ;; esac
+}
+# Was this tool asked for on the command line (--with a,b,c)?
+wanted() { case ",$WITH," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
 trap 'fail "Something went wrong on line $LINENO. Run it again, or open an issue with the output above."' ERR
 
 SUDO=""
@@ -125,7 +150,9 @@ YML
   exit 0
 fi
 
-printf '%s\n' "${purple}${bold}Master Music Manager${off} ${dim}installer${off}"
+printf '\n%s  ╭──────────────────────────────────────╮%s\n' "$purple" "$off"
+printf '%s  │%s  %s♪%s  %sMaster Music Manager%s  %sinstaller%s     %s│%s\n' "$purple" "$off" "$cyan" "$off" "$bold" "$off" "$dim" "$off" "$purple" "$off"
+printf '%s  ╰──────────────────────────────────────╯%s\n' "$purple" "$off"
 
 # ---- system packages ----
 step "Checking what's needed"
@@ -176,15 +203,28 @@ if ! command -v pnpm >/dev/null; then
   export PATH="$HOME/.local/bin:$PATH"
 fi
 
+# ---- optional tools: ask what is wanted (everything works without them) ----
+X_RECOG=0; X_MIDI=0; X_ARCH=0; X_SPOT=0; X_FONT=0
 if [ "$EXTRAS" -eq 1 ]; then
-  info "Extras for archives, recognition and downloads"
-  case "$PM" in
-    apt-get) pkg libarchive-tools p7zip-full libchromaprint-tools fluidsynth fluid-soundfont-gm python3-venv pipx || true ;;
-    dnf) pkg bsdtar p7zip chromaprint-tools fluidsynth fluid-soundfont-gm pipx || true ;;
-    pacman) pkg libarchive 7zip chromaprint fluidsynth soundfont-fluid python-pipx || true ;;
-    *) true ;;
-  esac
-  if command -v pipx >/dev/null && ! command -v spotdl >/dev/null; then pipx install spotdl >/dev/null 2>&1 && info "spotDL installed" || info "${dim}spotDL can be installed later in the app (Add → Tools)${off}"; fi
+  step "Optional tools"
+  printf '  %sThe app works without these; each adds something. Pick what you want.%s\n' "$dim" "$off"
+  if wanted recognition || { ! command -v fpcalc >/dev/null && ask_yn "Recognise songs from their sound (Chromaprint)?" y; }; then X_RECOG=1; fi
+  if wanted midi || { ! command -v fluidsynth >/dev/null && ask_yn "Play MIDI files (FluidSynth)?" y; }; then X_MIDI=1; fi
+  if wanted soundfont || { ask_yn "Download the free General MIDI soundfont (32 MB) so MIDI files have instruments?" y; }; then X_FONT=1; fi
+  if wanted archives || { ! command -v 7z >/dev/null && ! command -v bsdtar >/dev/null && ask_yn "Open more archive types: zip, rar, 7z (p7zip, libarchive)?" y; }; then X_ARCH=1; fi
+  if wanted spotdl || { ! command -v spotdl >/dev/null && ask_yn "Download from Spotify links (spotDL, needs Python)?" n; }; then X_SPOT=1; fi
+  if [ $((X_RECOG + X_MIDI + X_ARCH + X_SPOT + X_FONT)) -gt 0 ]; then
+    try_pkg() { local label="$1"; shift; if [ $# -gt 0 ] && pkg "$@"; then ok "$label"; else warn "$label could not be installed (the app still works without it)"; fi; }
+    if [ "$X_RECOG" -eq 1 ]; then case "$PM" in apt-get) try_pkg "Chromaprint (song recognition)" libchromaprint-tools ;; dnf) try_pkg "Chromaprint (song recognition)" chromaprint-tools ;; pacman) try_pkg "Chromaprint (song recognition)" chromaprint ;; *) try_pkg "Chromaprint (song recognition)" ;; esac; fi
+    if [ "$X_MIDI" -eq 1 ]; then case "$PM" in apt-get) try_pkg "FluidSynth (MIDI)" fluidsynth fluid-soundfont-gm ;; dnf) try_pkg "FluidSynth (MIDI)" fluidsynth fluid-soundfont-gm ;; pacman) try_pkg "FluidSynth (MIDI)" fluidsynth soundfont-fluid ;; *) try_pkg "FluidSynth (MIDI)" ;; esac; fi
+    if [ "$X_ARCH" -eq 1 ]; then case "$PM" in apt-get) try_pkg "Archive tools (7z, bsdtar)" libarchive-tools p7zip-full ;; dnf) try_pkg "Archive tools (7z, bsdtar)" bsdtar p7zip ;; pacman) try_pkg "Archive tools (7z, bsdtar)" libarchive 7zip ;; *) try_pkg "Archive tools (7z, bsdtar)" ;; esac; fi
+    if [ "$X_SPOT" -eq 1 ]; then
+      case "$PM" in apt-get) pkg python3-venv pipx || true ;; dnf) pkg pipx || true ;; pacman) pkg python-pipx || true ;; esac
+      if command -v pipx >/dev/null && pipx install spotdl >/dev/null 2>&1; then ok "spotDL (Spotify links)"; else warn "spotDL could not be installed; the app can do it later (Add → Tools)"; fi
+    fi
+  else
+    info "Nothing extra chosen. You can add any of it later in Settings → Storage."
+  fi
 fi
 
 # ---- the app ----
@@ -243,6 +283,12 @@ else
   elif systemctl --user is-active --quiet master-music-manager 2>/dev/null; then systemctl --user restart master-music-manager; info "Restarted the service"
   else node scripts/setup.mjs --yes </dev/null | sed 's/^/  /' || true
   fi
+fi
+
+# The soundfont (asked about earlier): gives MIDI files their instruments.
+if [ "${X_FONT:-0}" -eq 1 ]; then
+  info "Downloading the soundfont (32 MB)"
+  node scripts/mmm.mjs soundfont generaluser >/dev/null 2>&1 && ok "Soundfont GeneralUser GS" || warn "The soundfont could not be downloaded; get it later in Settings → MIDI sounds"
 fi
 
 # The `mmm` command.

@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 import { parseMidi, writeMidi } from 'midi-file';
 import { PATHS } from './config.js';
 import { httpError } from './lib/http.js';
+import { open as openUrl } from './lib/net.js';
 
 const exec = promisify(execFile);
 export const MIDI_EXT = new Set(['mid', 'midi', 'kar']);
@@ -280,6 +281,57 @@ export function removeSoundfont(name) {
   const p = customPath(name);
   if (!fs.existsSync(p)) throw httpError(404, 'No such soundfont');
   fs.rmSync(p);
+}
+
+// ---------- getting a soundfont ----------
+/** Soundfonts that can be downloaded with a click: free to use and share (see each licence). */
+export const DOWNLOADABLE = [
+  { id: 'generaluser', name: 'GeneralUser GS', file: 'GeneralUser-GS.sf2', size: 32319396, url: 'https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/main/GeneralUser-GS.sf2', note: 'A small, good General MIDI soundfont by S. Christian Collins. Free for any use.' },
+];
+export const downloadable = () => DOWNLOADABLE.map(({ url: _u, ...d }) => ({ ...d, installed: soundfonts().some((x) => x.file === d.file) }));
+
+/** Download one of DOWNLOADABLE into the soundfonts folder (checked to be a soundfont before it is kept). `onProgress(0..1)`. */
+export async function downloadSoundfont(id, onProgress = () => {}) {
+  const d = DOWNLOADABLE.find((x) => x.id === id);
+  if (!d) throw httpError(404, 'No such soundfont to download');
+  const dest = customPath(d.file);
+  const tmp = `${dest}.part`;
+  let url = d.url;
+  let res;
+  for (let hop = 0; hop < 5; hop++) {
+    res = await openUrl(url, { timeout: 30000 });
+    if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+      res.destroy();
+      url = new URL(res.headers.location, url).href;
+      continue;
+    }
+    break;
+  }
+  if (res.statusCode !== 200) {
+    res.destroy();
+    throw httpError(502, `The download site answered ${res.statusCode}`);
+  }
+  const total = Number(res.headers['content-length']) || d.size;
+  let got = 0;
+  let head = Buffer.alloc(0);
+  const out = fs.createWriteStream(tmp);
+  try {
+    for await (const chunk of res) {
+      if (head.length < 12) head = Buffer.concat([head, chunk]).subarray(0, 12);
+      got += chunk.length;
+      if (got > 600 * 1024 * 1024) throw httpError(413, 'That is bigger than a soundfont can be');
+      if (!out.write(chunk)) await new Promise((r) => out.once('drain', r));
+      onProgress(Math.min(1, got / total));
+    }
+    await new Promise((r, j) => out.end((e) => (e ? j(e) : r())));
+    if (!isSoundfont(head)) throw httpError(502, 'What came back is not a soundfont');
+    fs.renameSync(tmp, dest);
+  } catch (e) {
+    out.destroy();
+    fs.rmSync(tmp, { force: true });
+    throw e;
+  }
+  return { file: d.file, size: got };
 }
 
 // ---------- rendering ----------
