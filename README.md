@@ -54,7 +54,7 @@ curl -fsSL https://mm-install.master3307.org | bash -s -- --docker
 
 It writes a `docker-compose.yml`, runs the container as you (so the files it tags stay yours), waits until it is up and prints the address. Update with `docker compose pull && docker compose up -d` in that folder; remove with the same command plus `--uninstall` (your settings stay in `data/`).
 
-Or by hand: `docker run -d --name mmm -p 4545:4545 -v mmm-data:/data -v /path/to/music:/music ghcr.io/master3307/master-music-manager`, or the [`docker-compose.yml`](docker-compose.yml) in this repo, or build it yourself: `docker build -t mmm https://github.com/Master3307/master-music-manager.git`. Tags: `1.6.1`, `1.6`, `latest` (older releases have their own version tags). If your music folder isn’t owned by uid 1000, add `--user <uid>:<gid>`.
+Or by hand: `docker run -d --name mmm -p 4545:4545 -v mmm-data:/data -v /path/to/music:/music ghcr.io/master3307/master-music-manager`, or the [`docker-compose.yml`](docker-compose.yml) in this repo, or build it yourself: `docker build -t mmm https://github.com/Master3307/master-music-manager.git`. Tags: `1.6.2`, `1.6`, `latest` (older releases have their own version tags). If your music folder isn’t owned by uid 1000, add `--user <uid>:<gid>`.
 
 **npm** (`@master3307/master-music-manager`; the app and the `mmm` command; Node 22+ and FFmpeg needed). GitHub Packages asks for a token with `read:packages` even for public packages:
 
