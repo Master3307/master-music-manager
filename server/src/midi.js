@@ -21,6 +21,13 @@ const SF_EXT = /\.(sf2|sf3)$/i;
 fs.mkdirSync(CUSTOM, { recursive: true });
 fs.mkdirSync(CACHE, { recursive: true });
 
+/** Write to a side file and rename it over the original, so a crash never leaves half a file. */
+export function writeAtomic(file, buf) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, buf);
+  fs.renameSync(tmp, file);
+}
+
 // ---------- reading ----------
 const text = (e) => (typeof e.text === 'string' ? e.text.replace(/\0+$/, '').trim() : '');
 
@@ -97,6 +104,11 @@ export function read(file) {
 
 /** Write tags into the file itself: title as the track name, the rest as text events at the start of track 0. */
 export function writeTags(file, edit) {
+  if (edit.cover) throw httpError(400, 'A MIDI file cannot hold a cover picture');
+  // Lyrics and comments are kept as text too (custom tags have no place in a MIDI file and are left out).
+  edit = { ...edit, tags: { ...edit.tags } };
+  if (edit.lyrics) edit.tags.lyrics = edit.lyrics.map((l) => l.text).filter(Boolean).join('\n');
+  if (edit.comments) edit.tags.comment = edit.comments.map((c) => c.text).filter(Boolean).join('\n');
   const m = parseMidi(fs.readFileSync(file));
   const t0 = (m.tracks[0] ||= [{ deltaTime: 0, type: 'endOfTrack' }]);
   const keep = t0.filter((e) => !(e.type === 'text' && /^mmm:[a-z_]+=/.test(text(e))));
@@ -114,7 +126,7 @@ export function writeTags(file, edit) {
   const old = analyse(fs.readFileSync(file)).tags;
   for (const [k, v] of Object.entries(old)) if (!['title', 'copyright'].includes(k) && !(k in (edit.tags || {}))) put.push({ deltaTime: 0, type: 'text', text: `mmm:${k}=${v}` });
   m.tracks[0] = [...put, ...keep];
-  fs.writeFileSync(file, Buffer.from(writeMidi(m)));
+  writeAtomic(file, Buffer.from(writeMidi(m)));
   return { method: 'midi' };
 }
 
@@ -155,7 +167,6 @@ export function notesOf(buf) {
   return { notes, programs, ticksPerBeat: m.header.ticksPerBeat || 480 };
 }
 
-const CHANNEL_EVENTS = new Set(['noteOn', 'noteOff']);
 /** Apply edits and return the new file. ops: addNote, editNote, deleteNote, transpose, tempo, program, removeTrack. */
 export function edit(buf, ops) {
   const m = parseMidi(buf);
@@ -169,7 +180,7 @@ export function edit(buf, ops) {
       t += e.deltaTime;
       if (e.type === 'endOfTrack') continue;
       if (e.type === 'noteOn' && e.velocity > 0) {
-        const note = { kind: 'note', id: n++, channel: e.channel, note: e.noteNumber, tick: t, duration: 1, velocity: e.velocity, extra: e };
+        const note = { kind: 'note', id: n++, channel: e.channel, note: e.noteNumber, tick: t, duration: 1, velocity: e.velocity };
         (open.get(`${e.channel}:${e.noteNumber}`) || open.set(`${e.channel}:${e.noteNumber}`, []).get(`${e.channel}:${e.noteNumber}`)).push(note);
         evs.push(note);
       } else if (e.type === 'noteOff' || e.type === 'noteOn') {
@@ -233,7 +244,6 @@ export function edit(buf, ops) {
 const clamp = (v, a, b) => Math.min(b, Math.max(a, Number(v) || 0));
 
 // ---------- soundfonts ----------
-const sfKind = (id) => id.split(':')[0];
 /** Included (found on this computer) and custom (uploaded by an admin, for everyone) soundfonts. */
 export function soundfonts() {
   const out = [];
@@ -274,6 +284,22 @@ export function removeSoundfont(name) {
 
 // ---------- rendering ----------
 const inflight = new Map();
+// At most two renders at once: each one is a CPU-heavy FluidSynth run.
+const waiting = [];
+let running = 0;
+const slot = () => (running < 2 ? (running++, Promise.resolve()) : new Promise((r) => waiting.push(r)));
+const release = () => (waiting.length ? waiting.shift()() : running--);
+
+/** Keep the render cache bounded: nothing older than 30 days, and no more than 2 GB (oldest go first). */
+export function pruneCache(maxBytes = 2 * 1024 ** 3, maxAgeMs = 30 * 86400e3) {
+  const files = fs.readdirSync(CACHE).filter((n) => n.endsWith('.flac') && !n.endsWith('.part.flac')).map((n) => ({ f: path.join(CACHE, n), ...fs.statSync(path.join(CACHE, n)) })).sort((a, b) => a.atimeMs - b.atimeMs);
+  let total = files.reduce((n, x) => n + x.size, 0);
+  for (const x of files) if (total > maxBytes || Date.now() - x.atimeMs > maxAgeMs) {
+    fs.rmSync(x.f, { force: true });
+    total -= x.size;
+  }
+}
+
 /** The rendered audio of a MIDI file for a soundfont: a cached FLAC. */
 export async function render(file, sfId) {
   const sf = soundfont(sfId);
@@ -281,19 +307,27 @@ export async function render(file, sfId) {
   const st = fs.statSync(file);
   const key = crypto.createHash('sha256').update(`${file}|${st.size}|${st.mtimeMs}|${sf.id}|${sf.size}`).digest('hex').slice(0, 32);
   const out = path.join(CACHE, `${key}.flac`);
-  if (fs.existsSync(out)) return out;
+  if (fs.existsSync(out)) {
+    fs.utimesSync(out, new Date(), fs.statSync(out).mtime); // "last used", for the pruning
+    return out;
+  }
   if (inflight.has(key)) return inflight.get(key);
   const job = (async () => {
+    await slot();
     const tmp = `${out}.${process.pid}.wav`;
     try {
       await exec('fluidsynth', ['-ni', '-q', '-g', '0.8', '-r', '44100', '-F', tmp, sf.path, file], { timeout: 180000 });
       await exec('ffmpeg', ['-v', 'error', '-y', '-i', tmp, '-c:a', 'flac', `${out}.part.flac`], { timeout: 120000 });
       fs.renameSync(`${out}.part.flac`, out);
+      try {
+        pruneCache();
+      } catch {}
       return out;
     } catch (e) {
       throw e.code === 'ENOENT' ? httpError(424, 'FluidSynth is not installed, so MIDI files cannot be played. Install it (for example: pacman -S fluidsynth).') : httpError(500, `Could not render the MIDI file: ${String(e.stderr || e.message).slice(0, 200)}`);
     } finally {
       fs.rmSync(tmp, { force: true });
+      release();
     }
   })().finally(() => inflight.delete(key));
   inflight.set(key, job);
@@ -301,4 +335,3 @@ export async function render(file, sfId) {
 }
 /** The file to give anything that needs to hear it (the player, recognition): the render for MIDI, else the file itself. */
 export const playable = (file, sfId) => (isMidi(file) ? render(file, sfId) : file);
-export { sfKind };

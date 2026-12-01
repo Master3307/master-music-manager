@@ -1,6 +1,7 @@
 // MIDI endpoints: the soundfonts (everyone lists and picks; only an admin uploads or removes) and the editor.
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
 import { requireUser } from './auth.js';
 import { httpError, json } from './lib/http.js';
 import { audit } from './db.js';
@@ -88,13 +89,13 @@ export function register(app) {
         const ext = path.extname(abs);
         let dest = abs.replace(new RegExp(`${ext}$`), ` (edit)${ext}`);
         for (let i = 2; fs.existsSync(dest); i++) dest = abs.replace(new RegExp(`${ext}$`), ` (edit ${i})${ext}`);
-        fs.writeFileSync(dest, out);
+        midi.writeAtomic(dest, out);
         const fresh = await lib.rescanFile(p, path.relative(p.local_path, dest));
         audit(req.user.id, 'midi.edit', { path: t.path, copy: true });
         return { ok: true, track: fresh };
       }
       lib.createRestorePoint(p, t, 'Before MIDI edit');
-      fs.writeFileSync(abs, out);
+      midi.writeAtomic(abs, out);
       const fresh = await lib.rescanFile(p, t.path);
       audit(req.user.id, 'midi.edit', { path: t.path, ops: ops.length });
       return { ok: true, track: fresh };
@@ -102,5 +103,4 @@ export function register(app) {
   );
 }
 
-import { execFile } from 'node:child_process';
 const available = (bin) => new Promise((r) => execFile(bin, ['--version'], { timeout: 3000 }, (e) => r(!e)));

@@ -355,9 +355,15 @@ export function register(app) {
             ctx.progress(i++ / todo.length, st.name);
             try {
               const r = await findCover({ name: st.name, streamUrl: st.streamUrl, homepageUrl: st.homepageUrl }, { onTry: (from, url) => ctx.log(`  ${from}: ${url}`) });
+              // A name tile is not a find: keeping it would hide the station from the next search (a network hiccup would tile everything for good).
+              if (r.source === 'generated') {
+                tiles.push(st.name);
+                ctx.log(`– ${st.name}: no logo found, left without a picture`);
+                continue;
+              }
               const saved = await storePicture(p, 'radio', st.id, r.png, 'image/png');
               ctx.log(`✓ ${st.name}  ← ${r.source}${saved.note ? ` (${saved.note})` : ''}`);
-              (r.source === 'generated' ? tiles : found).push(st.name);
+              found.push(st.name);
             } catch (e) {
               ctx.log(`✗ ${st.name}: ${e.message}`);
             }
@@ -924,7 +930,8 @@ async function stream(p, key, req, res) {
   }
   if (local) {
     const abs = lib.absPath(p, local.path);
-    if (fs.existsSync(abs)) return res.sendFile(await midi.playable(abs, req.query.sf), { acceptRanges: true, headers: { 'Cache-Control': 'private, max-age=3600', 'X-MMM-Source': 'local' } });
+    // A rendered MIDI changes when the file is edited, under the same address: always ask whether it is still current (the file's date answers cheaply).
+    if (fs.existsSync(abs)) return res.sendFile(await midi.playable(abs, req.query.sf), { acceptRanges: true, headers: { 'Cache-Control': midi.isMidi(abs) ? 'private, no-cache' : 'private, max-age=3600', 'X-MMM-Source': 'local' } });
   }
   // Another linked instance that has exactly this audio.
   try {

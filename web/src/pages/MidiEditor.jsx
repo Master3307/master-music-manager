@@ -23,7 +23,7 @@ export default function MidiEditor() {
   const nav = useNavigate();
   const pl = usePlayer();
   const confirm = useConfirm();
-  const { data, loading, error } = useLoad(() => get(`p/${pid}/midi/${id}`), [pid, id]);
+  const { data, loading, error, reload } = useLoad(() => get(`p/${pid}/midi/${id}`), [pid, id]);
   const [notes, setNotes] = useState(null);
   const [hist, setHist] = useState({ past: [], future: [] });
   const [sel, setSel] = useState(new Set());
@@ -45,6 +45,10 @@ export default function MidiEditor() {
     setPrograms(data.programs);
     setHist({ past: [], future: [] });
     setSel(new Set());
+    setRemoved(new Set());
+    setHidden(new Set());
+    setTempo(1);
+    setTrack(0);
     // Open at the notes, not at empty space.
     requestAnimationFrame(() => {
       const hi = Math.max(...data.notes.map((n) => n.note), 72);
@@ -158,7 +162,6 @@ export default function MidiEditor() {
     if (e.button !== 0) return;
     const p = at(e);
     if (!p.inside || p.note < 0 || p.note > 127) return;
-    const snap = (t) => Math.round(t / step) * step;
     let n = hit(p);
     if (n) {
       const resize = p.tick > n.tick + n.duration - Math.min(n.duration / 2, (8 / zoom) * tpb);
@@ -173,7 +176,6 @@ export default function MidiEditor() {
       drag.current = { mode: 'resize', start: p, base: next, keys: new Set([n.key]), moved: false, fresh: true };
     }
     e.currentTarget.setPointerCapture(e.pointerId);
-    void snap;
   };
   const move = (e) => {
     const d = drag.current;
@@ -214,13 +216,20 @@ export default function MidiEditor() {
     const orig = new Map(data.notes.map((n) => [n.id, n]));
     const out = [];
     const live = new Map(notes.filter((n) => n.id).map((n) => [n.id, n]));
+    // Shifting the whole piece moves every note by the same amount: send that as ONE change, not one per note.
+    const deltas = new Map();
+    for (const [oid, o] of orig) if (live.has(oid) && o.channel !== 9) deltas.set(live.get(oid).note - o.note, (deltas.get(live.get(oid).note - o.note) || 0) + 1);
+    const [shiftBy] = [...deltas].sort((a, b) => b[1] - a[1])[0] || [0];
+    const whole = shiftBy !== 0 && deltas.get(shiftBy) > orig.size / 2 ? shiftBy : 0;
+    if (whole) out.push({ type: 'transpose', semitones: whole });
     for (const [oid] of orig) if (!live.has(oid) && !removed.has(orig.get(oid).track)) out.push({ type: 'deleteNote', id: oid });
     for (const n of notes) {
       if (removed.has(n.track)) continue;
       if (!n.id) out.push({ type: 'addNote', track: n.track, channel: n.channel, note: n.note, tick: n.tick, duration: n.duration, velocity: n.velocity });
       else {
         const o = orig.get(n.id);
-        if (o.note !== n.note || o.tick !== n.tick || o.duration !== n.duration || o.velocity !== n.velocity) out.push({ type: 'editNote', id: n.id, note: n.note, tick: n.tick, duration: n.duration, velocity: n.velocity });
+        const was = o.channel === 9 ? o.note : Math.min(127, Math.max(0, o.note + whole)); // where the whole-piece shift already put it
+        if (was !== n.note || o.tick !== n.tick || o.duration !== n.duration || o.velocity !== n.velocity) out.push({ type: 'editNote', id: n.id, note: n.note, tick: n.tick, duration: n.duration, velocity: n.velocity });
       }
     }
     for (const [k, v] of Object.entries(programs)) if (v !== data.programs[k]) { const [t, c] = k.split(':').map(Number); if (!removed.has(t)) out.push({ type: 'program', track: t, channel: c, program: v }); }
@@ -235,8 +244,8 @@ export default function MidiEditor() {
     try {
       const r = await post(`p/${pid}/midi/${id}/edit`, { ops: o, copy });
       toast(copy ? 'Saved as a copy next to the original' : 'Saved (the old version is in the song’s history)', { kind: 'ok' });
-      nav(copy ? `/midi/${r.track.id}` : `/midi/${id}`, { replace: true });
-      if (!copy) window.location.reload();
+      if (copy) nav(`/midi/${r.track.id}`, { replace: true });
+      else reload();
     } catch (e) {
       fail(e);
     }

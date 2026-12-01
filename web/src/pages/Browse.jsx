@@ -323,7 +323,7 @@ export function Radio() {
     setLogoNote('');
     try {
       const r = await post(`p/${pid}/radios/logo`, { name: edit.name, streamUrl: edit.streamUrl, homepageUrl: edit.homepageUrl });
-      setStationPic({ blob: await (await fetch(r.image)).blob() });
+      setStationPic({ blob: new Blob([Uint8Array.from(atob(r.image.split(',')[1]), (c) => c.charCodeAt(0))], { type: 'image/png' }) });
       setLogoNote(r.source === 'generated' ? 'No logo found anywhere, so this is a tile with the name. You can pick your own picture.' : `Found: ${r.source}`);
     } catch (e) {
       fail(e);
@@ -340,7 +340,7 @@ export function Radio() {
       else {
         toast(`Looking for logos for ${r.total} ${r.total === 1 ? 'station' : 'stations'}…`);
         const j = await afterJob(r.job);
-        toast(j.status === 'done' ? `${j.result.found} logos found${j.result.tiles?.length ? `, ${j.result.tiles.length} got a name tile` : ''}` : j.error, { kind: j.status === 'done' ? 'ok' : 'error' });
+        toast(j.status === 'done' ? `${j.result.found} logos found${j.result.tiles?.length ? `, ${j.result.tiles.length} not found (add their picture by hand, or try again later)` : ''}` : j.error, { kind: j.status === 'done' ? 'ok' : 'error' });
         setV((x) => x + 1);
         reload();
       }

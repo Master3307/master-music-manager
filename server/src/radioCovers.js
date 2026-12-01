@@ -18,7 +18,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import sharp from 'sharp';
-import { safeFetch, checkUrl } from './lib/net.js';
+import { safeFetch, open } from './lib/net.js';
 
 const RB = 'https://de1.api.radio-browser.info/json/stations';
 const UA = 'Mozilla/5.0 MasterMusicManager';
@@ -47,15 +47,9 @@ const get = (url, max = 10 * 1024 * 1024) => safeFetch(url, { maxBytes: max, tim
 const json = async (url) => JSON.parse((await get(url, 4 * 1024 * 1024)).body.toString('utf8'));
 const attr = (tag, name) => tag.match(new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]{0,2000})"|'([^']{0,2000})'|([^\\s"'>]{1,2000}))`, 'i'))?.slice(1).find(Boolean);
 
-/** The website's own pictures: [{ from, url }] in the order worth trying. */
-async function fromSite(site) {
-  let page;
-  try {
-    page = await get(site, 3 * 1024 * 1024);
-  } catch {
-    return [];
-  }
-  const html = page.body.toString('utf8').replace(/[\r\n]+/g, ' ');
+/** The picture addresses a page announces: manifest, touch icons, site icons, social images (absolute addresses). */
+export function pictureLinks(source, pageUrl) {
+  const html = source.replace(/[\r\n]+/g, ' ');
   const manifests = [];
   const touch = [];
   const icons = [];
@@ -68,13 +62,25 @@ async function fromSite(site) {
     if (tag.length < 2500 && /^<(link|meta)\b/i.test(tag)) {
       const rel = (attr(tag, 'rel') || '').toLowerCase();
       const prop = (attr(tag, 'property') || attr(tag, 'name') || '').toLowerCase();
-      if (rel.includes('manifest')) manifests.push(abs(page.url, attr(tag, 'href')));
-      else if (rel.includes('apple-touch-icon')) touch.push(abs(page.url, attr(tag, 'href')));
-      else if (/(^| )icon( |$)/.test(rel)) icons.push(abs(page.url, attr(tag, 'href')));
-      else if (['og:image', 'og:image:url', 'og:image:secure_url', 'twitter:image'].includes(prop)) og.push(abs(page.url, attr(tag, 'content')));
+      if (rel.includes('manifest')) manifests.push(abs(pageUrl, attr(tag, 'href')));
+      else if (rel.includes('apple-touch-icon')) touch.push(abs(pageUrl, attr(tag, 'href')));
+      else if (/(^| )icon( |$)/.test(rel)) icons.push(abs(pageUrl, attr(tag, 'href')));
+      else if (['og:image', 'og:image:url', 'og:image:secure_url', 'twitter:image'].includes(prop)) og.push(abs(pageUrl, attr(tag, 'content')));
     }
     i = html.indexOf('<', j);
   }
+  return { manifests, touch, icons, og };
+}
+
+/** The website's own pictures: [{ from, url }] in the order worth trying. */
+async function fromSite(site) {
+  let page;
+  try {
+    page = await get(site, 3 * 1024 * 1024);
+  } catch {
+    return [];
+  }
+  const { manifests, touch, icons, og } = pictureLinks(page.body.toString('utf8'), page.url);
   const out = [];
   for (const m of manifests.filter(Boolean).slice(0, 2)) {
     try {
@@ -108,10 +114,9 @@ async function* candidates({ name, streamUrl, homepageUrl }) {
   if (homepageUrl) sites.push(homepageUrl);
   else {
     try {
-      await checkUrl(streamUrl);
-      const r = await fetch(streamUrl, { headers: { 'Icy-MetaData': '1', 'User-Agent': UA }, redirect: 'manual', signal: AbortSignal.timeout(4000) });
-      const icy = r.headers.get('icy-url');
-      r.body?.cancel().catch(() => {});
+      const r = await open(streamUrl, { timeout: 4000, headers: { 'Icy-MetaData': '1' } }); // headers only: the stream itself is never read
+      const icy = r.headers['icy-url'];
+      r.destroy();
       if (icy) sites.push(/^https?:\/\//i.test(icy) ? icy : `https://${icy}`);
     } catch {}
   }
@@ -149,7 +154,7 @@ async function icoToPng(buf) {
 }
 
 /** A downloaded file as { buf, w, h } (the smaller side is `m`), or null when it isn't a usable logo. */
-async function readLogo(raw) {
+export async function readLogo(raw) {
   try {
     let buf = raw;
     const isSvg = raw.subarray(0, 1024).toString('utf8').includes('<svg');

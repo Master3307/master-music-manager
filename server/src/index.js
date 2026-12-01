@@ -58,7 +58,7 @@ const CSP = (share) =>
     "img-src 'self' data: blob: https:",
     "media-src 'self' blob: https:",
     "font-src 'self' data: https://fonts.gstatic.com",
-    "connect-src 'self' data: ws: wss: https://cloudflareinsights.com", // data: so a picture held in the page can be read back
+    "connect-src 'self' ws: wss: https://cloudflareinsights.com",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

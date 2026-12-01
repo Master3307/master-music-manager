@@ -49,3 +49,29 @@ test('only real soundfonts with safe names are accepted', () => {
   assert.throws(() => midi.customPath('x.exe'), /Soundfont names/);
   assert.ok(midi.customPath('My Font (2).sf2').endsWith('My Font (2).sf2'));
 });
+
+test('lyrics and comments are kept in the file; a cover is refused', () => {
+  const f = `${process.env.MMM_DATA_DIR}/t.mid`;
+  fs.writeFileSync(f, song());
+  midi.writeTags(f, { tags: {}, lyrics: [{ text: 'la la' }], comments: [{ text: 'hello' }] });
+  const t = midi.read(f).tags;
+  assert.equal(t.lyrics, 'la la');
+  assert.equal(t.comment, 'hello');
+  assert.throws(() => midi.writeTags(f, { tags: {}, cover: { data: Buffer.alloc(3) } }), /cover/);
+  assert.ok(!fs.readdirSync(process.env.MMM_DATA_DIR).some((n) => n.endsWith('.tmp')), 'no leftover temp file');
+});
+
+test('the render cache drops what is over the size limit, oldest first, and what is too old', () => {
+  const dir = `${process.env.MMM_DATA_DIR}/cache/midi`;
+  const mk = (name, daysAgo) => {
+    fs.writeFileSync(`${dir}/${name}.flac`, Buffer.alloc(1000));
+    const t = new Date(Date.now() - daysAgo * 86400e3);
+    fs.utimesSync(`${dir}/${name}.flac`, t, t);
+  };
+  mk('old', 40);
+  mk('a', 3);
+  mk('b', 2);
+  mk('c', 1);
+  midi.pruneCache(2500);
+  assert.deepEqual(fs.readdirSync(dir).filter((n) => n.endsWith('.flac')).sort(), ['b.flac', 'c.flac']);
+});
