@@ -65,43 +65,26 @@ npx @master3307/master-music-manager        # starts the server
 npm i -g @master3307/master-music-manager   # also gives you `mmm`
 ```
 
+## Try it
+
+**[demo-mmm.master3307.org](https://demo-mmm.master3307.org)**: a shared demo with mock data, no sign-up. Everything that could change the machine is locked. It starts over every 3 hours ([how it works](docs/demo.md)).
+
 ## What it does
 
-**Listen**
-- A player along the bottom of the page, or in the sidebar (one at a time, one button to move it): seven styles, your own button layout for the bar and the sidebar, a vibing cat or your own GIFs.
-- Queue, real shuffle, crossfade, speed, A–B loop, sleep timer, 10-band EQ, loudness leveller, synced lyrics (word by word too), visualizer, bookmarks, a trash list for songs you never want to hear, media keys.
-- Plays through your server (plays are counted) or straight from the files when there is no server. Animated covers like Spotify’s Canvas.
-- Star ratings for songs, albums and artists, also in folder libraries; sort by *Highest rated*.
+| | |
+|---|---|
+| **Listen** | Player in the bar or the sidebar (seven styles), queue, real shuffle, crossfade, speed, A–B loop, sleep timer, 10-band EQ, loudness leveller, synced lyrics, visualizer, bookmarks, star ratings. Plays through your server (plays are counted) or straight from the files. |
+| **Radio** | Your stations with logos found for you; browse the community directory by country, genre or distance; go back up to an hour in a live station; capture a song from what it played. |
+| **MIDI** | `.mid` files as songs: tagged, played with a soundfont, piano-roll editor. |
+| **Manage** | Table for tens of thousands of songs with a [filter language](#filter-language); edit every tag for one song or a thousand; a command line for the library (`replace artist " & " " / "`); files sorted as `Artist/Album/01 - Title`; cover, lyrics and audio editors with a restore point for every change; duplicates found by sound; smart playlists. |
+| **Fill in everything** | Paste links (Spotify, YouTube, Deezer, Apple Music, MusicBrainz, Bandcamp …) or nothing at all: it merges what they say, adds what it finds (MusicBrainz, Deezer, Apple Music, lyrics, BPM and key) and lets you choose. |
+| **Add** | One box for links, song names, files, folders, archives and web pages; big uploads resume. Everything waits for a quick check before it enters the library, and a song already there is merged, skipped or kept as you choose. |
+| **Share** | Songs, albums, artists, playlists and stations as links with pages and Discord previews; listening stats, Wrapped, history import from Last.fm, ListenBrainz and Spotify. |
+| **Several servers** | Shared song lists, playing each other’s songs, keeping places in sync (compared by sound, nothing copied twice). |
+| **Run it** | Accounts and roles, two-step login, Discord and Navidrome / Jellyfin login, themes (also your own CSS), WebDAV, API keys for dashboards, a privacy mode where nothing leaves your network, a download proxy or VPN ([guide](docs/proxy.md)), versions with changelogs and downgrade. |
+| **Homelab** | Settings → Homelab: scheduled database backups with retention, messages to ntfy, Discord or a webhook, Prometheus metrics, and ready-made Caddy, nginx and Traefik settings. On Proxmox: [helper-script files](docs/proxmox.md). |
 
-**Radio**
-- Your stations, with logos found for you (directory, the station’s website, icons; a name tile only when nothing is found) and the format, quality and genre shown.
-- Browse the community directory by country, genre, or **nearest / farthest** to you.
-- **A live bar you can go back in:** the server keeps the last hour of a station (MP3, AAC), so you can skip back and jump to *Live*.
-- **Capture a song** you like: pick it from what the station played (or record any part of the last hour), crop it, and it goes to the Inbox. The station’s title is only a guess, so the audio is recognized and compared with it before you import. *What was played* lists every title a station announced.
-
-**MIDI**
-- `.mid` files are songs: tagged (inside the file), played with a soundfont, recognized, de-duplicated by their notes.
-- A piano-roll editor: draw, move and delete notes, change instruments, transpose, change tempo.
-- Soundfonts: some come with the computer; admins upload more for everyone, and each device picks its own.
-
-**Manage**
-- A table for tens of thousands of songs with a filter language (see below), and editing of every tag for one song or a thousand.
-- A command line for the library: `replace artist " & " " / "`, `set genre = Phonk where artist:kordhell`, `tidy`, `organize`. Every command shows what would change first.
-- Files sorted as `Artist/Album/01 - Title` (or your layout), artist separators, names that are never split (“Simon & Garfunkel”).
-- Cover editor (animated GIFs stay animated), lyrics editor with tap-to-sync, audio editor (trim, fades, loudness, speed, EQ …) with a restore point for every change.
-- Importing never makes duplicates: a song already in the library is merged (the better copy stays), skipped or kept, as you choose. The Duplicates page finds identical audio even when tags differ.
-- **Fill in everything:** paste links (Spotify, YouTube, Deezer, Apple Music, MusicBrainz, Bandcamp …) or nothing at all; it merges what they say, adds what it finds (MusicBrainz, Deezer, Apple Music, BPM and key from the sound) and lets you choose where sources disagree.
-- Smart playlists (Navidrome rules) with a visual editor.
-
-**Add**
-- One drop area and one text field take links (Spotify, YouTube, SoundCloud, Bandcamp …, or `youtube-link|spotify-link`), a song name, files, folders, archives (zip, rar, 7z, tar) or a web page. Big uploads resume.
-- Everything waits for a quick check before it enters the library; you choose the format (MP3 by default, lossless stays lossless).
-
-**Share and more**
-- Share songs, albums, artists, playlists and stations (public or with a key, with previews in Discord). Listening stats, Wrapped, history import from Last.fm / ListenBrainz / Spotify.
-- Several servers and computers: shared song lists, playing each other’s songs, backups, and keeping places in sync (compared by sound, nothing copied twice).
-- Accounts and roles, two-step login, Discord login, Navidrome / Jellyfin login. Installs as an app. Themes (also your own CSS). WebDAV, backups, a privacy mode where nothing leaves your network, API keys for dashboards (Homepage, Homarr …).
-- Links that make sense: `/album/abc123/modal-soul`, `/library?q=artist:nujabes`, and `#now=l:42&t=1:23&queue=…` for “this song, this moment, my queue” on another screen. Settings → Library has an optional `MANAGED_BY` tag; Settings → Storage cleans up disk space; Settings → Terminal runs `mmm` in the browser.
+Links that make sense: `/album/abc123/modal-soul`, `/library?q=artist:nujabes`, and `#now=l:42&t=1:23&queue=…` for "this song, this moment, my queue" on another screen.
 
 ## Take out what you don't want
 
@@ -130,10 +113,14 @@ mmm tools [update]    helper programs and whether they have a newer version
 mmm duplicates        find duplicates in every library (--merge: merge identical ones)
 mmm service on|off    start with the computer
 mmm plugin            install the Navidrome plugin here
+mmm versions          every version, its changelog; pin / unpin / install one
+mmm features          take features out (code deleted) or put them back
+mmm proxy             downloads through a proxy or a WireGuard VPN
+mmm soundfont         download the default MIDI soundfont
 ```
 
 <details>
-<summary>Filter language</summary>
+<summary id="filter-language">Filter language</summary>
 
 | Write | Finds |
 |---|---|
