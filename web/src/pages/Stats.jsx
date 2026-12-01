@@ -16,7 +16,7 @@ export const PERIODS = [
 ];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-function Ranking({ items, render, max }) {
+export function Ranking({ items, render, max }) {
   const top = items[0]?.plays || 1;
   return (
     <div>

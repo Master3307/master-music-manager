@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Play, WifiOff, FolderPlus, ImageOff, Tags, Copy, Download, Library } from 'lucide-react';
+import { Play, WifiOff, FolderPlus, ImageOff, Tags, Copy, Download, Library, Settings2 } from 'lucide-react';
 import { useApp, useLoad } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { get } from '../lib/api.js';
@@ -8,13 +8,16 @@ import { Cover, Notice, Empty, Loading } from '../components/ui.jsx';
 import { plural, fmtLong } from '../lib/util.js';
 import { useMenus } from '../components/menus.jsx';
 import { usePins } from '../lib/pins.js';
+import { useHome, WIDGETS } from '../lib/homeLayout.js';
+import { HomeCustomize } from '../components/HomeCustomize.jsx';
+import { Widget } from './homeWidgets.jsx';
 import { resolvePin } from '../lib/quickplay.js';
 import { useCtxMenu } from '../components/ui.jsx';
 import { Shuffle, Clock, Heart, History, Tags as TagIcon, User, ListMusic, Disc3 as DiscIcon, Filter, X as XIcon } from 'lucide-react';
 
 const PIN_ICON = { shuffle: Shuffle, recent: Clock, favorites: Heart, forgotten: History, genre: TagIcon, artist: User, playlist: ListMusic, album: DiscIcon, filter: Filter };
 
-function QuickPlay() {
+export function QuickPlay() {
   const { pid, caps, fail, me } = useApp();
   const personal = Boolean(me?.perms?.includes('personal')); // a visitor has no favorites or listening history of their own
   const p = usePlayer();
@@ -71,7 +74,7 @@ function QuickPlay() {
 }
 
 
-const GENRE_COLORS = ['#8b5cf6', '#22c55e', '#f97316', '#06b6d4', '#ec4899', '#eab308', '#3b82f6', '#ef4444', '#14b8a6', '#a855f7'];
+export const GENRE_COLORS = ['#8b5cf6', '#22c55e', '#f97316', '#06b6d4', '#ec4899', '#eab308', '#3b82f6', '#ef4444', '#14b8a6', '#a855f7'];
 
 export function AlbumTile({ a, pid }) {
   const p = usePlayer();
@@ -97,7 +100,7 @@ export function AlbumTile({ a, pid }) {
   );
 }
 
-function Shelf({ title, items, pid, more }) {
+export function Shelf({ title, items, pid, more }) {
   if (!items?.length) return null;
   return (
     <section className="section">
@@ -110,7 +113,7 @@ function Shelf({ title, items, pid, more }) {
   );
 }
 
-function greeting() {
+export function greeting() {
   const h = new Date().getHours();
   return h < 5 ? 'Late night listening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
@@ -118,83 +121,38 @@ function greeting() {
 export default function Home() {
   const { pid, profile, caps, me, isAdmin } = useApp();
   const personal = Boolean(me?.perms?.includes('personal'));
+  const layout = useHome(me?.user);
   const { data, loading, error } = useLoad(() => (pid ? get(`p/${pid}/home`) : null), [pid]);
   const stats = useLoad(() => (pid && caps.files ? get(`p/${pid}/stats`) : null), [pid, caps.files]);
-  const nav = useNavigate();
-  const p = usePlayer();
+  const [editing, setEditing] = useState(false);
   if (!profile)
     return (
       <Empty icon={Library} title="No library yet" action={isAdmin && <Link className="btn primary" to="/settings/profiles?add=1">Add your music</Link>}>
         Connect a Navidrome, Jellyfin or OpenSubsonic server, or point to a folder with music.
       </Empty>
     );
-  const s = stats.data;
+  const ctx = { pid, profile, caps, me, data, library: stats.data, personal };
+  // What is on, for this person: a visitor has no listening of their own; folder-only features need files.
+  const list = layout.widgets.filter((w) => w.on && (!WIDGETS[w.id].needs || (WIDGETS[w.id].needs === 'personal' ? personal : caps.files)));
   return (
-    <>
-      <div className="page-head">
-        <div className="grow">
-          <h1 className="page-title">{greeting()}{me?.user?.displayName ? `, ${me.user.displayName}` : ''}.</h1>
-          <p className="page-sub">
-            {s ? `${plural(s.tracks, 'song')} by ${plural(s.artists, 'artist')}, ${fmtLong(s.duration)} of music.` : profile.name}
-          </p>
-        </div>
-        <button className="btn" onClick={async () => p.playList(await get(`p/${pid}/random`, { size: 100 }), 0, pid)}>
-          <Play /> Shuffle everything
-        </button>
-      </div>
-      <QuickPlay />
+    <div className={layout.compact ? 'home compact' : 'home'}>
       {caps.offline && (
         <Notice kind="warn" icon={WifiOff}>
-          <b>{profile.name} can’t be reached.</b> {caps.files ? 'You’re seeing your local files; they still play and can be edited.' : 'Link its music folder to keep working while it’s down.'} {profile.status?.error ? <span className="faint">({profile.status.error})</span> : null}
+          <b>{profile.name} can’t be reached.</b> {caps.files ? 'You’re seeing your local files; they still play and can be edited.' : 'Link its music folder to keep working while it’s down.'}
         </Notice>
-      )}
-      {caps.mode === 'service' && isAdmin && (
-        <Notice kind="accent" icon={FolderPlus}>
-          You can play and manage playlists here. To edit tags, covers and lyrics, move files and find duplicates, <Link to="/settings/profiles">link the music folder</Link> of {profile.name}.
-        </Notice>
-      )}
-      {caps.files && s && (s.noCover > 0 || s.noGenre > 0) && (
-        <section className="section">
-          <div className="section-head"><h2>Could use some care</h2></div>
-          <div className="chips">
-            {s.noCover > 0 && <button className="chip" onClick={() => nav('/library?q=-has:cover')}><ImageOff /> {plural(s.noCover, 'song')} without a cover</button>}
-            {s.noGenre > 0 && <button className="chip" onClick={() => nav('/library?q=missing:genre')}><Tags /> {plural(s.noGenre, 'song')} without a genre</button>}
-            {s.noAlbum > 0 && <button className="chip" onClick={() => nav('/library?q=missing:album')}><Tags /> {plural(s.noAlbum, 'song')} without an album</button>}
-            <button className="chip" onClick={() => nav('/duplicates')}><Copy /> Look for duplicates</button>
-            <button className="chip" onClick={() => nav('/add')}><Download /> Get more music</button>
-          </div>
-        </section>
       )}
       {loading && !data && <div style={{ marginTop: 24 }}><Loading kind="grid" rows={6} /></div>}
       {error && <Notice kind="danger">{error.message}</Notice>}
-      {data && (
-        <>
-          {personal && <Shelf title="Recently played" items={data.recent} pid={pid} more="/albums?type=recent" />}
-          <Shelf title="New in your library" items={data.newest} pid={pid} more="/albums?type=newest" />
-          {personal && <Shelf title="You play these a lot" items={data.frequent} pid={pid} more="/albums?type=frequent" />}
-          <Shelf title="Something different" items={data.random} pid={pid} more="/albums?type=random" />
-          {data.genres?.length > 0 && (
-            <section className="section">
-              <div className="section-head"><h2>Genres</h2><Link className="more" to="/genres">See all</Link></div>
-              <div className="genre-grid">
-                {data.genres.slice(0, 12).map((g, i) => (
-                  <Link key={g.name} className="genre" style={{ '--g': GENRE_COLORS[i % GENRE_COLORS.length] }} to={`/albums?genre=${encodeURIComponent(g.name)}`}>
-                    <span className="ellipsis">{g.name}</span>
-                    <small>{g.songCount}</small>
-                  </Link>
-                ))}
-              </div>
-            </section>
-          )}
-          {!data.recent?.length && !data.newest?.length && !data.random?.length && (
-            <Empty title="Nothing here yet" action={<Link className="btn primary" to="/add">Add music</Link>}>
-              {caps.files ? 'Your folder is empty or still being read. Check Activity in the top bar.' : 'Your server has no music yet.'}
-            </Empty>
-          )}
-        </>
-      )}
-    </>
+      <div className="home-grid">
+        {list.map((w) => (
+          <div key={w.id} className={`home-w ${w.size === 'half' ? 'half' : 'full'}`}>
+            <Widget id={w.id} layout={layout} ctx={ctx} />
+          </div>
+        ))}
+      </div>
+      {!list.length && <Empty icon={Library} title="Your Home is empty">Add something with Customize.</Empty>}
+      <div className="home-foot"><button className="btn ghost" onClick={() => setEditing(true)}><Settings2 /> Customize Home</button></div>
+      {editing && <HomeCustomize layout={layout} personal={personal} files={caps.files} onClose={() => setEditing(false)} />}
+    </div>
   );
 }
-
-export { GENRE_COLORS };

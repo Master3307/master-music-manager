@@ -1288,3 +1288,21 @@ button, a, input, select, textarea, label { touch-action: manipulation; }
 body.resizing { cursor: col-resize; user-select: none; }
 .deck-tabs .deck-close { margin-left: auto; align-self: center; }
 @media (max-width: 820px) { .deck-resize { display: none; } }
+
+/* Home: widgets */
+.home-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; align-items: start; }
+.home-w.full { grid-column: 1 / -1; }
+.home-w.half { grid-column: span 1; }
+.home.compact .section { margin-top: 14px; }
+.home-foot { margin: 28px 0 8px; display: flex; justify-content: center; }
+.home-clock .time { font-size: clamp(40px, 6vw, 64px); font-weight: 750; letter-spacing: -0.03em; line-height: 1; }
+.home-note { white-space: pre-wrap; }
+.songrows { display: flex; flex-direction: column; gap: 2px; }
+.songrow { display: flex; align-items: center; gap: 12px; padding: 6px 8px; border: 0; background: none; color: inherit; text-align: left; border-radius: var(--radius-s); cursor: pointer; }
+.songrow:hover { background: var(--surface); }
+.songrow .cover, .songrow img { width: 40px; height: 40px; flex: none; border-radius: 6px; }
+.hours { display: flex; align-items: flex-end; gap: 3px; height: 110px; padding: 12px; }
+.hours i { flex: 1; background: var(--accent); border-radius: 3px 3px 0 0; min-height: 4px; }
+.home-edit { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.home-edit-row { border: 1px solid var(--line); border-radius: var(--radius-s); padding: 8px 10px; background: var(--surface); }
+@media (max-width: 820px) { .home-grid { grid-template-columns: 1fr; } .home-w.half { grid-column: 1 / -1; } }
