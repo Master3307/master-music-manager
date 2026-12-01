@@ -20,6 +20,7 @@ import Terminal from './Terminal.jsx';
 import Storage from './Storage.jsx';
 import PlayerLayout from './PlayerLayout.jsx';
 import MidiSettings from './Midi.jsx';
+import DownloadProxy from './DownloadProxy.jsx';
 import { ManagedTag } from './ManagedTag.jsx';
 import { useMenus } from '../../components/menus.jsx';
 import { CssEditor } from '../../components/CssEditor.jsx';
@@ -583,6 +584,7 @@ function DownloadSettings() {
         <Toggle checked={d.filterResults} onChange={(v) => setD({ filterResults: v })} label="Reject poor matches" description="Recommended. Off allows live versions, long mixes and lookalikes." />
         <Field label={`Downloads at once: ${d.threads}`}><input type="range" min={1} max={8} value={d.threads || 2} onChange={(e) => setD({ threads: Number(e.target.value) })} style={{ accentColor: 'var(--accent)', maxWidth: 320 }} /></Field>
       </Section>
+      <DownloadProxy />
       <Section title="Advanced">
         <Field label="YouTube cookies" hint="Your YouTube login for downloads: age-restricted songs and fewer blocks. Saved encrypted, used for every download.">
           <YouTubeCookies legacyField={<Field label="Or a cookies file already on the server" hint="Only used when none are uploaded above."><input className="input mono" value={d.cookies || ''} onChange={(e) => setD({ cookies: e.target.value })} placeholder="/root/youtube-cookies.txt" /></Field>} />

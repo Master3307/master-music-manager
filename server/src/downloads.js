@@ -19,6 +19,7 @@ import { httpError, json, str, bool } from './lib/http.js';
 import { requireUser, requireAdmin } from './auth.js';
 import { db, audit } from './db.js';
 import * as cookies from './cookies.js';
+import * as proxies from './proxy.js';
 import { getProfile, canUse } from './services/index.js';
 
 const BIN_DIR = path.join(PATHS.data, 'bin');
@@ -171,7 +172,7 @@ export function start({ input, profileId, autoImport, video, userId, extra = {} 
           // of an output path and drops leading dots, which turned our data folder
           // (".master-music-manager") into a new folder inside the music library.
           const base = (query, providers) => {
-            const args = ['download', ...[].concat(query).map((q) => (String(q).startsWith('-') ? ` ${q}` : q)), '--output', '{artists} - {title}.{output-ext}', '--format', fmt, '--threads', String(d.threads || 2), '--audio', ...providers, '--search-query', d.searchQuery || '{artist} - {title}', '--print-errors'];
+            const args = ['download', ...[].concat(query).map((q) => (String(q).startsWith('-') ? ` ${q}` : q)), '--output', '{artists} - {title}.{output-ext}', '--format', fmt, '--threads', String(proxies.gentle() ? 1 : d.threads || 2), '--audio', ...providers, '--search-query', d.searchQuery || '{artist} - {title}', '--print-errors'];
             if (fmt === 'mp3') args.push('--bitrate', conv.mp3Mode === 'cbr' ? `${conv.bitrate}k` : 'disable');
             if (!d.filterResults) args.push('--dont-filter-results');
             if (jar.file) args.push('--cookie-file', jar.file);
@@ -197,7 +198,19 @@ export function start({ input, profileId, autoImport, video, userId, extra = {} 
             show();
           };
           const providers = String(d.providers || 'youtube-music youtube').split(/\s+/).filter(Boolean);
-          await ctx.run(d.spotdlBin || 'spotdl', base(target, providers), { env, cwd: work, allowFail: true, onData });
+          let sproxy = proxies.pick('spotdl');
+          const stried = [];
+          for (;;) {
+            let blockedNow = false;
+            await ctx.run(d.spotdlBin || 'spotdl', [...base(target, providers), ...proxies.args('spotdl', sproxy)], { env: { ...env, ...proxies.env(sproxy) }, cwd: work, allowFail: true, onData: (o) => { if (proxies.blocked(o)) blockedNow = true; onData(o); } });
+            if (!blockedNow || !sproxy || ids.length || stried.length >= 3) break;
+            stried.push(sproxy);
+            proxies.markBad(sproxy);
+            const next = proxies.pick('spotdl', stried);
+            if (!next) break;
+            ctx.log(`Blocked through ${proxies.mask(sproxy)}; trying another proxy`);
+            sproxy = next;
+          }
           // Everything possible: songs that failed get one more try from other places.
           if (failedTracks.size) {
             const retry = [...failedTracks];
@@ -207,7 +220,7 @@ export function start({ input, profileId, autoImport, video, userId, extra = {} 
             const failedBefore = st.failed;
             st.failed = 0;
             failedTracks.clear();
-            await ctx.run(d.spotdlBin || 'spotdl', base(retry, more), { env, cwd: work, allowFail: true, onData });
+            await ctx.run(d.spotdlBin || 'spotdl', [...base(retry, more), ...proxies.args('spotdl', sproxy)], { env: { ...env, ...proxies.env(sproxy) }, cwd: work, allowFail: true, onData });
             // What still failed after the second try.
             st.failed = Math.min(failedBefore, failedTracks.size || st.failed);
           }
@@ -224,10 +237,16 @@ export function start({ input, profileId, autoImport, video, userId, extra = {} 
           if (jar.file) args.push('--cookies', jar.file);
           if (d.extraArgs) args.push(...d.extraArgs.split(/\s+/).filter(Boolean));
           args.push('--', target); // whatever was typed is an address to read, never an option
-          await ctx.run(d.ytdlpBin || 'yt-dlp', args, {
-            env,
+          // Through a proxy when one is set; if the site blocks us (429, "not a bot"), the next proxy gets a try.
+          let proxy = proxies.pick('ytdlp');
+          const tried = [];
+          for (;;) {
+            let blockedNow = false;
+            await ctx.run(d.ytdlpBin || 'yt-dlp', [...proxies.args('ytdlp', proxy), ...args], {
+            env: { ...env, ...proxies.env(proxy) },
             allowFail: true,
             onData: (s) => {
+              if (proxies.blocked(s)) blockedNow = true;
               for (const line of s.split(/\r?\n/)) {
                 const item = line.match(/Downloading item (\d+) of (\d+)/);
                 if (item) Object.assign(st, { item: Number(item[1]), total: Number(item[2]), pct: 0, name: '', phase: 'Downloading' });
@@ -242,6 +261,15 @@ export function start({ input, profileId, autoImport, video, userId, extra = {} 
               show();
             },
           });
+            if (!blockedNow || !proxy || ids.length || tried.length >= 3) break;
+            tried.push(proxy);
+            proxies.markBad(proxy);
+            const next = proxies.pick('ytdlp', tried);
+            if (!next) break;
+            ctx.log(`Blocked through ${proxies.mask(proxy)}; trying another proxy`);
+            proxy = next;
+            st.failed = 0;
+          }
         }
       } finally {
         jar.close();
@@ -403,7 +431,7 @@ async function fetchClip(url, userId) {
   if (direct) await grab(url);
   else {
     const bin = settings.get('downloads').ytdlpBin || 'yt-dlp';
-    await new Promise((res) => execFile(bin, ['--no-playlist', '--no-warnings', '-f', 'bv*[height<=720]/b[height<=720]/b', '-o', path.join(dir, 'clip.%(ext)s'), url], { timeout: 300_000 }, () => res()));
+    await new Promise((res) => execFile(bin, [...proxies.args('ytdlp', proxies.pick('ytdlp')), '--no-playlist', '--no-warnings', '-f', 'bv*[height<=720]/b[height<=720]/b', '-o', path.join(dir, 'clip.%(ext)s'), url], { timeout: 300_000 }, () => res()));
     file = fs.readdirSync(dir).map((f) => path.join(dir, f)).find((f) => !/\.(part|ytdl|json)$/.test(f)) || null;
     if (!file) {
       // No downloader knows it: maybe the page has a video of its own.

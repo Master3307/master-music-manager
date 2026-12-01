@@ -122,6 +122,7 @@ const commands = {
   ${c.acc('mmm logs')} [-f]         show the log (-f keeps following)
   ${c.acc('mmm update')} [version]  install the newest version (or any other: it asks first), with a progress bar
   ${c.acc('mmm versions')} / ${c.acc('changelog')} [v]   every version / what changed in one
+  ${c.acc('mmm proxy')} …           send downloads through a proxy (set / test / off / server / guide)
   ${c.acc('mmm soundfont')}         download the free General MIDI soundfont (for MIDI files)
   ${c.acc('mmm pin')} [v] / ${c.acc('unpin')}  stay on a version (no update notices) / follow new ones again
   ${c.acc('mmm scan')} [--full]     read every library folder again
@@ -245,6 +246,39 @@ const commands = {
     const bar = makeBar();
     const r = await midi.downloadSoundfont(id, (f) => bar.draw(f, 'Downloading the soundfont'));
     bar.done(c.ok(`✓ ${r.file} (${Math.round(r.size / 1048576)} MB)`));
+  },
+  async proxy() {
+    const sub = args[0] || 'status';
+    const show = (cfg) => {
+      console.log(cfg.proxies.length ? cfg.proxies.map((u, i) => `  ${i + 1}. ${u}`).join('\n') : '  (none: downloads connect directly)');
+      console.log(c.dim(`  used for: ${cfg.tools.join(', ')} · ${cfg.mode === 'failover' ? 'the first one, the others if it is blocked' : 'taking turns'} · gentle mode ${cfg.gentle ? 'on' : 'off'}`));
+    };
+    if (sub === 'server') {
+      // Make this machine a SOCKS5 proxy (for the one that runs the app to use).
+      const r = spawnSync('bash', [path.join(ROOT, 'scripts/proxy-server.sh'), ...args.slice(1)], { stdio: 'inherit' });
+      if (r.status) process.exit(r.status);
+      return;
+    }
+    if (sub === 'guide') return console.log(fs.readFileSync(path.join(ROOT, 'docs/proxy.md'), 'utf8'));
+    if (!(await running())) throw new Error('Start it first (mmm start): the proxies are kept in its settings.');
+    const cur = await api('downloads/proxy');
+    if (sub === 'status') return show(cur);
+    if (sub === 'set') {
+      const urls = args.slice(1).filter((a) => !a.startsWith('-'));
+      if (!urls.length) throw new Error('Give it a proxy: mmm proxy set socks5://host:1080  (several are allowed)');
+      const r = await api('downloads/proxy', { method: 'PUT', body: { proxies: urls, tools: cur.tools, mode: flag('--failover') ? 'failover' : cur.mode, gentle: flag('--gentle') || cur.gentle } });
+      console.log(c.ok('✓ Saved')); return show(r);
+    }
+    if (sub === 'off') {
+      await api('downloads/proxy', { method: 'PUT', body: { proxies: [], tools: cur.tools, mode: cur.mode, gentle: cur.gentle } });
+      return console.log(c.ok('✓ Downloads connect directly again.'));
+    }
+    if (sub === 'test') {
+      const r = await api('downloads/proxy/test', { method: 'POST', body: { index: Number(args[1] || 1) - 1 } });
+      console.log(`${c.ok('✓')} ${r.proxy} answered in ${r.ms} ms. Sites see ${c.b(r.via)}${r.direct ? ` instead of ${r.direct}` : ''}${r.same ? c.bad('  (the same address: it changes nothing)') : ''}`);
+      return;
+    }
+    throw new Error('mmm proxy [status | set <url…> [--gentle] [--failover] | off | test [n] | server [--port 1080] | guide]');
   },
   async versions() {
     const current = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
