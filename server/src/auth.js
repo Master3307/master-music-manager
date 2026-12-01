@@ -319,7 +319,7 @@ export function register(app, { services }) {
             ? db
                 .prepare("SELECT id, name, kind, url FROM profiles WHERE kind != 'local' AND owner_id IS NULL ORDER BY sort, created_at")
                 .all()
-                .map((p) => ({ id: p.id, name: p.name, kind: p.kind, host: safeHost(p.url) }))
+                .map((p) => ({ id: p.id, name: p.name, kind: p.kind })) // no address: this list is shown to people who are not logged in
             : [],
         },
       };
@@ -716,13 +716,6 @@ function splitIds(s) {
   return String(s || '')
     .split(/[\s,;]+/)
     .filter(Boolean);
-}
-function safeHost(url) {
-  try {
-    return new URL(url).host;
-  } catch {
-    return '';
-  }
 }
 function discordRedirect(req) {
   const pub = settings.get('public').url;

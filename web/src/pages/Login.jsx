@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
-import { KeyRound, Server, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, Server, ShieldCheck } from 'lucide-react';
 import { useApp } from '../lib/app.jsx';
 import { post } from '../lib/api.js';
 import { Logo, Field, Notice, Segmented, Toggle } from '../components/ui.jsx';
@@ -19,6 +19,7 @@ export default function Login() {
   const [code, setCode] = useState('');
   const [codeOk, setCodeOk] = useState(!me?.setupNeedsCode);
   if (me?.user) return <Navigate to="/" replace />;
+  const [showPw, setShowPw] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
   const submit = async (e) => {
@@ -79,7 +80,7 @@ export default function Login() {
   return (
     <div className="center-page">
       <div className="ambient" style={{ '--ambient': 'var(--accent)' }} aria-hidden="true" />
-      <form className="auth-card" onSubmit={submit}>
+      <form className="auth-card" onSubmit={submit} name="login">
         <Logo size={44} />
         <h1>{mode === 'create' ? 'Create the admin account' : 'Log in to Master Music Manager'}</h1>
         <p className="muted" style={{ marginTop: 0 }}>
@@ -96,7 +97,7 @@ export default function Login() {
               <select className="select" value={f.profileId} onChange={set('profileId')}>
                 {services.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.name} ({s.kind === 'jellyfin' ? 'Jellyfin' : s.kind === 'navidrome' ? 'Navidrome' : 'OpenSubsonic'}, {s.host})
+                    {s.name} ({s.kind === 'jellyfin' ? 'Jellyfin' : s.kind === 'navidrome' ? 'Navidrome' : 'OpenSubsonic'})
                   </option>
                 ))}
               </select>
@@ -107,19 +108,21 @@ export default function Login() {
               <input className="input" value={f.displayName} onChange={set('displayName')} autoComplete="name" />
             </Field>
           )}
-          {!needsCode && (
-            <>
-              <Field label="Username">
-                <input className="input" value={f.username} onChange={set('username')} autoComplete="username" autoFocus required />
-              </Field>
-              <Field label="Password" hint={mode === 'create' ? 'At least 8 characters.' : undefined}>
-                <input className="input" type="password" value={f.password} onChange={set('password')} autoComplete={mode === 'create' ? 'new-password' : 'current-password'} required minLength={mode === 'create' ? 8 : undefined} />
-              </Field>
-            </>
-          )}
+          {/* Kept in the page (hidden) while the two-step code is asked for, so a password manager still sees and saves the whole login. */}
+          <div className="col" style={{ gap: 12, ...(needsCode ? { position: 'absolute', left: -9999, width: 1, height: 1, overflow: 'hidden' } : null) }} aria-hidden={needsCode || undefined} inert={needsCode || undefined}>
+            <Field label="Username">
+              <input className="input" id="mmm-username" name="username" value={f.username} onChange={set('username')} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="text" autoFocus={!needsCode} required />
+            </Field>
+            <Field label="Password" hint={mode === 'create' ? 'At least 8 characters.' : undefined}>
+              <span className="row" style={{ position: 'relative' }}>
+                <input className="input grow" id="mmm-password" name="password" type={showPw ? 'text' : 'password'} value={f.password} onChange={set('password')} autoComplete={mode === 'create' ? 'new-password' : 'current-password'} {...(mode === 'create' ? { passwordrules: 'minlength: 8;' } : {})} required minLength={mode === 'create' ? 8 : undefined} style={{ paddingRight: 46 }} />
+                <button type="button" className="btn icon ghost" onClick={() => setShowPw((v) => !v)} aria-label={showPw ? 'Hide the password' : 'Show the password'} aria-pressed={showPw} style={{ position: 'absolute', right: 2, top: 2, width: 38, height: 38 }}>{showPw ? <EyeOff /> : <Eye />}</button>
+              </span>
+            </Field>
+          </div>
           {needsCode && (
             <Field label="Code from your authenticator app" hint="6 digits. It changes every 30 seconds.">
-              <input className="input mono" value={f.code} onChange={set('code')} inputMode="numeric" autoComplete="one-time-code" autoFocus pattern="[0-9 ]{6,7}" required />
+              <input className="input mono" id="mmm-code" name="otp" value={f.code} onChange={set('code')} inputMode="numeric" autoComplete="one-time-code" autoFocus pattern="[0-9 ]{6,7}" required />
             </Field>
           )}
           {mode === 'create' && (
