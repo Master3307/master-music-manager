@@ -34,10 +34,10 @@ export function MiniPlayer({ onExtras }) {
         </div>
       </div>
       <div className="mp-center">
-        <ControlRow ids={ui.mini.center} onExtras={onExtras} className="ctl" />
+        <ControlRow ids={ui.mini.center} onExtras={onExtras} className="ctl" bar />
         {ui.seek === 'under' && <SeekBar />}
       </div>
-      <div className="mp-right"><ControlRow ids={ui.mini.right} onExtras={onExtras} /></div>
+      <div className="mp-right"><ControlRow ids={ui.mini.right} onExtras={onExtras} bar /></div>
     </div>
   );
 }

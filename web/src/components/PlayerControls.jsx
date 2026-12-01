@@ -4,7 +4,7 @@ import {
   PanelRight, Maximize2, Disc3 } from 'lucide-react';
 import { usePlayer, streamKey } from '../lib/player.jsx';
 import { useApp } from '../lib/app.jsx';
-import { usePlayerUi, setSidebar, useSidebar } from '../lib/playerUi.js';
+import { usePlayerUi, showTab, useSidebar } from '../lib/playerUi.js';
 import { post } from '../lib/api.js';
 import { fmtTime, cx } from '../lib/util.js';
 import { Range, Stars } from './ui.jsx';
@@ -124,7 +124,7 @@ export function SeekBar({ thin }) {
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 
 /** One button of the player by its name (see CONTROLS in lib/playerUi.js). Returns nothing when it doesn't apply to this song. */
-export function Control({ id, onExtras }) {
+export function Control({ id, onExtras, bar }) {
   const p = usePlayer();
   const { me, pid, has } = useApp();
   const ui = usePlayerUi();
@@ -148,8 +148,8 @@ export function Control({ id, onExtras }) {
     case 'repeat': return btn(`Repeat: ${p.repeat}`, p.repeat === 'one' ? <Repeat1 /> : <Repeat />, () => p.setRepeat(p.repeat === 'off' ? 'all' : p.repeat === 'all' ? 'one' : 'off'), p.repeat !== 'off');
     case 'capture': return cur?.radio && has('radio-capture') ? btn('Capture a song from this station…', <Disc3 />, () => window.dispatchEvent(new CustomEvent('mmm:capture'))) : null;
     case 'stop': return btn('Stop', <Square fill="currentColor" style={{ width: 15, height: 15 }} />, () => { p.pause(); if (!p.live) p.seek(0); });
-    case 'queue': return btn('Queue', <ListMusic />, () => setSidebar({ tab: 'next' }), side.tab === 'next');
-    case 'lyrics': return btn('Lyrics', <Mic2 />, () => setSidebar({ tab: 'lyrics' }), side.tab === 'lyrics');
+    case 'queue': return btn('Queue', <ListMusic />, () => showTab('next', { fromBar: bar }), side.open && side.tab === 'next');
+    case 'lyrics': return btn('Lyrics', <Mic2 />, () => showTab('lyrics', { fromBar: bar }), side.open && side.tab === 'lyrics');
     case 'heart': return <HeartButton />;
     case 'rating':
       if (!cur || cur.radio || !personal) return null;
@@ -173,6 +173,6 @@ export function Control({ id, onExtras }) {
 }
 
 /** A row of buttons by name. */
-export function ControlRow({ ids, onExtras, className }) {
-  return <div className={cx('pc-row', className)}>{ids.map((id) => <Control key={id} id={id} onExtras={onExtras} />)}</div>;
+export function ControlRow({ ids, onExtras, className, bar }) {
+  return <div className={cx('pc-row', className)}>{ids.map((id) => <Control key={id} id={id} onExtras={onExtras} bar={bar} />)}</div>;
 }

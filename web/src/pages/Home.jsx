@@ -15,12 +15,13 @@ import { Shuffle, Clock, Heart, History, Tags as TagIcon, User, ListMusic, Disc3
 const PIN_ICON = { shuffle: Shuffle, recent: Clock, favorites: Heart, forgotten: History, genre: TagIcon, artist: User, playlist: ListMusic, album: DiscIcon, filter: Filter };
 
 function QuickPlay() {
-  const { pid, caps, fail } = useApp();
+  const { pid, caps, fail, me } = useApp();
+  const personal = Boolean(me?.perms?.includes('personal')); // a visitor has no favorites or listening history of their own
   const p = usePlayer();
   const pins = usePins();
   const open = useCtxMenu();
   const [busy, setBusy] = useState(null);
-  const list = pins.list.filter((x) => x.type !== 'favorites' || caps.favorites || caps.files);
+  const list = pins.list.filter((x) => (x.type !== 'favorites' || caps.favorites || caps.files) && (personal || !['favorites', 'forgotten'].includes(x.type)));
   const go = async (pin, i, mode) => {
     setBusy(i);
     try {
@@ -116,6 +117,7 @@ function greeting() {
 
 export default function Home() {
   const { pid, profile, caps, me, isAdmin } = useApp();
+  const personal = Boolean(me?.perms?.includes('personal'));
   const { data, loading, error } = useLoad(() => (pid ? get(`p/${pid}/home`) : null), [pid]);
   const stats = useLoad(() => (pid && caps.files ? get(`p/${pid}/stats`) : null), [pid, caps.files]);
   const nav = useNavigate();
@@ -167,9 +169,9 @@ export default function Home() {
       {error && <Notice kind="danger">{error.message}</Notice>}
       {data && (
         <>
-          <Shelf title="Recently played" items={data.recent} pid={pid} more="/albums?type=recent" />
+          {personal && <Shelf title="Recently played" items={data.recent} pid={pid} more="/albums?type=recent" />}
           <Shelf title="New in your library" items={data.newest} pid={pid} more="/albums?type=newest" />
-          <Shelf title="You play these a lot" items={data.frequent} pid={pid} more="/albums?type=frequent" />
+          {personal && <Shelf title="You play these a lot" items={data.frequent} pid={pid} more="/albums?type=frequent" />}
           <Shelf title="Something different" items={data.random} pid={pid} more="/albums?type=random" />
           {data.genres?.length > 0 && (
             <section className="section">

@@ -6,7 +6,7 @@ import { Topbar, Rail, SubNav, Toasts, useInboxCount } from './components/Shell.
 import { Deck, Capsule, FullPlayer, ExtrasSheet } from './components/Deck.jsx';
 import { MiniPlayer } from './components/MiniPlayer.jsx';
 import { CaptureDialog } from './components/CaptureDialog.jsx';
-import { useSidebar, setSidebar } from './lib/playerUi.js';
+import { useSidebar, setSidebar, usePlayerUi } from './lib/playerUi.js';
 import { AddressSync } from './components/AddressSync.jsx';
 import { ErrorPage } from './components/ErrorPage.jsx';
 import { TourOffer } from './components/Tour.jsx';
@@ -64,8 +64,10 @@ function Shell() {
   const { pathname } = useLocation();
   const { has } = useApp();
   const p = usePlayer();
-  const deck = useSidebar().open; // the sidebar: separate from the bar along the bottom
-  const setDeck = (v) => setSidebar((s) => ({ open: typeof v === 'function' ? v(s.open) : v }));
+  const side = useSidebar(); // the sidebar: separate from the bar along the bottom
+  const ui = usePlayerUi();
+  const deck = side.open;
+  const setDeck = (v) => setSidebar((s) => ({ open: typeof v === 'function' ? v(s.open) : v, withBar: false })); // the buttons at the top and on a phone open the whole player
   const [extras, setExtras] = useState(false);
   const [full, setFull] = useState(false);
   const [capture, setCapture] = useState(false);
@@ -109,8 +111,10 @@ function Shell() {
     document.querySelector('.content')?.scrollTo(0, 0);
   }, [pathname]);
   const small = typeof matchMedia !== 'undefined' && matchMedia('(max-width: 820px)').matches;
+  const withBar = !small && deck && side.withBar; // opened from Queue or Lyrics in the bar: only that tab, and the bar stays
+  const showBar = !small && (!deck || withBar) && p.current;
   return (
-    <div className={cx('app', !deck && 'deck-closed', !small && !deck && p.current && 'has-bar')} data-nav={layout.nav} data-deck={layout.deck}>
+    <div className={cx('app', !deck && 'deck-closed', showBar && 'has-bar')} data-nav={layout.nav} data-deck={layout.deck} style={{ '--deck': `${ui.sideWidth}px` }}>
       <div className="ambient" aria-hidden="true" />
       <Topbar deckOpen={deck} toggleDeck={() => setDeck((d) => !d)} />
       <Rail inboxCount={inbox} />
@@ -161,9 +165,9 @@ function Shell() {
           </Suspense>
         </div>
       </main>
-      {deck && <Deck onClose={() => setDeck(false)} />}
+      {deck && <Deck onClose={() => setDeck(false)} compact={withBar} />}
       {/* One player at a time: the bar, or (while the sidebar is open) the sidebar. */}
-      {small ? p.current && !deck && <Capsule onOpen={() => setDeck(true)} /> : !deck && <MiniPlayer onExtras={() => setExtras(true)} />}
+      {small ? p.current && !deck && <Capsule onOpen={() => (ui.phoneOpens === 'full' ? setFull(true) : setDeck(true))} /> : (!deck || withBar) && <MiniPlayer onExtras={() => setExtras(true)} />}
       {extras && <ExtrasSheet onClose={() => setExtras(false)} />}
       {full && <FullPlayer onClose={() => setFull(false)} />}
       {capture && has('radio-capture') && p.current?.radio && <CaptureDialog station={{ url: p.current.radio, name: p.current.station }} onClose={() => setCapture(false)} />}

@@ -21,8 +21,8 @@ export const CONTROLS = {
   next: ['Next', 'The next song'],
   repeat: ['Repeat', 'Off, all, or one song'],
   stop: ['Stop', 'Stop and go back to the start'],
-  queue: ['Queue', 'Show what is coming up (sidebar only)'],
-  lyrics: ['Lyrics', 'Show the lyrics (sidebar only)'],
+  queue: ['Queue', 'Open what is coming up in the sidebar (press again to close it)'],
+  lyrics: ['Lyrics', 'Open the lyrics in the sidebar (press again to close it)'],
   heart: ['Favorite', 'Add to your favorites'],
   rating: ['Star rating', 'Rate the song with 1 to 5 stars'],
   volume: ['Volume', 'Mute button, slider and exact number'],
@@ -37,8 +37,6 @@ export const CONTROLS = {
   visualizer: ['Bars', 'A few small moving bars while it plays'],
   sprite: ['Picture', 'The cat, or a GIF you uploaded'],
 };
-// These switch the sidebar's tab, so they only make sense inside it. The sidebar itself has ONE button: the one at the top of the page.
-export const SIDEBAR_ONLY = ['queue', 'lyrics'];
 // A control that is in no zone yet is offered in the settings; these never repeat within a place.
 
 export const SPRITES = [['cat', 'Vibing cat'], ['bars', 'Equalizer'], ['vinyl', 'Record'], ['note', 'Dancing note']];
@@ -52,23 +50,31 @@ export const DEFAULT = {
   sprite: 'cat', // what the Picture button shows: a built-in, or "gif:<id>"
   spriteSize: 'm',
   mini: { center: ['stop', 'shuffle', 'prev', 'play', 'next', 'repeat'], right: ['capture', 'rating', 'extras', 'heart', 'volume'] },
+  sideWidth: 340, // the sidebar's width in pixels: drag its edge
+  keepBar: true, // Queue and Lyrics in the bar open the sidebar with only that tab, and the bar stays at the bottom
+  phoneOpens: 'sidebar', // tapping the small player on a phone opens: the player ('sidebar') or the big one ('full')
   expanded: { rows: [['shuffle', 'prev', 'play', 'next', 'repeat'], ['heart', 'capture', 'rating', 'volume', 'extras', 'trash']] },
 };
+
+export const MIN_SIDE = 260;
+export const MAX_SIDE = 720;
 
 const merge = (saved) => {
   const s = saved && typeof saved === 'object' ? saved : {};
   const ok = (list, fb) => (Array.isArray(list) ? list.filter((id) => id in CONTROLS) : fb); // (a button that no longer exists, like the old "Sidebar" one, drops out of saved layouts)
-  const bar = (list, fb) => ok(list, fb).filter((id) => !SIDEBAR_ONLY.includes(id));
   return {
     ...DEFAULT,
     ...s,
-    mini: { center: bar(s.mini?.center, DEFAULT.mini.center), right: bar(s.mini?.right, DEFAULT.mini.right) },
+    mini: { center: ok(s.mini?.center, DEFAULT.mini.center), right: ok(s.mini?.right, DEFAULT.mini.right) },
+    sideWidth: Math.min(MAX_SIDE, Math.max(MIN_SIDE, Number(s.sideWidth) || DEFAULT.sideWidth)),
+    keepBar: s.keepBar !== false,
+    phoneOpens: s.phoneOpens === 'full' ? 'full' : 'sidebar',
     expanded: { rows: (Array.isArray(s.expanded?.rows) ? s.expanded.rows : DEFAULT.expanded.rows).slice(0, 3).map((r) => ok(r, [])) },
   };
 };
 
 let current = merge(store.get('playerUi', null));
-let sidebar = { open: store.get('deck', false), tab: 'next' }; // the sidebar is separate from the bar: closed until asked for
+let sidebar = { open: store.get('deck', false), tab: 'next', withBar: store.get('deckBar', false) }; // the sidebar is separate from the bar: closed until asked for
 const listeners = new Set();
 const emit = () => listeners.forEach((fn) => fn({ ...current }, { ...sidebar }));
 
@@ -81,8 +87,18 @@ export const resetPlayerUi = () => setPlayerUi(DEFAULT);
 export const setSidebar = (patch) => {
   sidebar = { ...sidebar, ...(typeof patch === 'function' ? patch(sidebar) : patch) };
   store.set('deck', sidebar.open);
+  store.set('deckBar', sidebar.withBar);
   emit();
 };
+
+/** Show a tab of the sidebar. From the bar it opens the sidebar next to it (and a second press closes it); inside the sidebar it only switches tab. */
+export function showTab(tab, { fromBar = false } = {}) {
+  setSidebar((s) => {
+    if (!fromBar) return { tab };
+    if (s.open && s.withBar && s.tab === tab) return { open: false, withBar: false };
+    return { open: true, tab, withBar: current.keepBar };
+  });
+}
 
 export function usePlayerUi() {
   const [v, set] = useState(() => [current, sidebar]);

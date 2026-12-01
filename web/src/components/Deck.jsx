@@ -14,7 +14,8 @@ import { CanvasCover, Cover, Range, Modal, Toggle, Segmented, Field, Empty } fro
 import { useMenus } from './menus.jsx';
 import { StationType } from './StationType.jsx';
 import { SeekBar, ControlRow } from './PlayerControls.jsx';
-import { usePlayerUi, useSidebar, setSidebar } from '../lib/playerUi.js';
+import { usePlayerUi, useSidebar, setSidebar, setPlayerUi, MIN_SIDE, MAX_SIDE, DEFAULT as PLAYER_DEFAULT } from '../lib/playerUi.js';
+import { useLayout } from '../lib/layout.js';
 
 export function Transport({ compact }) {
   const p = usePlayer();
@@ -382,7 +383,35 @@ function Bookmarks() {
   );
 }
 
-export function Deck({ onClose }) {
+/** The sidebar's edge: drag it (or use the arrow keys) to change the width; a double click puts it back. Desktop only. */
+function ResizeHandle() {
+  const ui = usePlayerUi();
+  const layout = useLayout();
+  const toward = layout.deck === 'left' ? 1 : -1; // dragging away from the page makes it wider
+  const start = useRef(null);
+  const clamp = (w) => Math.round(Math.min(MAX_SIDE, Math.max(MIN_SIDE, Math.min(w, window.innerWidth * 0.6))));
+  const live = (w) => document.querySelector('.app')?.style.setProperty('--deck', `${w}px`);
+  return (
+    <div
+      className="deck-resize"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Sidebar width. Drag, or use the left and right arrow keys; double click to reset."
+      aria-valuenow={ui.sideWidth}
+      aria-valuemin={MIN_SIDE}
+      aria-valuemax={MAX_SIDE}
+      tabIndex={0}
+      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); start.current = { x: e.clientX, w: ui.sideWidth, now: ui.sideWidth }; document.body.classList.add('resizing'); }}
+      onPointerMove={(e) => { const s = start.current; if (!s) return; s.now = clamp(s.w + toward * (e.clientX - s.x)); live(s.now); }}
+      onPointerUp={() => { if (start.current) setPlayerUi({ sideWidth: start.current.now }); start.current = null; document.body.classList.remove('resizing'); }}
+      onPointerCancel={() => { start.current = null; document.body.classList.remove('resizing'); live(ui.sideWidth); }}
+      onKeyDown={(e) => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); setPlayerUi({ sideWidth: clamp(ui.sideWidth + (e.key === 'ArrowRight' ? 1 : -1) * -toward * 16) }); }}
+      onDoubleClick={() => setPlayerUi({ sideWidth: PLAYER_DEFAULT.sideWidth })}
+    />
+  );
+}
+
+export function Deck({ onClose, compact }) {
   const p = usePlayer();
   const menus = useMenus();
   const { settings } = useApp();
@@ -397,7 +426,9 @@ export function Deck({ onClose }) {
   // On a phone the player covers the screen: a bar with a close button that is always there, and a swipe down to leave.
   const swipe = useRef(null);
   return (
-    <aside className="deck" aria-label="Player" onTouchStart={(e) => { swipe.current = e.target.closest('.deck-bar, .deck-art') ? e.touches[0].clientY : null; }} onTouchEnd={(e) => { if (swipe.current != null && e.changedTouches[0].clientY - swipe.current > 90) onClose(); swipe.current = null; }}>
+    <aside className={cx('deck', compact && 'compact')} aria-label={compact ? 'Queue and lyrics' : 'Player'} onTouchStart={(e) => { swipe.current = e.target.closest('.deck-bar, .deck-art') ? e.touches[0].clientY : null; }} onTouchEnd={(e) => { if (swipe.current != null && e.changedTouches[0].clientY - swipe.current > 90) onClose(); swipe.current = null; }}>
+      <ResizeHandle />
+      {!compact && (<>
       <div className="deck-bar">
         <button className="btn icon ghost" onClick={onClose} aria-label="Close the player"><ChevronDown /></button>
         <b className="grow">Now playing</b>
@@ -432,12 +463,14 @@ export function Deck({ onClose }) {
           {ui.expanded.rows.map((ids, i) => ids.length > 0 && <ControlRow key={i} ids={ids} onExtras={() => setExtras(true)} className="ctl" />)}
         </div>
       </div>
+      </>)}
       <div className="deck-tabs" role="tablist">
         {[['next', 'Up next'], ['lyrics', 'Lyrics'], ...(together ? [] : [['viz', 'Visualizer']]), ['marks', 'Bookmarks']].map(([id, label]) => (
           <button key={id} className={cx(tab === id && 'active')} onClick={() => setTab(id)} role="tab" aria-selected={tab === id}>
             {label}
           </button>
         ))}
+        {compact && <button className="btn icon ghost small deck-close" onClick={onClose} aria-label="Close the sidebar"><X /></button>}
       </div>
       <div className="deck-body">
         {tab === 'next' && <UpNext />}

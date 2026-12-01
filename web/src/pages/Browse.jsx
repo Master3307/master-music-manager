@@ -29,7 +29,8 @@ const SORTS = [
 ];
 
 export function Albums() {
-  const { pid, caps } = useApp();
+  const { pid, caps, me } = useApp();
+  const personal = Boolean(me?.perms?.includes('personal'));
   const [params, setParams] = useSearchParams();
   const type = params.get('type') || 'alphabeticalByName';
   const genre = params.get('genre') || '';
@@ -64,7 +65,7 @@ export function Albums() {
           {genre && <p className="page-sub"><Link to="/albums">All albums</Link></p>}
         </div>
         <select className="select" style={{ width: 200 }} value={type} onChange={(e) => setParams({ type: e.target.value, ...(genre ? { genre } : {}) })} aria-label="Sort">
-          {SORTS.filter(([v]) => caps.service || !['recent', 'frequent', 'starred'].includes(v)).filter(([v]) => v !== 'highest' || caps.ratedSort).map(([v, l]) => (
+          {SORTS.filter(([v]) => (caps.service && personal) || !['recent', 'frequent', 'starred'].includes(v)).filter(([v]) => v !== 'highest' || caps.ratedSort).map(([v, l]) => (
             <option key={v} value={v}>{l}</option>
           ))}
         </select>

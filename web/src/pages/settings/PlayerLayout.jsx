@@ -5,7 +5,7 @@ import { get, api, del } from '../../lib/api.js';
 import { cx, fmtSize } from '../../lib/util.js';
 import { Segmented, Toggle, Notice } from '../../components/ui.jsx';
 import { Sprite } from '../../components/Sprite.jsx';
-import { usePlayerUi, setPlayerUi, resetPlayerUi, STYLES, CONTROLS, SPRITES, SIDEBAR_ONLY } from '../../lib/playerUi.js';
+import { usePlayerUi, setPlayerUi, resetPlayerUi, STYLES, CONTROLS, SPRITES, MIN_SIDE, MAX_SIDE, DEFAULT } from '../../lib/playerUi.js';
 import { Section } from './Settings.jsx';
 
 /** One list of buttons: reorder, remove, add. `taken` are the ones already used elsewhere on the same surface. */
@@ -96,8 +96,21 @@ export default function PlayerLayout() {
       </Section>
 
       <Section title="Buttons on the bar" description="Left to right. The song and its cover are always on the left.">
-        <ButtonList label="Middle" ids={ui.mini.center} taken={ui.mini.right} hide={SIDEBAR_ONLY} onChange={(center) => setPlayerUi({ mini: { ...ui.mini, center } })} hint="The position bar sits under these." />
-        <ButtonList label="Right" ids={ui.mini.right} taken={ui.mini.center} hide={SIDEBAR_ONLY} onChange={(right) => setPlayerUi({ mini: { ...ui.mini, right } })} />
+        <ButtonList label="Middle" ids={ui.mini.center} taken={ui.mini.right} onChange={(center) => setPlayerUi({ mini: { ...ui.mini, center } })} hint="The position bar sits under these." />
+        <ButtonList label="Right" ids={ui.mini.right} taken={ui.mini.center} onChange={(right) => setPlayerUi({ mini: { ...ui.mini, right } })} />
+      </Section>
+
+      <Section title="Sidebar and phone" description="Queue and Lyrics are buttons you can put on the bar above. Pressing one opens the sidebar next to the bar, showing only that tab, and pressing it again closes it.">
+        <Toggle checked={ui.keepBar} onChange={(v) => setPlayerUi({ keepBar: v })} label="Keep the bar when the sidebar opens from it" description="Off: the sidebar opens as the full player and takes the bar's place (the button at the top of the page always does that)." />
+        <div className="field">
+          <span className="label">Sidebar width: {ui.sideWidth} px</span>
+          <div className="row" style={{ gap: 10 }}>
+            <input type="range" className="grow" min={MIN_SIDE} max={MAX_SIDE} step={10} value={ui.sideWidth} onChange={(e) => setPlayerUi({ sideWidth: Number(e.target.value) })} aria-label="Sidebar width" />
+            <button className="btn small ghost" onClick={() => setPlayerUi({ sideWidth: DEFAULT.sideWidth })}>Reset</button>
+          </div>
+          <span className="faint" style={{ fontSize: 12.5 }}>You can also drag the sidebar's edge, or focus it and use the arrow keys.</span>
+        </div>
+        <div className="field"><span className="label">Tapping the small player on a phone opens</span><Segmented value={ui.phoneOpens} onChange={(v) => setPlayerUi({ phoneOpens: v })} options={[{ value: 'sidebar', label: 'The player' }, { value: 'full', label: 'The big player' }]} /></div>
       </Section>
 
       <Section title="Buttons in the sidebar" description="The sidebar shows the playing song big, with these rows of buttons under the position bar, then the queue, lyrics and more.">
