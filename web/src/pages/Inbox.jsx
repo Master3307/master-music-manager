@@ -3,6 +3,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { Link } from 'react-router';
 import { Inbox as InboxIcon, Check, Trash2, Play, Pause, Image, CircleAlert, Film, Search, Copy, Music2, ListChecks, Zap, Merge } from 'lucide-react';
 import { useApp, useLoad } from '../lib/app.jsx';
+import { usePlayer } from '../lib/player.jsx';
 import { get, post, patch, del, api } from '../lib/api.js';
 import { fmtTime, fmtSize, cx, plural, ago } from '../lib/util.js';
 import { Empty, Spinner, Modal, Field, Segmented, Toggle, useConfirm } from '../components/ui.jsx';
@@ -20,6 +21,7 @@ export function InboxPanel({ embedded }) {
   const { profiles, pid, settings, saveSetting, fail, toast, afterJob, jobs } = useApp();
   const confirm = useConfirm();
   const menus = useMenus();
+  const player = usePlayer();
   const finished = Object.values(jobs).filter((j) => j.status === 'done' && ['ingest', 'download', 'import'].includes(j.kind)).length;
   const [target, setTarget] = useState(pid);
   const { data, loading, reload, setData } = useLoad(() => get('inbox', { profile: target }), [finished, target]);
@@ -58,10 +60,17 @@ export function InboxPanel({ embedded }) {
       setPlaying(null);
       return;
     }
+    player.pause(); // one thing at a time
     audioRef.src = `/api/inbox/${it.id}/file`;
     audioRef.play();
     audioRef.onended = () => setPlaying(null);
     setPlaying(it.id);
+  };
+  // The copy already in the library, for comparing by ear with the one waiting here.
+  const hearLibrary = (e) => {
+    audioRef.pause();
+    setPlaying(null);
+    player.playList([{ id: `l:${e.id}`, localId: e.id, title: e.title, artist: e.artist, duration: e.duration, coverArt: `l:${e.id}` }], 0, target);
   };
   const useSuggestion = async (it) => {
     const g = it.info.suggestion;
@@ -225,7 +234,7 @@ export function InboxPanel({ embedded }) {
                           </button>
                         )}
                       </div>
-                      {it.existing && <DupNotice item={it} choice={dup[it.id] || policy} onChoose={(c) => setDup({ ...dup, [it.id]: c })} />}
+                      {it.existing && <DupNotice item={it} choice={dup[it.id] || policy} onChoose={(c) => setDup({ ...dup, [it.id]: c })} hearing={playing === it.id} onHearNew={() => play(it)} onHearLibrary={() => hearLibrary(it.existing)} />}
                     </div>
                   );
                 })}
@@ -284,7 +293,7 @@ const VERDICT = { new: 'This copy is better, so it replaces yours.', existing: '
 const quality = (x) => [x.ext?.toUpperCase(), x.lossless ? 'lossless' : x.bitrate && `${x.bitrate}k`, x.duration && fmtTime(x.duration)].filter(Boolean).join(' · ');
 
 /** The song is already in the library: what is there, which copy is better, and what will happen. */
-function DupNotice({ item, choice, onChoose }) {
+function DupNotice({ item, choice, onChoose, hearing, onHearNew, onHearLibrary }) {
   const e = item.existing;
   const what = { merge: VERDICT[e.better], skip: 'Nothing is imported. Your library stays as it is.', keepBoth: 'Both are kept. Delete one later under Library → Duplicates.' }[choice];
   return (
@@ -297,7 +306,11 @@ function DupNotice({ item, choice, onChoose }) {
         </span>
         <Segmented value={choice} onChange={onChoose} options={[{ value: 'merge', label: 'Merge' }, { value: 'skip', label: 'Skip' }, { value: 'keepBoth', label: 'Keep both' }]} />
       </div>
-      <small className="faint">{what}{choice === 'merge' && e.better === 'new' ? ' The old copy goes to the trash and can be restored.' : ''}</small>
+      <div className="row wrap" style={{ gap: 8 }}>
+        <button className="btn small" onClick={onHearLibrary}><Play /> Hear yours</button>
+        <button className="btn small" onClick={onHearNew}>{hearing ? <Pause /> : <Play />} {hearing ? 'Pause' : 'Hear this one'}</button>
+        <small className="faint grow">{what}{choice === 'merge' && e.better === 'new' ? ' The old copy goes to the trash and can be restored.' : ''}</small>
+      </div>
     </div>
   );
 }
