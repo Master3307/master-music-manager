@@ -17,17 +17,9 @@ import { usePlayerUi, useSidebar, setSidebar } from '../lib/playerUi.js';
 
 export function Transport({ compact }) {
   const p = usePlayer();
-  const [drag, setDrag] = useState(null);
-  const d = p.duration || p.current?.duration || 0;
   return (
     <div className="transport">
-      {!compact && (
-        <div className="seek">
-          <span>{fmtTime(drag ?? p.time)}</span>
-          <Range value={drag ?? p.time} max={d} onChange={setDrag} onCommit={(v) => { p.seek(v); setDrag(null); }} label="Position" />
-          <span>{fmtTime(d)}</span>
-        </div>
-      )}
+      {!compact && <SeekBar />}
       <div className="ctl">
         <button className={cx('btn icon', p.shuffle && 'on')} onClick={() => p.setShuffle(!p.shuffle)} aria-label="Shuffle" title={p.extras.trueShuffle ? 'True shuffle' : 'Shuffle'}>
           <Shuffle />
@@ -415,7 +407,6 @@ export function Deck({ onClose }) {
           {cur ? <CanvasCover pid={cur.pid} localId={cur.localId} coverArt={cur.coverArt} /> : <div className="cover" style={{ width: '100%', height: '100%' }}><div className="ph"><Music2 /></div></div>}
           <div className="deck-tools">
             <button className="btn icon small" onClick={(e) => { e.stopPropagation(); full(); }} aria-label="Full screen"><Maximize2 /></button>
-            <button className="btn icon small" onClick={(e) => { e.stopPropagation(); onClose(); }} aria-label="Hide the sidebar"><X /></button>
           </div>
         </div>
         <div className="deck-meta">

@@ -5,17 +5,17 @@ import { get, api, del } from '../../lib/api.js';
 import { cx, fmtSize } from '../../lib/util.js';
 import { Segmented, Toggle, Notice } from '../../components/ui.jsx';
 import { Sprite } from '../../components/Sprite.jsx';
-import { usePlayerUi, setPlayerUi, resetPlayerUi, STYLES, CONTROLS, SPRITES } from '../../lib/playerUi.js';
+import { usePlayerUi, setPlayerUi, resetPlayerUi, STYLES, CONTROLS, SPRITES, SIDEBAR_ONLY } from '../../lib/playerUi.js';
 import { Section } from './Settings.jsx';
 
 /** One list of buttons: reorder, remove, add. `taken` are the ones already used elsewhere on the same surface. */
-function ButtonList({ label, ids, taken = [], onChange, hint }) {
+function ButtonList({ label, ids, taken = [], hide = [], onChange, hint }) {
   const move = (i, d) => {
     const n = [...ids];
     [n[i], n[i + d]] = [n[i + d], n[i]];
     onChange(n);
   };
-  const free = Object.keys(CONTROLS).filter((id) => !ids.includes(id) && !taken.includes(id));
+  const free = Object.keys(CONTROLS).filter((id) => !ids.includes(id) && !taken.includes(id) && !hide.includes(id));
   return (
     <div className="pl-list">
       <div className="pl-head"><b>{label}</b>{hint && <small className="faint">{hint}</small>}</div>
@@ -96,8 +96,8 @@ export default function PlayerLayout() {
       </Section>
 
       <Section title="Buttons on the bar" description="Left to right. The song and its cover are always on the left.">
-        <ButtonList label="Middle" ids={ui.mini.center} taken={ui.mini.right} onChange={(center) => setPlayerUi({ mini: { ...ui.mini, center } })} hint="The position bar sits under these." />
-        <ButtonList label="Right" ids={ui.mini.right} taken={ui.mini.center} onChange={(right) => setPlayerUi({ mini: { ...ui.mini, right } })} />
+        <ButtonList label="Middle" ids={ui.mini.center} taken={ui.mini.right} hide={SIDEBAR_ONLY} onChange={(center) => setPlayerUi({ mini: { ...ui.mini, center } })} hint="The position bar sits under these." />
+        <ButtonList label="Right" ids={ui.mini.right} taken={ui.mini.center} hide={SIDEBAR_ONLY} onChange={(right) => setPlayerUi({ mini: { ...ui.mini, right } })} />
       </Section>
 
       <Section title="Buttons in the sidebar" description="The sidebar shows the playing song big, with these rows of buttons under the position bar, then the queue, lyrics and more.">

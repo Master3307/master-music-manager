@@ -85,10 +85,31 @@ export function HeartButton() {
 }
 
 
+/** A station's position: the last hour of it can be gone back in; the right end is live. */
+function LiveSeek({ thin }) {
+  const p = usePlayer();
+  const [drag, setDrag] = useState(null);
+  const L = p.live;
+  const can = L.supported && L.window > 5;
+  const behind = drag != null ? L.window - drag : L.behind;
+  const bar = can
+    ? <Range value={drag ?? p.time} max={L.window} onChange={setDrag} onCommit={(v) => { p.seek(v); setDrag(null); }} label="Position in the last hour of this station; the right end is live" />
+    : <span className="grow" style={{ pointerEvents: 'none', display: 'flex' }}><Range value={1} max={1} onChange={() => {}} label="Live" /></span>;
+  if (thin) return <div className="seek thin">{bar}</div>;
+  return (
+    <div className="seek live">
+      <span title="How far back you can go">{can ? `−${fmtTime(L.window)}` : ''}</span>
+      {bar}
+      {behind >= 3 ? <button type="button" className="live-tag back" onClick={L.goLive} title="Back to the live broadcast">−{fmtTime(behind)} · Live</button> : <span className="live-tag"><i /> LIVE</span>}
+    </div>
+  );
+}
+
 /** The song's position: times either side of a bar you can press or drag. `thin` is the bar alone, for along the edge. */
 export function SeekBar({ thin }) {
   const p = usePlayer();
   const [drag, setDrag] = useState(null);
+  if (p.live) return <LiveSeek thin={thin} />;
   const d = p.duration || p.current?.duration || 0;
   const bar = <Range value={drag ?? p.time} max={d} onChange={setDrag} onCommit={(v) => { p.seek(v); setDrag(null); }} label="Position" />;
   if (thin) return <div className="seek thin">{bar}</div>;
@@ -126,9 +147,9 @@ export function Control({ id, onExtras }) {
     );
     case 'next': return btn('Next', <SkipForward fill="currentColor" />, p.next);
     case 'repeat': return btn(`Repeat: ${p.repeat}`, p.repeat === 'one' ? <Repeat1 /> : <Repeat />, () => p.setRepeat(p.repeat === 'off' ? 'all' : p.repeat === 'all' ? 'one' : 'off'), p.repeat !== 'off');
-    case 'stop': return btn('Stop', <Square fill="currentColor" style={{ width: 15, height: 15 }} />, () => { p.pause(); p.seek(0); });
-    case 'queue': return btn('Queue', <ListMusic />, () => setSidebar({ open: side.tab !== 'next' || !side.open, tab: 'next' }), side.open && side.tab === 'next');
-    case 'lyrics': return btn('Lyrics', <Mic2 />, () => setSidebar({ open: side.tab !== 'lyrics' || !side.open, tab: 'lyrics' }), side.open && side.tab === 'lyrics');
+    case 'stop': return btn('Stop', <Square fill="currentColor" style={{ width: 15, height: 15 }} />, () => { p.pause(); if (!p.live) p.seek(0); });
+    case 'queue': return btn('Queue', <ListMusic />, () => setSidebar({ tab: 'next' }), side.tab === 'next');
+    case 'lyrics': return btn('Lyrics', <Mic2 />, () => setSidebar({ tab: 'lyrics' }), side.tab === 'lyrics');
     case 'heart': return <HeartButton />;
     case 'rating':
       if (!cur || cur.radio || !personal) return null;
@@ -143,7 +164,6 @@ export function Control({ id, onExtras }) {
     case 'speed': return btn(`Speed ${p.extras.rate}×`, <Gauge />, () => p.setExtras({ rate: SPEEDS[(SPEEDS.indexOf(p.extras.rate) + 1) % SPEEDS.length] }), p.extras.rate !== 1);
     case 'trash': return cur && !cur.radio ? btn('Never play this song again', <Ban />, () => { p.setTrash({ ...p.trash, songs: [...new Set([...p.trash.songs, `${cur.title}|${cur.artist}`])] }); p.next(); }) : null;
     case 'bookmark': return cur ? btn(`Bookmark ${fmtTime(p.time)}`, <Bookmark />, () => p.setBookmarks([{ id: Date.now(), at: p.time, title: cur.title, artist: cur.artist, item: cur }, ...p.bookmarks])) : null;
-    case 'sidebar': return btn(side.open ? 'Close the sidebar' : 'Open the sidebar', <PanelRight />, () => setSidebar({ open: !side.open }), side.open);
     case 'fullscreen': return btn('Full screen', <Maximize2 />, () => window.dispatchEvent(new CustomEvent('mmm:fullplayer')));
     case 'time': return <span className="pc-time tabular">{fmtTime(p.time)} / {fmtTime(p.duration || cur?.duration || 0)}</span>;
     case 'visualizer': return <Sprite id="bars" playing={p.playing} size="s" />;

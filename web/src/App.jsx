@@ -100,7 +100,7 @@ function Shell() {
   }, [pathname]);
   const small = typeof matchMedia !== 'undefined' && matchMedia('(max-width: 820px)').matches;
   return (
-    <div className={cx('app', !deck && 'deck-closed', !small && p.current && 'has-bar')} data-nav={layout.nav} data-deck={layout.deck}>
+    <div className={cx('app', !deck && 'deck-closed', !small && !deck && p.current && 'has-bar')} data-nav={layout.nav} data-deck={layout.deck}>
       <div className="ambient" aria-hidden="true" />
       <Topbar deckOpen={deck} toggleDeck={() => setDeck((d) => !d)} />
       <Rail inboxCount={inbox} />
@@ -150,7 +150,8 @@ function Shell() {
         </div>
       </main>
       {deck && <Deck onClose={() => setDeck(false)} />}
-      {small ? p.current && <Capsule onOpen={() => setDeck(true)} /> : <MiniPlayer onExtras={() => setExtras(true)} />}
+      {/* One player at a time: the bar, or (while the sidebar is open) the sidebar. */}
+      {small ? p.current && !deck && <Capsule onOpen={() => setDeck(true)} /> : !deck && <MiniPlayer onExtras={() => setExtras(true)} />}
       {extras && <ExtrasSheet onClose={() => setExtras(false)} />}
       {full && <FullPlayer onClose={() => setFull(false)} />}
       <AddressSync />

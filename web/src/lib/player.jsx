@@ -42,7 +42,7 @@ export function toQueueItem(s, pid) {
 }
 
 // Radio goes through our own server: stations rarely allow direct playback in a browser.
-const srcOf = (c) => (c.radio ? `/api/radios/stream?url=${encodeURIComponent(c.radio)}` : `/api/p/${c.pid}/stream/${encodeURIComponent(streamKey(c))}${store.get('soundfont', null) ? `?sf=${encodeURIComponent(store.get('soundfont'))}` : ''}`); // sf: which soundfont plays MIDI files
+const srcOf = (c, back = 0) => (c.radio ? `/api/radios/stream?url=${encodeURIComponent(c.radio)}${back > 0 ? `&back=${Math.round(back)}` : ''}` : `/api/p/${c.pid}/stream/${encodeURIComponent(streamKey(c))}${store.get('soundfont', null) ? `?sf=${encodeURIComponent(store.get('soundfont'))}` : ''}`); // sf: which soundfont plays MIDI files
 
 export function PlayerProvider({ children }) {
   const { settings, toast } = useApp();
@@ -102,6 +102,25 @@ export function PlayerProvider({ children }) {
     };
   }, [base?.uid, base?.radio]);
 
+  // Radio is "live", and the server keeps the last hour of it: how much can be gone back is polled, and where we are is
+  // counted as the seconds behind the live edge. Behind = (what we asked for at the start) + (real time since) - (seconds played since).
+  const [shift, setShift] = useState({ supported: false, seconds: 0, at: 0 });
+  const radioAnchor = useRef({ at: 0, behind: 0 });
+  const ui = useRef({ time: 0, duration: 0 }); // what the bar shows (for a station: the window), for the keyboard
+  useEffect(() => {
+    setShift({ supported: false, seconds: 0, at: 0 });
+    if (!base?.radio) return;
+    let stop = false;
+    const poll = () => get('radios/timeshift', { url: base.radio }).then((r) => !stop && setShift({ ...r, at: Date.now() }), () => {});
+    const t = setInterval(poll, 4000);
+    const first = setTimeout(poll, 1500);
+    return () => {
+      stop = true;
+      clearInterval(t);
+      clearTimeout(first);
+    };
+  }, [base?.uid, base?.radio]);
+
   if (!audio.current && typeof Audio !== 'undefined') {
     audio.current = new Audio();
     // Only the length until you press play: no song downloads in the background while the page is open.
@@ -149,6 +168,7 @@ export function PlayerProvider({ children }) {
     loadedUid.current = current.uid;
     setError(null);
     a.src = srcOf(current);
+    radioAnchor.current = { at: Date.now(), behind: 0 };
     setTime(0);
     setDuration(current.duration || 0);
     // After a reload: back to where you were in this song, ready to go on.
@@ -337,7 +357,8 @@ export function PlayerProvider({ children }) {
           setError(`Trying again… (${n} of 2)`);
           setTimeout(() => {
             if (queue[index]?.uid !== cur.uid) return;
-            a.src = `${srcOf(cur)}${cur.radio ? `&retry=${n}` : `?retry=${n}`}`;
+            a.src = `${srcOf(cur, cur.radio ? behindRef.current : 0)}${cur.radio ? `&retry=${n}` : `?retry=${n}`}`;
+            if (cur.radio) radioAnchor.current = { at: Date.now(), behind: behindRef.current };
             if (wantPlay.current) a.play().catch(() => {});
           }, 1500 * n);
           return;
@@ -440,7 +461,10 @@ export function PlayerProvider({ children }) {
     audio.current?.pause();
   }, []);
   const toggle = useCallback(() => (audio.current?.paused ? play() : pause()), [play, pause]);
+  // For a radio station the "position" is a place in the buffered window (the right end is live): see radioSeekRef.
+  const radioSeekRef = useRef(null);
   const seek = useCallback((t) => {
+    if (currentRef.current?.radio) return radioSeekRef.current?.(t);
     if (audio.current) audio.current.currentTime = t;
   }, []);
 
@@ -518,13 +542,13 @@ export function PlayerProvider({ children }) {
       pause: () => m().pause(),
       stop: () => {
         m().pause();
-        m().seek(0);
+        if (!currentRef.current?.radio) m().seek(0); // (for a station 0 would mean the oldest minute of the buffer)
       },
       nexttrack: () => m().next(),
       previoustrack: () => m().prev(),
       seekto: (e) => m().seek(Math.max(0, e.seekTime)),
-      seekbackward: (e) => m().seek(Math.max(0, (audio.current?.currentTime || 0) - (e.seekOffset || 10))),
-      seekforward: (e) => m().seek(Math.min(m().duration || Infinity, (audio.current?.currentTime || 0) + (e.seekOffset || 10))),
+      seekbackward: (e) => m().seek(Math.max(0, (currentRef.current?.radio ? ui.current.time : audio.current?.currentTime || 0) - (e.seekOffset || 10))),
+      seekforward: (e) => m().seek(Math.min(currentRef.current?.radio ? ui.current.duration : m().duration || Infinity, (currentRef.current?.radio ? ui.current.time : audio.current?.currentTime || 0) + (e.seekOffset || 10))),
     };
     for (const [action, fn] of Object.entries(handlers)) {
       try {
@@ -584,22 +608,44 @@ export function PlayerProvider({ children }) {
         toggle();
       } else if (e.key === 'ArrowRight' && e.shiftKey) next();
       else if (e.key === 'ArrowLeft' && e.shiftKey) prev();
-      else if (e.key === 'ArrowRight' && (e.altKey || e.metaKey)) seek(Math.min(duration, time + 10));
-      else if (e.key === 'ArrowLeft' && (e.altKey || e.metaKey)) seek(Math.max(0, time - 10));
+      else if (e.key === 'ArrowRight' && (e.altKey || e.metaKey)) seek(Math.min(ui.current.duration, ui.current.time + 10));
+      else if (e.key === 'ArrowLeft' && (e.altKey || e.metaKey)) seek(Math.max(0, ui.current.time - 10));
       else if (e.key === 'm' && !e.ctrlKey) setMuted((m) => !m);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [toggle, next, prev, seek, time, duration]);
 
+  // The live bar: window = seconds that can be gone back, behind = how far back we are now.
+  const isRadio = Boolean(current?.radio);
+  const radioWindow = isRadio && shift.supported ? Math.max(0, shift.seconds + (Date.now() - shift.at) / 1000) : 0;
+  const radioBehind = isRadio ? Math.max(0, Math.min(radioWindow, radioAnchor.current.behind + (Date.now() - radioAnchor.current.at) / 1000 - time)) : 0;
+  const behindRef = useRef(0);
+  behindRef.current = radioBehind;
+  radioSeekRef.current = (t) => {
+    const a = audio.current;
+    const cur = currentRef.current;
+    if (!a || !cur?.radio || !shift.supported) return;
+    const behind = Math.max(0, radioWindow - t);
+    const b = behind < 3 ? 0 : Math.round(behind); // so close to live that it is live
+    radioAnchor.current = { at: Date.now(), behind: b };
+    setTime(0);
+    a.src = srcOf(cur, b);
+    if (wantPlay.current) a.play().catch(() => {});
+  };
+  const uiTime = isRadio ? radioWindow - radioBehind : time;
+  const uiDuration = isRadio ? radioWindow : duration;
+  ui.current = { time: uiTime, duration: uiDuration };
+
   const value = useMemo(
     () => ({
-      audio: audio.current, queue, index, current, playing, time, duration, buffering, volume, muted, shuffle, repeat, source, error,
+      audio: audio.current, queue, index, current, playing, time: uiTime, duration: uiDuration,
+      live: isRadio ? { supported: shift.supported, behind: radioBehind, window: radioWindow, goLive: () => radioSeekRef.current?.(radioWindow) } : null, buffering, volume, muted, shuffle, repeat, source, error,
       play, pause, toggle, seek, next: () => next(), prev, playList, restore, addToQueue, removeAt, move, clear, jump,
       setVolume: setVolumeState, setMuted, setShuffle, setRepeat, ensureAnalyser, analyser,
       extras, setExtras, trash, setTrash, bookmarks, setBookmarks, skipIn, cancelSkip: () => { setSkipIn(null); setError('Stopped skipping. Press next to move on.'); },
     }),
-    [queue, index, current, playing, time, duration, buffering, volume, muted, shuffle, repeat, source, error, play, pause, toggle, seek, next, prev, playList, restore, addToQueue, removeAt, move, clear, jump, ensureAnalyser, extras, setExtras, trash, bookmarks, skipIn],
+    [queue, index, current, playing, uiTime, uiDuration, isRadio, shift.supported, radioBehind, radioWindow, buffering, volume, muted, shuffle, repeat, source, error, play, pause, toggle, seek, next, prev, playList, restore, addToQueue, removeAt, move, clear, jump, ensureAnalyser, extras, setExtras, trash, bookmarks, skipIn],
   );
   return <PlayerCtx.Provider value={value}>{children}</PlayerCtx.Provider>;
 }

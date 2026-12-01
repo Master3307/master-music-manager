@@ -21,8 +21,8 @@ export const CONTROLS = {
   next: ['Next', 'The next song'],
   repeat: ['Repeat', 'Off, all, or one song'],
   stop: ['Stop', 'Stop and go back to the start'],
-  queue: ['Queue', 'Open the sidebar on what is coming up'],
-  lyrics: ['Lyrics', 'Open the sidebar on the lyrics'],
+  queue: ['Queue', 'Show what is coming up (sidebar only)'],
+  lyrics: ['Lyrics', 'Show the lyrics (sidebar only)'],
   heart: ['Favorite', 'Add to your favorites'],
   rating: ['Star rating', 'Rate the song with 1 to 5 stars'],
   volume: ['Volume', 'Mute button, slider and exact number'],
@@ -31,12 +31,13 @@ export const CONTROLS = {
   speed: ['Speed', 'Cycle through the playback speeds'],
   trash: ['Never play again', 'Put the song in the trash bin and skip it'],
   bookmark: ['Bookmark', 'Save this moment of the song'],
-  sidebar: ['Sidebar', 'Open or close the sidebar'],
   fullscreen: ['Full screen', 'The big player'],
   time: ['Time', 'Played and total time as text'],
   visualizer: ['Bars', 'A few small moving bars while it plays'],
   sprite: ['Picture', 'The cat, or a GIF you uploaded'],
 };
+// These switch the sidebar's tab, so they only make sense inside it. The sidebar itself has ONE button: the one at the top of the page.
+export const SIDEBAR_ONLY = ['queue', 'lyrics'];
 // A control that is in no zone yet is offered in the settings; these never repeat within a place.
 
 export const SPRITES = [['cat', 'Vibing cat'], ['bars', 'Equalizer'], ['vinyl', 'Record'], ['note', 'Dancing note']];
@@ -49,17 +50,18 @@ export const DEFAULT = {
   seek: 'under', // under the buttons | above the bar, as a thin line
   sprite: 'cat', // what the Picture button shows: a built-in, or "gif:<id>"
   spriteSize: 'm',
-  mini: { center: ['stop', 'shuffle', 'prev', 'play', 'next', 'repeat', 'queue'], right: ['rating', 'extras', 'lyrics', 'heart', 'volume', 'sidebar'] },
+  mini: { center: ['stop', 'shuffle', 'prev', 'play', 'next', 'repeat'], right: ['rating', 'extras', 'heart', 'volume'] },
   expanded: { rows: [['shuffle', 'prev', 'play', 'next', 'repeat'], ['heart', 'rating', 'volume', 'extras', 'trash']] },
 };
 
 const merge = (saved) => {
   const s = saved && typeof saved === 'object' ? saved : {};
-  const ok = (list, fb) => (Array.isArray(list) ? list.filter((id) => id in CONTROLS) : fb);
+  const ok = (list, fb) => (Array.isArray(list) ? list.filter((id) => id in CONTROLS) : fb); // (a button that no longer exists, like the old "Sidebar" one, drops out of saved layouts)
+  const bar = (list, fb) => ok(list, fb).filter((id) => !SIDEBAR_ONLY.includes(id));
   return {
     ...DEFAULT,
     ...s,
-    mini: { center: ok(s.mini?.center, DEFAULT.mini.center), right: ok(s.mini?.right, DEFAULT.mini.right) },
+    mini: { center: bar(s.mini?.center, DEFAULT.mini.center), right: bar(s.mini?.right, DEFAULT.mini.right) },
     expanded: { rows: (Array.isArray(s.expanded?.rows) ? s.expanded.rows : DEFAULT.expanded.rows).slice(0, 3).map((r) => ok(r, [])) },
   };
 };

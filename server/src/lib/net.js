@@ -32,7 +32,7 @@ export async function checkUrl(raw, { allowPrivate = false } = {}) {
 }
 
 /** A lookup that refuses private addresses at the moment of connecting, so a host that changes its answer between our check and the connection (DNS rebinding) is still blocked. */
-const publicLookup = (hostname, opts, cb) =>
+export const publicLookup = (hostname, opts, cb) =>
   dns.lookup(hostname, opts).then(
     (r) => {
       const list = Array.isArray(r) ? r : [r];

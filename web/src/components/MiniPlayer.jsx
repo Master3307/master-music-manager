@@ -1,6 +1,6 @@
 import { useMenus } from './menus.jsx';
 import { usePlayer } from '../lib/player.jsx';
-import { usePlayerUi, setSidebar, useSidebar } from '../lib/playerUi.js';
+import { usePlayerUi } from '../lib/playerUi.js';
 import { Cover } from './ui.jsx';
 import { ArtistLinks, AlbumLink } from './Links.jsx';
 import { SeekBar, ControlRow } from './PlayerControls.jsx';
@@ -12,7 +12,6 @@ import { SeekBar, ControlRow } from './PlayerControls.jsx';
 export function MiniPlayer({ onExtras }) {
   const p = usePlayer();
   const ui = usePlayerUi();
-  const side = useSidebar();
   const menus = useMenus();
   const cur = p.current;
   if (!cur) return null;
@@ -22,9 +21,9 @@ export function MiniPlayer({ onExtras }) {
       {ui.seek === 'top' && <SeekBar thin />}
       <div className="mp-left">
         {ui.cover && (
-          <button className="mp-cover" onClick={() => setSidebar({ open: !side.open })} aria-label={side.open ? 'Close the sidebar' : 'Open the player in the sidebar'} title={side.open ? 'Close the sidebar' : 'Open in the sidebar'}>
+          <span className="mp-cover">
             <Cover pid={cur.pid} id={cur.coverArt} size={120} />
-          </button>
+          </span>
         )}
         <div className="mp-meta">
           <b className="ellipsis" title={cur.title}>{cur.title}</b>

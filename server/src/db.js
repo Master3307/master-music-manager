@@ -244,6 +244,13 @@ CREATE TABLE IF NOT EXISTS local_annotations (
   starred INTEGER, rating INTEGER, play_count INTEGER NOT NULL DEFAULT 0, last_played INTEGER,
   PRIMARY KEY (profile_id, user_key, track_path)
 );
+CREATE TABLE IF NOT EXISTS radio_log ( -- what stations said they were playing (while somebody listened)
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  station_url TEXT NOT NULL, station_name TEXT,
+  at INTEGER NOT NULL,
+  raw TEXT NOT NULL, artist TEXT, title TEXT
+);
+CREATE INDEX IF NOT EXISTS radio_log_station ON radio_log (station_url, at);
 CREATE TABLE IF NOT EXISTS local_radios (
   id TEXT PRIMARY KEY,
   profile_id TEXT,
