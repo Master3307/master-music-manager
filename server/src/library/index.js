@@ -66,10 +66,24 @@ function load(profileId) {
 }
 export const all = (profileId) => load(profileId).list;
 export const byId = (profileId, id) => load(profileId).byId.get(Number(id));
+// Tell open browsers the songs changed (at most every 400 ms, however many rows a job touches).
+const pending = { ids: new Set(), all: false, timer: null };
+function notifyChanged(profileId, id) {
+  if (id != null) pending.ids.add(Number(id));
+  else pending.all = true;
+  pending.profileId = profileId;
+  if (pending.timer) return;
+  pending.timer = setTimeout(() => {
+    jobs.announce({ type: 'changed', what: 'tracks', profileId: pending.profileId, ids: pending.all || pending.ids.size > 200 ? null : [...pending.ids] });
+    Object.assign(pending, { ids: new Set(), all: false, timer: null });
+  }, 400);
+}
 export function invalidate(profileId) {
   cache.delete(profileId);
+  notifyChanged(profileId);
 }
 function refreshRow(profileId, id) {
+  notifyChanged(profileId, id);
   const c = cache.get(profileId);
   if (!c) return;
   const r = db.prepare('SELECT * FROM tracks WHERE id = ?').get(id);
@@ -370,7 +384,22 @@ export function createRestorePoint(profile, track, label = 'Before edit') {
   const file = path.join(PATHS.restore, `${id}${path.extname(abs)}`);
   fs.copyFileSync(abs, file);
   db.prepare('INSERT INTO restore_points (id, profile_id, path, file, label, size, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, profile.id, track.path, file, label, fs.statSync(file).size, now());
+  pruneRestorePoints(profile.id, track.path);
   return id;
+}
+
+const KEEP_POINTS = 5; // per song
+const POINT_GAP = 6 * 3600_000; // a burst of small edits shares one point
+
+/** Edits right after another one don't need their own copy of the file. */
+function recentRestorePoint(profileId, trackPath) {
+  const last = db.prepare('SELECT MAX(created_at) t FROM restore_points WHERE profile_id = ? AND path = ?').get(profileId, trackPath)?.t;
+  return Boolean(last && now() - last < POINT_GAP);
+}
+
+function pruneRestorePoints(profileId, trackPath) {
+  const old = db.prepare('SELECT id FROM restore_points WHERE profile_id = ? AND path = ? ORDER BY created_at DESC LIMIT -1 OFFSET ?').all(profileId, trackPath, KEEP_POINTS);
+  for (const r of old) deleteRestorePoint(r.id);
 }
 
 export function restorePoints(profileId, trackPath) {
@@ -471,7 +500,7 @@ export function moveFile(profile, fromRel, toRel) {
 export async function applyEdit(profile, track, edit, { organize, restorePoint = true, userId } = {}) {
   const lib = settings.get('library');
   const abs = absPath(profile, track.path);
-  if (restorePoint) createRestorePoint(profile, track, edit.label || 'Before edit');
+  if (restorePoint && !recentRestorePoint(profile.id, track.path)) createRestorePoint(profile, track, edit.label || 'Before edit');
   if (edit.noSplit !== undefined) db.prepare('UPDATE tracks SET no_split = ? WHERE id = ?').run(edit.noSplit ? 1 : 0, track.id);
   const merged = { ...track, ...(edit.tags || {}) };
   const noSplit = edit.noSplit ?? track.nosplit;

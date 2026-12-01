@@ -6,7 +6,7 @@ import * as tags from './tags.js';
 import * as commands from './commands.js';
 import * as jobs from '../jobs.js';
 import * as settings from '../settings.js';
-import { SEPARATORS } from './naming.js';
+import { SEPARATORS, splitArtists } from './naming.js';
 import { getProfile, canUse } from '../services/index.js';
 import { requireUser, requireAdmin } from '../auth.js';
 import { httpError, json, str, bool } from '../lib/http.js';
@@ -41,7 +41,13 @@ export function selection(p, body) {
 }
 
 const LIGHT = ['id', 'title', 'artist', 'artists', 'album', 'albumartist', 'genre', 'year', 'track', 'tracktotal', 'disc', 'disctotal', 'duration', 'bitrate', 'samplerate', 'bits', 'channels', 'codec', 'ext', 'size', 'path', 'filename', 'folder', 'added', 'modified', 'cover', 'haslyrics', 'lossless', 'remoteId', 'nosplit', 'bpm', 'key', 'mood', 'composer', 'label', 'comment', 'language', 'compilation', 'releasetype', 'isrc', 'hash'];
-const light = (t, extra = []) => Object.fromEntries([...LIGHT, ...extra].filter((k) => t[k] !== undefined).map((k) => [k, t[k]]));
+const b64 = (s) => Buffer.from(String(s), 'utf8').toString('base64url');
+// Where a row's artist and album link to (the same ids the browse pages use).
+const links = (t) => ({
+  artistLinks: splitArtists(t.artist || '', settings.get('library'), { noSplit: t.nosplit }).map((name) => ({ id: `lr:${b64(name)}`, name })),
+  albumId: t.album ? `la:${b64(`${t.albumartist || t.artist || ''}|${t.album || ''}`)}` : undefined,
+});
+const light = (t, extra = []) => ({ ...Object.fromEntries([...LIGHT, ...extra].filter((k) => t[k] !== undefined).map((k) => [k, t[k]])), ...links(t) });
 
 export function register(app) {
   app.get(

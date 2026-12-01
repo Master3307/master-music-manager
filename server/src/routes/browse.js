@@ -20,6 +20,7 @@ import { splitArtists } from '../library/naming.js';
 import { streamStarted } from '../lib/disk.js';
 import { markPlaying } from '../integration.js';
 import { log } from '../lib/log.js';
+import { safeFetch } from '../lib/net.js';
 
 function prof(req) {
   const p = getProfile(req.params.pid);
@@ -46,6 +47,8 @@ function localSong(t, a) {
     remoteId: t.remoteId,
     title: t.title || t.filename,
     artist: t.artist,
+    artists: splitArtists(t.artist || '', settings.get('library'), { noSplit: t.nosplit }).map((name) => ({ id: `lr:${enc(name)}`, name })),
+    artistId: t.artist ? `lr:${enc(splitArtists(t.artist, settings.get('library'), { noSplit: t.nosplit })[0] || t.artist)}` : undefined,
     album: t.album,
     albumId: `la:${enc(`${t.albumartist || t.artist || ''}|${t.album || ''}`)}`,
     albumArtist: t.albumartist,
@@ -345,6 +348,39 @@ export function register(app) {
       return { ok: true };
     }),
   );
+  // Make stations from a playlist file (.m3u / .pls): an address, or the text itself.
+  app.post(
+    '/api/p/:pid/radios/import',
+    requireUser,
+    json(async (req) => {
+      const p = prof(req);
+      let text = String(req.body.text || '');
+      if (!text.trim() && req.body.url) text = (await safeFetch(String(req.body.url), { maxBytes: 2 * 1024 * 1024 })).body.toString('utf8');
+      const found = [];
+      let name = null;
+      const pls = {};
+      for (const raw of text.split(/\r?\n/)) {
+        const l = raw.trim();
+        const inf = l.match(/^#EXTINF:[^,]*,(.*)$/i);
+        const f = l.match(/^(File|Title)(\d+)=(.*)$/i);
+        if (inf) name = inf[1].trim();
+        else if (f) (pls[f[2]] ||= {})[f[1].toLowerCase()] = f[3].trim();
+        else if (/^https?:\/\//i.test(l)) {
+          found.push({ name: name || new URL(l).hostname, streamUrl: l });
+          name = null;
+        }
+      }
+      for (const e of Object.values(pls)) if (/^https?:\/\//i.test(e.file || '')) found.push({ name: e.title || new URL(e.file).hostname, streamUrl: e.file });
+      if (!found.length) throw httpError(400, 'No stream addresses found in that playlist');
+      let added = 0;
+      for (const r of found.slice(0, 500)) {
+        if (db.prepare('SELECT 1 FROM local_radios WHERE profile_id = ? AND stream_url = ?').get(p.id, r.streamUrl)) continue;
+        db.prepare('INSERT INTO local_radios (id, profile_id, name, stream_url, homepage_url, created_at) VALUES (?, ?, ?, ?, NULL, ?)').run(uuid(), p.id, str(r.name, 200), str(r.streamUrl, 1000), now());
+        added++;
+      }
+      return { found: found.length, added };
+    }),
+  );
   // Copy stations between this app and the server, or from another library.
   app.post(
     '/api/p/:pid/radios/copy',
@@ -519,6 +555,15 @@ export function register(app) {
       const p = prof(req);
       const name = str(req.body.name, 200).trim();
       if (!name) throw httpError(400, 'Give the playlist a name');
+      // A smart playlist made inside Navidrome itself (no file): edit it there.
+      if (req.body.nativeId && p.kind === 'navidrome') {
+        const c = forProfile(p).c;
+        const cur = await c.native(`playlist/${encodeURIComponent(req.body.nativeId)}`);
+        const { sort, order, limit, all, any } = req.body.rules || {};
+        await c.native(`playlist/${encodeURIComponent(req.body.nativeId)}`, { method: 'PUT', body: { ...cur, name, comment: str(req.body.comment, 1000) || '', rules: { ...(all ? { all } : {}), ...(any ? { any } : {}), sort, order, limit } } });
+        audit(req.user.id, 'smart.save', { name, native: req.body.nativeId });
+        return { ok: true, nativeId: req.body.nativeId };
+      }
       if (!p.local_path) throw httpError(400, 'Smart playlists are files in your music folder. Link the folder first.');
       const rules = { name, comment: str(req.body.comment, 1000) || undefined, ...(req.body.rules || {}) };
       const folder = req.body.path ? path.dirname(lib.absPath(p, req.body.path)) : lib.absPath(p, settings.get('library').playlistsFolder || 'Playlists');
@@ -533,10 +578,10 @@ export function register(app) {
   app.get(
     '/api/p/:pid/smart',
     requireUser,
-    json((req) => {
+    json(async (req) => {
       const p = prof(req);
-      if (!p.local_path) return [];
       const out = [];
+      if (!p.local_path) return nativeSmart(p, out);
       const walk = (d, depth) => {
         if (depth > 4) return;
         for (const e of fs.readdirSync(d, { withFileTypes: true })) {
@@ -553,14 +598,18 @@ export function register(app) {
         }
       };
       walk(p.local_path, 0);
-      return out;
+      return nativeSmart(p, out);
     }),
   );
   app.delete(
     '/api/p/:pid/smart',
     requireUser,
-    json((req) => {
+    json(async (req) => {
       const p = prof(req);
+      if (req.query.nativeId && p.kind === 'navidrome') {
+        await forProfile(p).c.native(`playlist/${encodeURIComponent(String(req.query.nativeId))}`, { method: 'DELETE' });
+        return { ok: true };
+      }
       const f = lib.absPath(p, str(req.query.path, 1000));
       if (!f.endsWith('.nsp')) throw httpError(400, 'Not a smart playlist');
       fs.rmSync(f, { force: true });
@@ -606,9 +655,10 @@ export function register(app) {
       if (submission && t) setAnn(p, req, t, { play_count: (ann(p, req, t).play_count || 0) + 1, last_played: Date.now() });
       if (submission) {
         const song = req.body.song || {};
-        db.prepare('INSERT OR IGNORE INTO scrobbles (profile_id, username, ts, title, artist, album, album_artist, duration, remote_id, player, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+        db.prepare('INSERT OR IGNORE INTO scrobbles (profile_id, username, user_id, ts, title, artist, album, album_artist, duration, remote_id, player, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
           p.id,
           p.username || req.user.username,
+          req.user.id || null,
           Math.floor((time || Date.now()) / 1000),
           song.title || t?.title,
           song.artist || t?.artist,
@@ -842,6 +892,20 @@ function parseLrc(text) {
   }
   lines.sort((a, b) => a.start - b.start);
   return { lang: 'xxx', synced: lines.length > 0, offset, lines, source: 'lrc' };
+}
+
+/** Smart playlists that live in Navidrome (made in its own app) and have no .nsp file here. */
+async function nativeSmart(p, files) {
+  if (p.kind !== 'navidrome' || !hasService(p)) return files;
+  try {
+    const known = new Set(files.map((f) => path.basename(f.path)));
+    const list = (await forProfile(p).c.native('playlist', { query: { _start: 0, _end: 1000 } })) || [];
+    for (const x of list) {
+      if (!x.rules || (x.path && known.has(path.basename(x.path)))) continue;
+      files.push({ path: null, nativeId: x.id, native: true, rules: { name: x.name, comment: x.comment, ...x.rules } });
+    }
+  } catch {}
+  return files;
 }
 
 // ---- Navidrome smart playlist rules ----

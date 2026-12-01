@@ -185,8 +185,10 @@ export function start({ input, profileId, autoImport, video, userId, extra = {} 
               if (got) Object.assign(st, { name: got[1], phase: 'Downloading', item: Math.min(st.item + 1, st.total || st.item + 1) });
               const m = line.match(/(\d+)\/(\d+)\s+complete/i);
               if (m) Object.assign(st, { item: Math.min(Number(m[1]) + 1, Number(m[2])), total: Number(m[2]), pct: 0 });
-              const bad = line.match(/(https:\/\/open\.spotify\.com\/track\/[A-Za-z0-9]+)\s+-\s+\w*Error/);
-              if (bad) failedTracks.add(bad[1]);
+              // "MetadataError": the audio was saved, only spotDL's own tagging failed. We read and fix the tags
+              // ourselves on import, so searching these again somewhere else would only download them twice.
+              const bad = line.match(/(https:\/\/open\.spotify\.com\/track\/[A-Za-z0-9]+)\s+-\s+(\w*Error)/);
+              if (bad && bad[2] !== 'MetadataError') failedTracks.add(bad[1]);
               if (/^(AudioProviderError|LookupError|DownloaderError)|No results found/i.test(line.trim())) st.failed++;
             }
             show();
@@ -196,7 +198,7 @@ export function start({ input, profileId, autoImport, video, userId, extra = {} 
           // Everything possible: songs that failed get one more try from other places.
           if (failedTracks.size) {
             const retry = [...failedTracks];
-            const more = ['youtube', 'youtube-music', 'piped', 'soundcloud', 'bandcamp', 'slider-kz'].filter((p) => !providers.includes(p));
+            const more = ['youtube', 'youtube-music', 'piped', 'soundcloud', 'bandcamp'].filter((p) => !providers.includes(p));
             ctx.log(`Trying the ${retry.length} that failed again, from ${more.join(', ')}…`);
             Object.assign(st, { phase: `Trying ${retry.length} again from other places`, pct: 0, name: '' });
             const failedBefore = st.failed;

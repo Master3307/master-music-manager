@@ -10,6 +10,7 @@ import { requireUser } from './auth.js';
 import { getProfile, canUse } from './services/index.js';
 import { splitArtists, joinArtists } from './library/naming.js';
 import * as settings from './settings.js';
+import { safeFetch } from './lib/net.js';
 
 export function info(profileId, name) {
   const r = db.prepare('SELECT * FROM artist_info WHERE profile_id = ? AND name = ?').get(profileId, name);
@@ -22,7 +23,38 @@ export function aboutByName(name) {
   return r ? { about: r.about, mbid: r.mbid, links: JSON.parse(r.links || '[]') } : null;
 }
 
+const bios = new Map();
+const MUSIC = /band|music|singer|rapper|producer|duo|group|\bDJ\b|composer|vocalist|songwriter|rock|pop|hip hop/i;
+/** A short biography from Wikipedia (first page that looks like a musician, not a place or a film). */
+async function wikiBio(name) {
+  if (bios.has(name)) return bios.get(name);
+  let found = null;
+  for (const t of [name, `${name} (band)`, `${name} (musician)`, `${name} (singer)`, `${name} (rapper)`]) {
+    try {
+      const r = await safeFetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(t.replace(/ /g, '_'))}`, { maxBytes: 300_000, timeout: 8000 });
+      const j = JSON.parse(r.body.toString('utf8'));
+      if (j.type === 'standard' && j.extract && MUSIC.test(`${j.description || ''} ${j.extract.slice(0, 400)}`)) {
+        found = { about: j.extract, url: j.content_urls?.desktop?.page || null, source: 'Wikipedia' };
+        break;
+      }
+    } catch {}
+  }
+  bios.set(name, found);
+  return found;
+}
+
 export function register(app) {
+  // A suggested "About" from outside (never saved until someone keeps it).
+  app.get(
+    '/api/p/:pid/artist-bio',
+    requireUser,
+    json(async (req) => {
+      if (!settings.online('artistBio')) return { about: null, offline: true };
+      const name = str(req.query.name, 300).trim();
+      return (name && (await wikiBio(name))) || { about: null };
+    }),
+  );
+
   app.get(
     '/api/p/:pid/artist-info',
     requireUser,

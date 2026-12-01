@@ -67,7 +67,7 @@ export const FIELDS = [
   { key: 'releasecountry', label: 'Release country', common: 'releaseCountry', group: 'Release' },
   { key: 'copyright', label: 'Copyright', common: 'copyright', group: 'Release' },
   { key: 'license', label: 'License', common: 'license', group: 'Release' },
-  { key: 'website', label: 'Website', common: 'website', group: 'Release' },
+  { key: 'website', label: 'Source link (website)', common: 'website', group: 'Release' },
   { key: 'encodedby', label: 'Encoded by', common: 'encodedBy', group: 'Release' },
 
   { key: 'titlesort', label: 'Sort title', common: 'titleSort', group: 'Sorting' },

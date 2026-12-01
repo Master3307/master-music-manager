@@ -111,6 +111,7 @@ export async function ingest(file, { source, sourceUrl, name, jobId, profileId, 
   Object.assign(m, normalizeArtistTags(m, lc));
   if (!m.album && m.title) m.albumGuess = true;
   const plan = ff.plan(info, { ...settings.get('convert'), ext: path.extname(dest).slice(1) });
+  if (!m.website && /^https?:\/\//.test(sourceUrl || '')) m.website = sourceUrl; // where it came from stays with the file
   const meta = { tags: m, custom: read.custom || {}, lyrics: read.lyrics || [], cover: null };
   if (extra.coverUrl) meta.coverUrl = extra.coverUrl;
   const dup = profileId ? findDuplicate(profileId, m, info.duration) : null;

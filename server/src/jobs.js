@@ -20,6 +20,7 @@ export function subscribe(fn) {
 function emit(event) {
   for (const fn of listeners) fn(event);
 }
+export const announce = emit;
 
 export const logFile = (id) => path.join(PATHS.jobs, `${id}.log`);
 
