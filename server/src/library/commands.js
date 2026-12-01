@@ -5,6 +5,7 @@ import * as settings from '../settings.js';
 import { FIELD } from './tags.js';
 import { render, splitArtists, joinArtists, targetPath, safePart } from './naming.js';
 import { globToRegex } from './query.js';
+import * as managed from '../managed.js';
 
 const TEXT_FIELDS = Object.values(FIELD)
   .filter((f) => !f.type || f.type === 'text')
@@ -22,6 +23,7 @@ export const HELP = [
   { cmd: 'prefix|suffix <field> "text"', example: 'suffix title " (Remastered)"', text: 'Add text before or after.' },
   { cmd: 'number <field> [from N] [per album|all]', example: 'number track per album', text: 'Number tracks in the current order.' },
   { cmd: 'tag <NAME> = <value>', example: 'tag LANGUAGE = jpn', text: 'Set a custom tag (empty value removes it).' },
+  { cmd: 'watermark on|off', example: 'watermark on', text: 'Mark songs as managed by Master Music Manager: one MANAGED_BY tag with a link, how the song came in and when it was edited. “off” takes it away again. Runs on the selection, or on everything when nothing is selected. “on” also keeps marking new and edited songs; “off” stops that.' },
   { cmd: 'parse "<pattern>" [from filename|title|folder]', example: 'parse "{track} - {artist} - {title}"', text: 'Read tags out of the file name (or another field).' },
   { cmd: 'separators', example: 'separators', text: 'Apply the artist separator setting.' },
   { cmd: 'keep-together on|off', example: 'keep-together on', text: 'Never split these tracks\' artists.' },
@@ -92,6 +94,14 @@ export function parseCommand(input) {
         const field = fieldKey(arg(1).replace(/=$/, ''));
         const value = eq > 0 ? a.slice(eq + 1).map((x) => x.v).join(' ') : a.slice(2).map((x) => x.v).join(' ');
         op = { type: 'set', field, value };
+        break;
+      }
+      case 'watermark':
+      case 'mark':
+      case 'managed': {
+        const mode = (arg(1) || '').toLowerCase();
+        if (!['on', 'off'].includes(mode)) throw Object.assign(new Error('Say “watermark on” or “watermark off”.'), { status: 400 });
+        op = { type: 'managed', on: mode === 'on' };
         break;
       }
       case 'tag': {
@@ -270,6 +280,13 @@ export function plan(tracks, ops) {
         case 'set':
           setTag(op.field, /\{/.test(op.value) ? render(op.value, v, lib) : op.value);
           break;
+        case 'managed': {
+          // Per song: where it came from stays in the line, so each one gets its own text.
+          const val = op.on ? (managed.isOurs(v.custom?.[managed.TAG]) ? v.custom[managed.TAG] : managed.forExisting(v.added)) : null;
+          v.custom[managed.TAG] = val;
+          p.custom[managed.TAG] = val;
+          break;
+        }
         case 'custom':
           v.custom[op.name] = op.value || null;
           p.custom[op.name] = op.value || null;

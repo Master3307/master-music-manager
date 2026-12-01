@@ -74,6 +74,9 @@ const RULES = [
   [/.*/, /^\/api\/(auth\/|health$|plugin\/|fed\/)/, 'open'],
   [/.*/, /^\/api\/account\//, 'self'],
   [/^POST$/, /^\/api\/download-requests$/, 'self'],
+  [/^GET$/, /^\/api\/radios\/lookup$/, 'manage'], // an outgoing search: for people who may add stations
+  [/.*/, /^\/api\/queue(\/|$)/, 'personal'], // a saved play queue belongs to its person (checked again per queue)
+  [/^DELETE$/, /^\/api\/jobs(\/|$)/, 'personal'], // clearing the activity list: your own jobs (everybody's for an admin)
   [/^GET$/, /^\/api\/(settings|profiles|library\/fields|themes|smart\/fields|editor\/ops|links\/|recognize\/providers|lyrics\/providers|export\/formats|downloads\/sources|update$|system$|events$|jobs|stats\/library\/|nodes\/catalog|radios|quickplay)/, L],
   [/.*/, /^\/api\/(scrobbles|stats\/(listening|users))/, 'personal'], // listening history belongs to its account
   [/^GET$/, /^\/api\/p\/[^/]+\/tracks\/[^/]+\/file/, 'download'],

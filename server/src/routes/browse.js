@@ -322,6 +322,20 @@ export function register(app) {
       return { stations: [...remote, ...local], error, canSaveOnServer: hasService(p) && p.kind !== 'jellyfin' };
     }),
   );
+  // Find a station by name in the community directory (radio-browser.info): address, website and logo.
+  app.get(
+    '/api/radios/lookup',
+    requireUser,
+    json(async (req) => {
+      const q = str(req.query.q, 100).trim();
+      if (!q) throw httpError(400, 'Type a station name');
+      if (!settings.online() || settings.get('lookup').radioBrowser === false) throw httpError(403, 'Looking up stations is switched off (Settings → Lookups, or Privacy mode)');
+      const r = await safeFetch(`https://all.api.radio-browser.info/json/stations/search?name=${encodeURIComponent(q)}&limit=12&hidebroken=true&order=votes&reverse=true`, { maxBytes: 2 * 1024 * 1024, timeout: 12000, headers: { Accept: 'application/json', 'User-Agent': 'MasterMusicManager' } });
+      return JSON.parse(r.body.toString())
+        .filter((x) => /^https?:\/\//.test(x.url_resolved || x.url || ''))
+        .map((x) => ({ name: x.name.trim(), streamUrl: x.url_resolved || x.url, homepageUrl: /^https?:\/\//.test(x.homepage || '') ? x.homepage : '', cover: /^https?:\/\//.test(x.favicon || '') ? x.favicon : '', detail: [x.country, x.codec, x.bitrate ? `${x.bitrate} kbps` : '', x.tags?.split(',').slice(0, 3).join(', ')].filter(Boolean).join(' · ') }));
+    }),
+  );
   app.post(
     '/api/p/:pid/radios',
     requireUser,
@@ -331,8 +345,12 @@ export function register(app) {
       if (!str(b.name, 200) || !/^https?:\/\//.test(b.streamUrl || '')) throw httpError(400, 'Give the station a name and a stream address (http…)');
       if (String(b.id || '').startsWith('lr-') || b.local || !hasService(p) || p.kind === 'jellyfin') {
         if (b.id) db.prepare('UPDATE local_radios SET name = ?, stream_url = ?, homepage_url = ? WHERE id = ?').run(str(b.name, 200), str(b.streamUrl, 1000), str(b.homepageUrl, 1000) || null, String(b.id).slice(3));
-        else db.prepare('INSERT INTO local_radios (id, profile_id, name, stream_url, homepage_url, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(uuid(), p.id, str(b.name, 200), str(b.streamUrl, 1000), str(b.homepageUrl, 1000) || null, now());
-        return { ok: true };
+        else {
+          const id = uuid();
+          db.prepare('INSERT INTO local_radios (id, profile_id, name, stream_url, homepage_url, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(id, p.id, str(b.name, 200), str(b.streamUrl, 1000), str(b.homepageUrl, 1000) || null, now());
+          return { ok: true, id: `lr-${id}` };
+        }
+        return { ok: true, id: b.id };
       }
       await svc(() => forProfile(p).saveRadio(b));
       return { ok: true };

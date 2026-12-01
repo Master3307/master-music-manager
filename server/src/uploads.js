@@ -10,6 +10,8 @@ import { httpError, json, str } from './lib/http.js';
 import { requireUser } from './auth.js';
 
 export const CHUNK = 32 * 1024 * 1024;
+/** What can be shown back in the browser (video clips and animated pictures to choose a loop from). */
+export const PLAYABLE = new Set(['mp4', 'm4v', 'webm', 'mkv', 'mov', 'avi', 'gif', 'webp']);
 export const SINGLE_LIMIT = 50 * 1024 * 1024;
 const MAX_SIZE = Number(process.env.MMM_MAX_UPLOAD_GB || 20) * 1024 ** 3;
 const uploads = new Map(); // id -> { file, size, received, name, relativePath, userId, at }
@@ -23,6 +25,14 @@ setInterval(() => {
   }
 }, 600_000).unref();
 
+/** Register a file the server made itself (e.g. a clip fetched from a link) as an upload this user can use. */
+export function stash(file, { name, userId }) {
+  const id = uuid();
+  const size = fs.statSync(file).size;
+  uploads.set(id, { id, file, size, received: size, name, relativePath: '', userId, at: Date.now(), chunkSize: CHUNK });
+  return id;
+}
+
 /** The finished upload for `id`, handed to whoever asked for it. */
 export function take(id, userId) {
   const u = uploads.get(id);
@@ -33,6 +43,15 @@ export function take(id, userId) {
 }
 
 export function register(app) {
+  // Look at (or play) an upload that is complete, without using it up.
+  app.get('/api/uploads/:id/file', requireUser, (req, res, next) => {
+    const u = uploads.get(req.params.id);
+    if (!u || u.userId !== req.user.id || u.received !== u.size) return next(httpError(404, 'Upload not found'));
+    // The type comes from a whitelist, never from the name somebody gave the file (it could say .html).
+    const ext = path.extname(u.name).slice(1).toLowerCase();
+    res.type(PLAYABLE.has(ext) ? ext : 'application/octet-stream').sendFile(u.file, { acceptRanges: true, headers: { 'Cache-Control': 'private, no-store', 'Content-Disposition': 'inline' } });
+  });
+
   app.post(
     '/api/uploads',
     requireUser,

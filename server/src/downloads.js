@@ -10,7 +10,10 @@ import { execFile } from 'node:child_process';
 import { PATHS } from './config.js';
 import * as settings from './settings.js';
 import * as jobs from './jobs.js';
-import { ingest, importItems } from './inbox.js';
+import { ingest, importItems, fromPage } from './inbox.js';
+import { scanPage } from './scrape.js';
+import { stash } from './uploads.js';
+import { safeFetch, checkUrl } from './lib/net.js';
 import { httpError, json, str, bool } from './lib/http.js';
 import { requireUser, requireAdmin } from './auth.js';
 import { db, audit } from './db.js';
@@ -45,10 +48,16 @@ export const SOURCES = [
 export const detectSource = (input) => SOURCES.find((s) => s.match.test(String(input).trim())) || SOURCES.at(-1);
 
 function which(bin) {
-  return new Promise((resolve) => execFile('sh', ['-c', `command -v "${bin}"`], (e, out) => resolve(e ? null : out.trim())));
+  // The name goes in as an argument, never into the shell's own text (it comes from a setting).
+  return new Promise((resolve) => execFile('sh', ['-c', 'command -v -- "$1"', 'sh', String(bin)], (e, out) => resolve(e ? null : out.trim())));
 }
-async function version(bin, args = ['--version']) {
-  return new Promise((resolve) => execFile(bin, args, { timeout: 20000 }, (e, out, err) => resolve(e ? null : (out || err).trim().split('\n').pop())));
+async function version(bin, args = ['--version'], { first = false } = {}) {
+  return new Promise((resolve) =>
+    execFile(bin, args, { timeout: 20000 }, (e, out, err) => {
+      const lines = (out || err || '').trim().split('\n');
+      resolve(e ? null : first ? lines[0] : lines.at(-1));
+    }),
+  );
 }
 
 export async function tools() {
@@ -57,9 +66,9 @@ export async function tools() {
   return {
     spotdl: { path: spot, version: spot ? await version(spot) : null, install: 'pipx install spotdl   (or: python3 -m pip install --user spotdl)' },
     ytdlp: { path: ytdlp, version: ytdlp ? await version(ytdlp) : null, install: 'Installs the official single-file yt-dlp into the app folder' },
-    ffmpeg: { path: ffmpeg, version: ffmpeg ? (await version('ffmpeg', ['-version']))?.split(' ')[2] || 'yes' : null, install: 'sudo apt install ffmpeg' },
+    ffmpeg: { path: ffmpeg, version: ffmpeg ? (await version('ffmpeg', ['-version'], { first: true }))?.match(/version (\S+)/)?.[1] || 'yes' : null, install: 'sudo apt install ffmpeg' },
     shazamio: { path: fs.existsSync(path.join(PATHS.data, 'venv-shazam/bin/python')) ? path.join(PATHS.data, 'venv-shazam') : null, version: null, install: 'Unofficial Shazam for recognizing songs (optional, may break)' },
-    fpcalc: { path: fpcalc, version: fpcalc ? await version('fpcalc', ['-version']) : null, install: 'sudo apt install libchromaprint-tools (needed to recognize songs)' },
+    fpcalc: { path: fpcalc, version: fpcalc ? (await version('fpcalc', ['-version']))?.match(/\d+(\.\d+)+/)?.[0] || 'yes' : null, install: 'sudo apt install libchromaprint-tools (needed to recognize songs)' },
   };
 }
 
@@ -168,7 +177,7 @@ export function start({ input, profileId, autoImport, video, userId, extra = {} 
           // of an output path and drops leading dots, which turned our data folder
           // (".master-music-manager") into a new folder inside the music library.
           const base = (query, providers) => {
-            const args = ['download', ...[].concat(query), '--output', '{artists} - {title}.{output-ext}', '--format', fmt, '--threads', String(d.threads || 2), '--audio', ...providers, '--search-query', d.searchQuery || '{artist} - {title}', '--print-errors'];
+            const args = ['download', ...[].concat(query).map((q) => (String(q).startsWith('-') ? ` ${q}` : q)), '--output', '{artists} - {title}.{output-ext}', '--format', fmt, '--threads', String(d.threads || 2), '--audio', ...providers, '--search-query', d.searchQuery || '{artist} - {title}', '--print-errors'];
             if (fmt === 'mp3') args.push('--bitrate', conv.mp3Mode === 'cbr' ? `${conv.bitrate}k` : 'disable');
             if (!d.filterResults) args.push('--dont-filter-results');
             if (jar.file) args.push('--cookie-file', jar.file);
@@ -211,7 +220,7 @@ export function start({ input, profileId, autoImport, video, userId, extra = {} 
         } else {
           const isSearch = src.id === 'search' || src.id === 'apple';
           const target = isSearch ? `https://music.youtube.com/search?q=${encodeURIComponent(src.id === 'apple' ? await appleToQuery(input) : input)}` : String(input).trim();
-          const wantVideo = video ?? (conv.animatedCovers && src.id === 'youtube');
+          const wantVideo = video ?? (conv.animatedCovers && !isSearch); // any site that has the video, not only YouTube
           const args = [
             '--no-colors', '--newline', '--ignore-errors', '--no-overwrites', '--write-info-json', '--write-thumbnail', '--convert-thumbnails', 'jpg',
             '-o', path.join(work, '%(playlist_index&{} - |)s%(artist,uploader|Unknown)s - %(track,title)s [%(id)s].%(ext)s'),
@@ -220,7 +229,7 @@ export function start({ input, profileId, autoImport, video, userId, extra = {} 
           if (isSearch) args.push('--playlist-items', '1');
           if (jar.file) args.push('--cookies', jar.file);
           if (d.extraArgs) args.push(...d.extraArgs.split(/\s+/).filter(Boolean));
-          args.push(target);
+          args.push('--', target); // whatever was typed is an address to read, never an option
           await ctx.run(d.ytdlpBin || 'yt-dlp', args, {
             env,
             allowFail: true,
@@ -248,6 +257,16 @@ export function start({ input, profileId, autoImport, video, userId, extra = {} 
       show();
       await pick();
       fs.rmSync(work, { recursive: true, force: true });
+      // No downloader knew this page: look through it for audio and video it links to or embeds.
+      if (!ids.length && src.id === 'web') {
+        const found = await scanPage(String(input).trim()).catch(() => null);
+        if (found) {
+          ctx.log(`No downloader knew this page, so its own audio and video files were taken (${found.items.length} found)`);
+          const res = await jobs.wait(fromPage(found, { url: String(input).trim(), profileId, userId }));
+          if (res.status !== 'done') throw new Error(res.error || 'Nothing could be fetched from that page');
+          return { count: found.items.length, failed: 0, waiting: true };
+        }
+      }
       if (!ids.length) throw new Error(st.failed ? `Nothing could be downloaded (${st.failed} failed). Open the details to see why.` : 'Nothing was downloaded. Open the details to see why.');
       audit(userId, 'download', { source: src.id, count: ids.length });
       if (autoImport ?? !d.reviewBeforeImport) {
@@ -334,7 +353,87 @@ async function installTool(name, ctx) {
   throw new Error('Unknown tool');
 }
 
+// ---- is there a newer version? (admins) ----
+const versionOf = (s) => String(s || '').match(/\d+(\.\d+)+/)?.[0] || null;
+const newer = (a, b) => {
+  const x = a.split('.').map(Number);
+  const y = b.split('.').map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+};
+const fetchJson = async (url) => (await fetch(url, { headers: { Accept: 'application/json', 'User-Agent': 'MasterMusicManager' }, signal: AbortSignal.timeout(12000) })).json();
+let updateCache = null;
+
+/** Installed against latest for the tools this app can update itself. FFmpeg and Chromaprint come from the system's package manager. */
+export async function toolUpdates({ refresh = false } = {}) {
+  if (!settings.online()) return { offline: true, tools: {} };
+  if (updateCache && !refresh && Date.now() - updateCache.at < 6 * 3600_000) return updateCache.value;
+  const t = await tools();
+  const venvPy = path.join(PATHS.data, 'venv-shazam/bin/python');
+  const checks = {
+    ytdlp: { installed: versionOf(t.ytdlp.version), latest: async () => versionOf((await fetchJson('https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest')).tag_name), url: 'https://github.com/yt-dlp/yt-dlp/releases' },
+    spotdl: { installed: versionOf(t.spotdl.version), latest: async () => versionOf((await fetchJson('https://pypi.org/pypi/spotdl/json')).info?.version), url: 'https://pypi.org/project/spotdl/' },
+    shazamio: {
+      installed: fs.existsSync(venvPy) ? versionOf(await new Promise((r) => execFile(venvPy, ['-m', 'pip', 'show', 'shazamio'], { timeout: 20000 }, (e, out) => r(e ? '' : out.match(/Version:\s*(\S+)/)?.[1])))) : null,
+      latest: async () => versionOf((await fetchJson('https://pypi.org/pypi/shazamio/json')).info?.version),
+      url: 'https://pypi.org/project/shazamio/',
+    },
+  };
+  const out = {};
+  await Promise.all(
+    Object.entries(checks).map(async ([name, c]) => {
+      if (!c.installed && !(name === 'shazamio' ? t.shazamio.path : t[name].path)) return; // not installed: nothing to update
+      try {
+        const latest = await c.latest();
+        out[name] = { installed: c.installed, latest, outdated: Boolean(c.installed && latest && newer(latest, c.installed)), url: c.url };
+      } catch (e) {
+        out[name] = { installed: c.installed, error: 'Couldn’t reach the version server', url: c.url };
+      }
+    }),
+  );
+  const value = { checkedAt: Date.now(), tools: out };
+  updateCache = { at: Date.now(), value };
+  return value;
+}
+
+/** A video or GIF from a link (a file, a video site, or a page with a video on it), kept for choosing a clip from it. */
+async function fetchClip(url, userId) {
+  const dir = fs.mkdtempSync(path.join(PATHS.uploads, 'clip-'));
+  const direct = /\.(mp4|m4v|webm|mkv|mov|gif|webp|avi)(\?|#|$)/i.test(url);
+  let file = null;
+  const grab = async (u) => {
+    const r = await safeFetch(u, { maxBytes: 600 * 1024 * 1024, timeout: 300_000 });
+    file = path.join(dir, path.basename(r.name || 'clip.mp4').replace(/[^\w.-]+/g, '_'));
+    fs.writeFileSync(file, r.body);
+  };
+  if (direct) await grab(url);
+  else {
+    const bin = settings.get('downloads').ytdlpBin || 'yt-dlp';
+    await new Promise((res) => execFile(bin, ['--no-playlist', '--no-warnings', '-f', 'bv*[height<=720]/b[height<=720]/b', '-o', path.join(dir, 'clip.%(ext)s'), url], { timeout: 300_000 }, () => res()));
+    file = fs.readdirSync(dir).map((f) => path.join(dir, f)).find((f) => !/\.(part|ytdl|json)$/.test(f)) || null;
+    if (!file) {
+      // No downloader knows it: maybe the page has a video of its own.
+      const found = await scanPage(url).catch(() => null);
+      const v = found?.items.find((i) => i.kind === 'video');
+      if (v) await grab(v.url);
+    }
+  }
+  if (!file) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw httpError(422, 'No video could be found there');
+  }
+  return { uploadId: stash(file, { name: path.basename(file), userId }), name: path.basename(file) };
+}
+
 export function register(app) {
+  app.post('/api/media/fetch-clip', requireUser, json(async (req) => {
+    if (!settings.online()) throw httpError(403, 'Privacy mode is on: nothing is fetched from the internet');
+    const url = str(req.body.url, 2000).trim();
+    if (!/^https?:\/\//i.test(url)) throw httpError(400, 'Paste a link that starts with http');
+    await checkUrl(url); // addresses inside the local network are refused, like everywhere else
+    return fetchClip(url, req.user.id);
+  }));
+  app.get('/api/downloads/tools/updates', requireAdmin, json((req) => toolUpdates({ refresh: req.query.refresh === '1' })));
   app.get('/api/downloads/sources', requireUser, json(() => SOURCES.map(({ match: _m, ...s }) => s)));
   app.get('/api/downloads/tools', requireUser, json(() => tools()));
   app.post(
@@ -380,6 +479,7 @@ export function register(app) {
             return {};
           }
           if (name === 'spotdl') return installTool('spotdl', ctx);
+          if (name === 'shazamio') return installTool('shazamio', ctx);
           throw new Error('Unknown tool');
         }),
       };

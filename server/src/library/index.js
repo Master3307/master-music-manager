@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { db, now, audit, tx } from '../db.js';
 import { PATHS } from '../config.js';
 import * as settings from '../settings.js';
+import * as managed from '../managed.js';
 import * as jobs from '../jobs.js';
 import * as tags from './tags.js';
 import { targetPath, normalizeArtistTags } from './naming.js';
@@ -507,6 +508,8 @@ export async function applyEdit(profile, track, edit, { organize, restorePoint =
   const fixes = edit.skipSeparators ? {} : normalizeArtistTags(merged, lib, { noSplit });
   const finalEdit = { ...edit, tags: { ...(edit.tags || {}), ...fixes } };
   const hasTagChange = Object.keys(finalEdit.tags).length || edit.custom || edit.lyrics || edit.comments || edit.cover !== undefined;
+  // With the "managed by" mark switched on, an edit says so in the song's own tag (unless this edit is about the mark itself).
+  if (hasTagChange && managed.enabled() && !(managed.TAG in (edit.custom || {}))) finalEdit.custom = { ...(edit.custom || {}), [managed.TAG]: managed.afterEdit(track.custom?.[managed.TAG], track.added) };
   let result = { method: 'none' };
   if (hasTagChange) result = await tags.write(abs, finalEdit);
   let rel = track.path;

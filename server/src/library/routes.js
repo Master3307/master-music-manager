@@ -15,6 +15,9 @@ import { compile, sorter, parseSort } from './query.js';
 import { online } from '../settings.js';
 import { safeFetch } from '../lib/net.js';
 import { FILE_FIELDS } from './tags.js';
+import { take } from '../uploads.js';
+import * as ff from '../media/ffmpeg.js';
+import * as managed from '../managed.js';
 
 export function profileOf(req, { local = true } = {}) {
   const p = getProfile(req.params.pid);
@@ -199,6 +202,44 @@ export function register(app) {
     }),
   );
 
+  // Make (or replace) a song's animated cover from a video or GIF the person gave us: a few seconds from `start`.
+  app.put(
+    '/api/p/:pid/tracks/:id/canvas',
+    requireUser,
+    json(async (req) => {
+      const p = profileOf(req);
+      const t = trackOf(p, req.params.id);
+      const up = take(str(req.body.uploadId, 64), req.user.id);
+      try {
+        const abs = lib.absPath(p, t.path);
+        const dir = path.join(path.dirname(abs), '.canvas', path.basename(abs).replace(/\.[^.]+$/, ''));
+        const out = path.join(dir, '.new');
+        const r = await ff.animatedCover(up.file, out, { seconds: Math.min(12, Math.max(2, Number(req.body.length) || 8)), start: req.body.start === undefined ? undefined : Number(req.body.start), allowGif: true });
+        if (!r) throw httpError(400, 'That file has no moving picture in it');
+        for (const f of ['canvas.mp4', 'canvas.webp']) fs.rmSync(path.join(dir, f), { force: true });
+        for (const f of fs.readdirSync(out)) fs.renameSync(path.join(out, f), path.join(dir, f));
+        fs.rmSync(out, { recursive: true, force: true });
+        audit(req.user.id, 'track.canvas', { path: t.path });
+        return { ok: true, from: r.from, length: r.length };
+      } finally {
+        fs.rmSync(up.file, { force: true });
+        if (path.basename(path.dirname(up.file)).startsWith('clip-')) fs.rmSync(path.dirname(up.file), { recursive: true, force: true }); // a clip fetched from a link
+      }
+    }),
+  );
+  app.delete(
+    '/api/p/:pid/tracks/:id/canvas',
+    requireUser,
+    json((req) => {
+      const p = profileOf(req);
+      const t = trackOf(p, req.params.id);
+      const abs = lib.absPath(p, t.path);
+      fs.rmSync(path.join(path.dirname(abs), '.canvas', path.basename(abs).replace(/\.[^.]+$/, '')), { recursive: true, force: true });
+      audit(req.user.id, 'track.canvas-remove', { path: t.path });
+      return { ok: true };
+    }),
+  );
+
   app.get('/api/p/:pid/tracks/:id/canvas/:kind', requireUser, (req, res, next) => {
     try {
       const p = profileOf(req);
@@ -325,9 +366,17 @@ export function register(app) {
       } catch (e) {
         throw httpError(e.status || 400, e.message);
       }
-      if (req.body.preview !== false && !req.body.apply) return { preview: planned.slice(0, 500), total: planned.length, scanned: base.length, ops };
+      const mark = ops.find((o) => o.type === 'managed');
+      if (req.body.preview !== false && !req.body.apply) {
+        // The mark adds a small tag to every file it touches; say how much, and that no restore copies are made for it.
+        const est = mark?.on ? managed.estimate(base.filter((t) => planned.some((x) => x.id === t.id))) : null;
+        const note = mark ? (mark.on ? `Adds one small tag to ${planned.length} files: about ${fmtBytes(est.bytes)} in all. Each file is rewritten once, so its modified time changes, and backup or sync tools may copy it again.` : `Removes the MANAGED_BY tag from ${planned.length} files. The rest of each file is left as it is.`) : undefined;
+        return { preview: planned.slice(0, 500), total: planned.length, scanned: base.length, ops, note, noRestore: Boolean(mark) };
+      }
       if (!planned.length) return { ok: true, changed: 0 };
-      const restorePoints = req.body.restorePoints ?? planned.length <= 500;
+      // A restore copy of every song would double the space the mark is meant to cost nothing of.
+      const restorePoints = mark ? false : req.body.restorePoints ?? planned.length <= 500;
+      if (mark) settings.set('library', { managedTag: mark.on }); // "on" also keeps marking new and edited songs
       const jobId = jobs.start(
         'bulk',
         `${req.body.command ? req.body.command.slice(0, 60) : ops.map((o) => o.type).join(', ')} · ${planned.length} tracks`,
@@ -391,11 +440,59 @@ export function register(app) {
     }),
   );
 
+  // ---- the "managed by" mark, for the whole library (Settings → Library & naming) ----
+  const localProfiles = () => db.prepare('SELECT * FROM profiles WHERE local_path IS NOT NULL').all();
+  app.get('/api/managed-tag/estimate', requireAdmin, json(() => {
+    const all = localProfiles().map((p) => ({ name: p.name, ...managed.estimate(lib.all(p.id)) }));
+    const sum = (k) => all.reduce((a, x) => a + x[k], 0);
+    return { songs: sum('songs'), tagged: sum('tagged'), untagged: sum('untagged'), bytes: sum('bytes'), biggest: Math.max(0, ...all.map((x) => x.biggest)), enabled: managed.enabled(), sample: managed.forImport('youtube'), libraries: all };
+  }));
+  const markJob = (on, userId) =>
+    jobs.start(
+      'bulk',
+      on ? 'Marking every song as managed by Master Music Manager' : 'Removing the managed-by mark from every song',
+      async (ctx) => {
+        let done = 0;
+        let failed = 0;
+        for (const p of localProfiles()) {
+          const todo = lib.all(p.id).filter((t) => (on ? !managed.isOurs(t.custom?.[managed.TAG]) : managed.isOurs(t.custom?.[managed.TAG])));
+          ctx.log(`${p.name}: ${todo.length} songs`);
+          for (const t of todo) {
+            ctx.check();
+            const cur = lib.byId(p.id, t.id);
+            try {
+              if (cur) await lib.applyEdit(p, cur, { custom: { [managed.TAG]: on ? managed.forExisting(cur.added) : null }, label: 'Managed-by mark', skipSeparators: true }, { organize: false, restorePoint: false, userId });
+              done++;
+            } catch (e) {
+              failed++;
+              ctx.log(`failed ${t.path}: ${e.message}`);
+            }
+            if ((done + failed) % 10 === 0) ctx.progress(0.99 * ((done + failed) / Math.max(1, done + failed + 1)), `${done} songs`);
+          }
+          lib.touchService(p);
+        }
+        return { changed: done, failed };
+      },
+      { userId },
+    );
+  app.post('/api/managed-tag/apply', requireAdmin, json((req) => {
+    settings.set('library', { managedTag: true });
+    audit(req.user.id, 'managed-tag.apply');
+    return { job: markJob(true, req.user.id) };
+  }));
+  app.post('/api/managed-tag/remove', requireAdmin, json((req) => {
+    settings.set('library', { managedTag: false });
+    audit(req.user.id, 'managed-tag.remove');
+    return { job: markJob(false, req.user.id) };
+  }));
+
   // ---- trash ----
   app.get('/api/trash', requireAdmin, json(() => lib.trashList()));
   app.post('/api/trash/:id/restore', requireAdmin, json((req) => lib.untrash(req.params.id, getProfile)));
   app.delete('/api/trash', requireAdmin, json((req) => ({ removed: lib.emptyTrash(Number(req.query.olderThanDays) || 0) })));
 }
+
+const fmtBytes = (n) => (n < 1024 ? `${n} bytes` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 
 function startMoves(p, planned, userId) {
   return jobs.start(

@@ -21,6 +21,10 @@ import * as lyrics from './lyrics.js';
 import * as artists from './artists.js';
 import * as links from './links.js';
 import * as recognize from './recognize.js';
+import * as terminal from './terminal.js';
+import * as storage from './storage.js';
+import * as queues from './queues.js';
+import { sendErrorPage } from './lib/errorPage.js';
 import * as federation from './federation.js';
 import * as webdav from './webdav.js';
 import * as system from './system.js';
@@ -39,10 +43,33 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', TRUST_PROXY);
 
+// What every answer says about how it may be used. The app's pages load nothing from anywhere else (pictures and
+// fonts may come from https), run only their own scripts, can't be framed by other sites, and can't be pointed
+// at a different base address or form target. Share pages are small server-drawn pages with their own inline
+// script, so they keep 'unsafe-inline' for scripts (and may be embedded); everything else about them is the same.
+const CSP = (share) =>
+  [
+    "default-src 'self'",
+    share ? "script-src 'self' 'unsafe-inline'" : "script-src 'self'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "img-src 'self' data: blob: https:",
+    "media-src 'self' blob: https:",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    "connect-src 'self' ws: wss:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    share ? 'frame-ancestors *' : "frame-ancestors 'self'",
+  ].join('; ');
 app.use((req, res, next) => {
+  const share = req.path.startsWith('/share/');
   res.set('X-Content-Type-Options', 'nosniff');
   res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-  if (!req.path.startsWith('/share/')) res.set('X-Frame-Options', 'SAMEORIGIN');
+  res.set('Content-Security-Policy', CSP(share));
+  res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+  res.set('Cross-Origin-Opener-Policy', 'same-origin');
+  if (!share) res.set('X-Frame-Options', 'SAMEORIGIN');
+  if (req.secure) res.set('Strict-Transport-Security', 'max-age=15552000'); // 180 days, only once it is served over https
   next();
 });
 
@@ -89,6 +116,9 @@ radio.register(app);
 artists.register(app);
 links.register(app);
 recognize.register(app);
+terminal.register(app);
+storage.register(app);
+queues.register(app);
 federation.register(app);
 webdav.register(app);
 system.register(app);
@@ -114,7 +144,7 @@ if (fs.existsSync(dist)) {
   const indexHtml = path.join(dist, 'index.html');
   app.get(/^\/(?!api\/|dav\/|share\/).*/, (_req, res) => res.sendFile(indexHtml));
 } else {
-  app.get('/', (_req, res) => res.type('text').send('The web app is not built yet. Run: pnpm build'));
+  app.get('/', (_req, res) => sendErrorPage(res, 503, { title: 'The web app isn’t built yet', message: 'The server is running, but its pages haven’t been built. Run “pnpm build” in the project folder, then reload.' }));
 }
 
 // Errors: JSON for the API, plain for the rest.
@@ -132,6 +162,7 @@ app.use((err, req, res, _next) => {
   if (res.headersSent) return res.end();
   const body = { error: status >= 500 && !err.status ? 'Something went wrong on the server. The details are in the logs.' : err.message, ...(err.extra || {}) };
   if (req.originalUrl.startsWith('/api') || req.accepts(['json', 'html']) === 'json') res.status(status).json(body);
+  else if (req.accepts(['html', 'text']) === 'html') sendErrorPage(res, status, status === 404 || status >= 500 ? undefined : { message: body.error });
   else res.status(status).type('text').send(body.error);
 });
 
@@ -144,7 +175,7 @@ const server = app.listen(PORT, HOST, () => {
 // WebSocket upgrades go through the app like any request (auth, roles,
 // guest rules); /api/ws then takes the socket over.
 server.on('upgrade', (req, socket, head) => {
-  if (!req.url.startsWith('/api/ws')) return socket.destroy();
+  if (!req.url.startsWith('/api/ws') && !req.url.startsWith('/api/terminal')) return socket.destroy();
   req.wsHead = head;
   const res = new http.ServerResponse(req);
   res.assignSocket(socket);

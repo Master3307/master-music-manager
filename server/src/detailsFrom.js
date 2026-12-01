@@ -11,6 +11,7 @@ import { requireUser } from './auth.js';
 import * as settings from './settings.js';
 import { take } from './uploads.js';
 import { guessFromName } from './inbox.js';
+import { db } from './db.js';
 
 const decode = (s) => String(s ?? '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
 const year = (v) => Number((String(v ?? '').match(/\b(1[89]\d\d|20\d\d)\b/) || [])[1]) || undefined;
@@ -69,6 +70,7 @@ const fits = (want, title, artist, duration) => {
 const SEARCHES = [
   {
     name: 'Deezer',
+    key: 'deezer',
     find: async (w) => {
       const r = await getJson(`https://api.deezer.com/search?q=${encodeURIComponent(`artist:"${w.artist || ''}" track:"${w.title}"`)}&limit=8`);
       const ok = (r.data || []).filter((x) => fits(w, x.title, x.artist?.name, x.duration));
@@ -79,6 +81,7 @@ const SEARCHES = [
   },
   {
     name: 'Apple Music',
+    key: 'appleMusic',
     find: async (w) => {
       const r = await getJson(`https://itunes.apple.com/search?term=${encodeURIComponent(`${w.artist || ''} ${w.title}`)}&entity=song&limit=10`);
       const x = (r.results || []).find((i) => fits(w, i.trackName, i.artistName, i.trackTimeMillis / 1000));
@@ -268,7 +271,18 @@ export function register(app) {
       const lib = await import('./library/index.js');
       const { getProfile, canUse } = await import('./services/index.js');
       const tp = req.body.track?.pid ? getProfile(String(req.body.track.pid)) : null;
-      const track = tp && canUse(req.user, tp) ? lib.byId(tp.id, req.body.track.id) : null;
+      let track = tp && canUse(req.user, tp) ? lib.byId(tp.id, req.body.track.id) : null;
+      // …or a song still waiting in Check & import.
+      let inboxFile = null;
+      if (!track && req.body.inbox) {
+        const row = db.prepare('SELECT * FROM inbox WHERE id = ?').get(String(req.body.inbox));
+        if (!row) throw httpError(404, 'That song is no longer waiting');
+        const m = JSON.parse(row.meta || '{}').tags || {};
+        track = { ...m, duration: JSON.parse(row.info || '{}').duration, filename: row.original_name };
+        inboxFile = row.file;
+      }
+      const cfg = settings.get('lookup');
+      const wantRecognize = req.body.recognize ?? cfg.recognize;
       const online = settings.online();
       if (!urls.length && !upload && !track) throw httpError(400, 'Paste a link or pick a file');
       if (!online && urls.length) throw httpError(400, 'Privacy mode is on, so nothing is looked up online');
@@ -306,21 +320,45 @@ export function register(app) {
       // What we know so far, to search with.
       const first = merge(sources).fields;
       // The length from your links first (the file may be something else, e.g. before replacing its audio).
-      const want = { title: first.title || track?.title, artist: first.artist || track?.artist, album: first.album || track?.album, duration: sources.find((s) => s.data.duration)?.data.duration || track?.duration, isrc: first.isrc || track?.isrc };
+      // What was typed into the search boxes beats everything we guessed.
+      const typed = req.body.query || {};
+      const want = { title: String(typed.title || '').trim() || first.title || track?.title, artist: String(typed.artist || '').trim() || first.artist || track?.artist, album: String(typed.album || '').trim() || first.album || track?.album, duration: sources.find((s) => s.data.duration)?.data.duration || track?.duration, isrc: first.isrc || track?.isrc };
       const enrich = await import('./enrich.js');
 
       // 2. Found by name, by ourselves.
       if (online && want.title) {
         await Promise.all(
-          SEARCHES.filter((x) => !sources.some((s) => s.kind === x.name)).map(async (x) => {
+          SEARCHES.filter((x) => cfg[x.key] !== false && !sources.some((s) => s.kind === x.name)).map(async (x) => {
             const data = await x.find(want).catch(() => null);
             if (data) sources.push({ label: x.name, kind: x.name, data, auto: true });
           }),
         );
       }
 
+      // 2b. Listening to the song itself (only when asked for: it sends a short clip to the services you turned on).
+      const file = inboxFile || (track && tp?.local_path ? lib.absPath(tp, track.path) : null);
+      const recognised = [];
+      if (online && wantRecognize && file) {
+        try {
+          const { recognize, tagsFrom } = await import('./recognize.js');
+          const r = await recognize(file, undefined, {});
+          for (const e of r.errors) say(e.provider, e.error);
+          for (const c of r.candidates.filter((x) => x.score >= 60).slice(0, 3)) {
+            recognised.push(c);
+            sources.push({ label: `Recognized (${c.provider === 'acoustid' ? 'AcoustID' : c.provider === 'audd' ? 'AudD' : 'Shazam'})`, kind: 'sound', auto: true, url: c.links?.musicbrainz, data: { ...tagsFrom(c), duration: c.duration } });
+          }
+        } catch (e) {
+          say('Recognize', e.message);
+        }
+      }
+      // Search again with what listening found when the name alone gave nothing.
+      if (recognised[0] && !sources.some((s) => s.kind !== 'sound' && s.data.title)) {
+        want.title = recognised[0].title;
+        want.artist = recognised[0].artist;
+      }
+
       // 3. MusicBrainz, everything it has.
-      if (online && settings.online('musicbrainz')) {
+      if (online && cfg.musicbrainz && settings.online('musicbrainz')) {
         try {
           const isrcs = [...new Set(sources.flatMap((s) => [].concat(s.data.isrc || [])).concat(want.isrc || []))];
           const id = sources.find((s) => s.mbid)?.mbid || (await enrich.findRecording({ ...want, isrc: isrcs }))?.id;
@@ -338,9 +376,9 @@ export function register(app) {
 
       // 4. BPM and key from the sound, when nobody knows them.
       let merged = merge(sources);
-      if (track && (!merged.fields.bpm || !merged.fields.key) && tp.local_path) {
+      if (track && cfg.measure && (!merged.fields.bpm || !merged.fields.key) && file) {
         try {
-          const a = await enrich.analyze(lib.absPath(tp, track.path), { duration: track.duration });
+          const a = await enrich.analyze(file, { duration: track.duration });
           sources.push({ label: 'measured from the sound', kind: 'sound', auto: true, data: clean({ bpm: merged.fields.bpm ? undefined : a.bpm, key: a.key }), note: `key ${a.key} (${a.camelot})` });
           merged = merge(sources);
         } catch (e) {
@@ -350,7 +388,7 @@ export function register(app) {
 
       // 5. Lyrics to look at (never used without you choosing them).
       let lyrics = null;
-      if (online && (merged.fields.title || want.title)) {
+      if (online && cfg.lyrics && settings.online('lyrics') && (merged.fields.title || want.title)) {
         try {
           const { search } = await import('./lyrics.js');
           const list = (await search({ title: merged.fields.title || want.title, artist: merged.fields.artist || want.artist, album: merged.fields.album || want.album, duration: want.duration })).filter((r) => !r.error && r.text);
@@ -364,6 +402,8 @@ export function register(app) {
         custom,
         lyrics,
         current: track ? Object.fromEntries(Object.keys(merged.fields).map((k) => [k, track[k] ?? null])) : null,
+        // The first link you gave us (else the page of the best database match) is kept as the song's Source link.
+        link: cfg.saveLinks ? sources.find((s) => !s.auto && s.url)?.url || sources.find((s) => s.url)?.url || null : null,
         sources: sources.map(({ label, url, data, auto }) => ({ label, url, auto: Boolean(auto), fields: Object.keys(data).filter((k) => !SKIP.has(k)).length })),
         errors,
       };

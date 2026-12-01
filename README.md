@@ -55,7 +55,7 @@ Needs Node 22+ and FFmpeg. Optional: spotDL (Spotify links), yt-dlp (YouTube and
 **Listen**
 - A player built in: queue, shuffle that really shuffles, crossfade, speed, A–B loop, sleep timer, 10-band equalizer, loudness leveller, synced (also word-by-word) lyrics, visualizer, bookmarks, a trash bin for songs you never want to hear, media keys.
 - Plays through your server like any other app (plays are counted), or straight from the files when there is no server or it’s down. Songs that can’t play are retried and then skipped.
-- Animated covers, made from music videos, like Spotify’s Canvas.
+- Animated covers, like Spotify’s Canvas: made from a music video, or from any video, GIF or link you choose, with a live preview of the loop. Editable on every song and while importing.
 - Quick play: one click for shuffle-all, recently added, favorites, or anything you pin (an artist, a genre, a playlist).
 
 **Manage**
@@ -63,17 +63,27 @@ Needs Node 22+ and FFmpeg. Optional: spotDL (Spotify links), yt-dlp (YouTube and
 - A command line for your library: `replace artist " & " " / "`, `set genre = Phonk where artist:kordhell`, `case title title`, `parse "{track} - {title}"`, `organize`. Every command shows what would change first.
 - Files sorted as `Artist/Album/01 - Title` (or any layout you like), with artist separators (`" / "` by default), names that are never split (“Simon & Garfunkel”), and a `!Misc` folder for unknown songs if you want one.
 - Covers (upload, link, paste, a frame of a video) with an image editor. Animated GIFs stay animated, even after editing. Lyrics editor with tap-to-sync and lookups. Audio editor: trim, cut, fades, loudness, speed, pitch, EQ, nightcore, slowed + reverb and more, with restore points for every change.
+- Importing never makes duplicates: a song that is already in the library is detected while importing (same audio, or same name, artist and length) and merged (the better copy stays, missing details are filled in, the other copy goes to the trash), skipped, or kept as well, as you choose. Works for whole albums and playlists.
 - Duplicates: identical audio is found even when the tags differ. Look-alikes can be played side by side before you choose which one stays.
 - **Fill in everything**: paste any links (Spotify, YouTube, Deezer, Apple Music, MusicBrainz, Bandcamp …), drop a file, or nothing at all. It merges what they say, adds what it finds by itself (MusicBrainz in depth: people, label, catalog number, barcode, track and disc counts, every id; Deezer; Apple Music), measures BPM and key from the sound, offers covers and lyrics to look at first, and lets you choose where sources disagree. Recognizing songs from their sound uses AcoustID, with unofficial Shazam as an option.
 - Replace a song’s audio (a file or any link) and keep its tags, cover and lyrics.
 - Smart playlists (Navidrome rules) with a visual editor and a live preview.
 
 **Add**
-- Paste Spotify, YouTube Music, YouTube, SoundCloud, Bandcamp … links, or `youtube-link|spotify-link` for YouTube’s audio with Spotify’s names and cover.
+- One drop area and one text field take whatever you have: links (Spotify, YouTube Music, YouTube, SoundCloud, Bandcamp … or `youtube-link|spotify-link` for YouTube’s audio with Spotify’s names and cover), a song name, a link to a file, a web page (its audio and video are picked out when no downloader knows the site), files, folders, archives, or, for admins, a folder path on the server.
 - Drop files, whole folders or archives (zip, rar, 7z, tar, also archives inside archives). Big files upload in parts and resume.
 - Paste a link anywhere in the app to get it, drop files anywhere to upload them, or share a link to the installed app from your phone.
 - Add a folder and leave the files where they are; take songs out of the app without touching their files.
 - Everything waits for a quick check before it goes into your library, and you choose the format (MP3 by default, lossless stays lossless).
+
+**Links that make sense**
+- The path is the place (`/album/abc123/modal-soul`), the `?` is how the page looks (`/library?q=artist:nujabes`), `/@nujabes` finds an artist, and the `#` is what is going on in the page: `#now=l:42&t=1:23&queue=Kd3x9QpV2m` is the song that is playing, how far in, and your play queue saved on the server. The `#` part never goes to the server. Open such a link on another screen (logged in as the same person) and it picks up there, paused. A queue can only be opened by the person who made it. `#song=l:42` scrolls to a song and lights it up.
+- Right-click the player: “Copy a link to this moment”.
+
+**Looking after the library**
+- Optional, off by default: Settings → Library & naming → “Label songs as managed”. One `MANAGED_BY` tag with a link, how the song came in and when it was last edited. Switching it on shows what marking the existing library would cost; one click (or `> watermark off` in the command bar) takes the tag out of every song again.
+- Settings → Storage shows where the disk space goes, cleans out what can be made again, and tidies old logs, exports and restore points by itself.
+- Settings → Terminal (admins): the `mmm` command line in the browser.
 
 **Share and more**
 - Share songs, albums, artists, playlists and radio stations, publicly or with a key, with or without downloads, and with proper previews in Discord and chats. Navidrome’s own shares are listed too.
@@ -95,6 +105,10 @@ Optional, recommended. It runs inside Navidrome and:
 
 Install it with `mmm plugin` on the Navidrome machine, or download `master-music-manager.ndp` from the [releases](https://github.com/Master3307/master-music-manager/releases?q=plugin) into Navidrome’s plugin folder. Then follow Settings → Navidrome plugin in the app; it gives you a ready command.
 
+## Security
+
+The server answers every browser request with a strict Content-Security-Policy (the app runs only its own scripts), `nosniff`, a frame policy, a permissions policy and HSTS on https. Changes need the app’s own request header, which other sites cannot send. Login is rate limited, passwords are stored with scrypt, sessions are `HttpOnly` cookies. Every route needs a permission (anything not listed needs an admin), outgoing requests refuse addresses inside your network, and the browser terminal runs only a short list of `mmm` commands without a shell. Found something? Please open a private security advisory on GitHub.
+
 ## The command line
 
 ```text
@@ -106,9 +120,13 @@ mmm backup out.json   settings, accounts, playlists… (no music)
 mmm password <user>   new password for someone
 mmm open-login        turn "require logging in" off if you locked yourself out
 mmm doctor            check FFmpeg, spotDL, yt-dlp, permissions
+mmm tools [update]    helper programs and whether they have a newer version
+mmm duplicates        find duplicates in every library (--merge: merge identical ones)
 mmm service on|off    start with the computer
 mmm plugin            install the Navidrome plugin here
 ```
+
+Admins can run all of these (except the ones that would switch the server off) in the browser under Settings → Terminal, with `mmm` already typed.
 
 <details>
 <summary>Filter language</summary>

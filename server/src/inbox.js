@@ -16,10 +16,13 @@ import { targetPath, normalizeArtistTags, splitArtists, joinArtists } from './li
 import { uuid } from './lib/crypto.js';
 import { httpError, json, str, bool } from './lib/http.js';
 import { requireUser } from './auth.js';
-import { take } from './uploads.js';
+import { take, PLAYABLE } from './uploads.js';
 import { getProfile, canUse } from './services/index.js';
 import { safeFetch } from './lib/net.js';
 import { log } from './lib/log.js';
+import * as dupes from './library/duplicates.js';
+import { scanPage } from './scrape.js';
+import * as managed from './managed.js';
 
 const ARCHIVE = /\.(zip|rar|7z|tar|tgz|tbz2?|txz|tar\.(gz|bz2|xz|zst|lz4)|gz|bz2|xz|zst|iso|cab|lzh|arj|cpio|jar|apk)$/i;
 const MEDIA = new Set([...lib.MEDIA_EXT, ...lib.VIDEO_EXT, 'mid', 'midi', 'amr', '3ga', 'au', 'ra', 'ac3', 'dts', 'm4r', 'weba', 'spx']);
@@ -43,7 +46,7 @@ export function publicItem(r) {
     status: r.status,
     profileId: r.profile_id,
     duplicateOf: r.duplicate_of,
-    meta: { ...meta, cover: meta.cover ? { format: meta.cover.format, from: meta.cover.from } : null },
+    meta: { ...meta, cover: meta.cover ? { format: meta.cover.format, from: meta.cover.from } : null, canvas: meta.canvas ? { start: meta.canvas.start, length: meta.canvas.length, off: Boolean(meta.canvas.off), custom: Boolean(meta.canvas.file) } : null },
     info,
     createdAt: r.created_at,
     size: fileSize(r.file),
@@ -147,6 +150,38 @@ function findDuplicate(profileId, m, duration) {
   const artist = key(splitArtists(m.artist || '', settings.get('library'))[0]);
   return lib.all(profileId).find((t) => key(t.title) === title && (!artist || key(t.artist).includes(artist)) && (!duration || !t.duration || Math.abs(t.duration - duration) < 3)) || null;
 }
+
+/**
+ * Is this song already in the library? Looks at names, artist and length the way the Duplicates page does
+ * (versions like "remix" or "live" are not the same song). `hash` is the audio hash, when it is known.
+ */
+function findExisting(profileId, t, duration, { hash, index } = {}) {
+  const title = dupes.key(t.title);
+  if (!title) return null;
+  const pool = index ? index.get(title) || [] : lib.all(profileId).filter((x) => dupes.key(x.title) === title);
+  let best = null;
+  for (const c of pool) {
+    const r = dupes.similarity({ title: t.title, artist: t.artist, album: t.album, duration, audioHash: hash }, { ...c, audioHash: c.audioHash || undefined });
+    if (r.score >= 75 && (!best || r.score > best.score)) best = { track: c, score: r.score, exact: r.exact };
+  }
+  return best;
+}
+const titleIndex = (profileId) => {
+  const m = new Map();
+  for (const t of lib.all(profileId)) {
+    const k = dupes.key(t.title);
+    if (k) (m.get(k) || m.set(k, []).get(k)).push(t);
+  }
+  return m;
+};
+const LOSSLESS_CODECS = new Set(['flac', 'alac', 'wav', 'pcm_s16le', 'pcm_s24le', 'aiff', 'ape', 'wavpack', 'tta']);
+/** What the new copy would be worth next to the one in the library. */
+function newQuality(item, t) {
+  const codec = item.info.audio?.codec;
+  const lossless = LOSSLESS_CODECS.has(codec) || item.info.plan?.format === 'flac';
+  return dupes.quality({ lossless, bitrate: item.info.audio?.bitrate || item.info.bitrate, cover: Boolean(item.meta.cover || item.info.embeddedCover), filename: item.name, ...t });
+}
+const describeExisting = (c) => ({ id: c.id, title: c.title, artist: c.artist, album: c.album, duration: c.duration, bitrate: c.bitrate, ext: c.ext, lossless: c.lossless, size: c.size, path: c.path });
 
 async function fetchCover(id, url) {
   const r = await safeFetch(url, { maxBytes: 20 * 1024 * 1024 });
@@ -320,6 +355,9 @@ export function importItems(ids, { profileId, userId, overrides = {}, misc } = {
     `Importing ${ids.length} ${ids.length === 1 ? 'file' : 'files'} into ${profile.name}`,
     async (ctx) => {
       const done = [];
+      const merged = [];
+      const skipped = [];
+      const index = titleIndex(profile.id); // songs added earlier in this same import count too
       let i = 0;
       for (const id of ids) {
         ctx.check();
@@ -327,10 +365,14 @@ export function importItems(ids, { profileId, userId, overrides = {}, misc } = {
         if (!row || row.status === 'imported') continue;
         try {
           db.prepare("UPDATE inbox SET status = 'importing' WHERE id = ?").run(id);
-          const t = await importOne(row, profile, { ...overrides[id], misc }, ctx, (p) => ctx.progress((i + p) / ids.length));
+          const t = await importOne(row, profile, { ...overrides[id], misc }, ctx, (p) => ctx.progress((i + p) / ids.length), { userId, index });
           db.prepare("UPDATE inbox SET status = 'imported' WHERE id = ?").run(id);
           fs.rmSync(path.dirname(row.file), { recursive: true, force: true });
           db.prepare('DELETE FROM inbox WHERE id = ?').run(id);
+          // Songs added earlier in this same import count as "already there" for the ones after them.
+          if (t?.id && (!t.outcome || t.kept === 'new') && dupes.key(t.title)) (index.get(dupes.key(t.title)) || index.set(dupes.key(t.title), []).get(dupes.key(t.title))).push(t);
+          if (t?.outcome === 'skipped') skipped.push({ id, title: t.title, artist: t.artist });
+          else if (t?.outcome === 'merged') merged.push({ id, title: t.title, artist: t.artist, kept: t.kept });
           done.push({ id, track: t?.id, path: t?.path });
         } catch (e) {
           db.prepare("UPDATE inbox SET status = 'failed', info = json_set(info, '$.error', ?) WHERE id = ?").run(e.message, id);
@@ -340,13 +382,13 @@ export function importItems(ids, { profileId, userId, overrides = {}, misc } = {
       }
       lib.touchService(profile);
       audit(userId, 'inbox.import', { profile: profile.id, count: done.length });
-      return { imported: done };
+      return { imported: done, merged, skipped };
     },
     { userId },
   );
 }
 
-async function importOne(row, profile, override, ctx, onProgress) {
+async function importOne(row, profile, override, ctx, onProgress, { userId, index } = {}) {
   const conv = settings.get('convert');
   const lc = settings.get('library');
   const meta = JSON.parse(row.meta);
@@ -375,10 +417,41 @@ async function importOne(row, profile, override, ctx, onProgress) {
   const noSplit = override?.noSplit ?? meta.noSplit;
   const fixes = normalizeArtistTags(t, lc, { noSplit });
   Object.assign(t, fixes);
-  if (!t.album && t.title) t.album = t.title; // singles: album = title
-  const edit = { tags: t, custom: meta.custom, lyrics: meta.lyrics?.length ? meta.lyrics : undefined, cover };
+  const noAlbum = !t.album;
+  if (noAlbum && t.title) t.album = t.title; // singles: album = title
+  const edit = { tags: t, custom: { ...meta.custom, ...(managed.enabled() ? { [managed.TAG]: managed.forImport(row.source) } : {}) }, lyrics: meta.lyrics?.length ? meta.lyrics : undefined, cover };
   if (!edit.lyrics) delete edit.lyrics;
   await tags.write(out, edit);
+  // Already in the library? Decide before anything is copied.
+  const policy = override?.dup || lc.onDuplicate || 'merge';
+  let mergeInto = null;
+  if (policy !== 'keepBoth') {
+    const hash = await dupes.audioHash(out).catch(() => null);
+    const hit = findExisting(profile.id, t, info.duration, { hash, index });
+    if (hit) {
+      const existing = hit.track;
+      if (policy === 'skip') {
+        ctx.log(`  already in your library as ${existing.path}, skipped`);
+        return { outcome: 'skipped', title: t.title, artist: t.artist, ...existing };
+      }
+      if (hit.exact || newQuality({ info, meta, name: row.original_name }, t) <= dupes.quality(existing)) {
+        // The copy in the library is as good or better: it only gets what it lacks (details, a cover).
+        const filled = await dupes.fillFrom(profile, existing, [t], { userId, label: 'Before filling in from an import' });
+        if (cover && !existing.cover) await lib.applyEdit(profile, lib.byId(profile.id, existing.id), { cover, label: 'Before adding a cover' }, { organize: false, userId });
+        ctx.log(`  already in your library as ${existing.path}: kept that copy${filled.length ? `, filled in ${filled.join(', ')}` : ''}`);
+        return { outcome: 'merged', title: t.title, artist: t.artist, kept: 'library', ...existing };
+      }
+      // The new copy is better: it goes in with whatever the old one knew that it doesn't, and the old one goes to the trash.
+      if (noAlbum) delete t.album; // the copy in the library knows the real album
+      const fill = dupes.missingFrom(t, [existing]);
+      if (noAlbum && !fill.album && t.title) fill.album = t.title;
+      if (Object.keys(fill).length) {
+        await tags.write(out, { tags: fill });
+        Object.assign(t, fill);
+      }
+      mergeInto = existing;
+    }
+  }
   // Where it goes.
   const unknown = !t.title && !t.artist;
   const useMisc = unknown && (override?.misc ?? lc.misc.enabled);
@@ -410,11 +483,13 @@ async function importOne(row, profile, override, ctx, onProgress) {
     fs.mkdirSync(path.dirname(keep), { recursive: true });
     await fsp.copyFile(row.file, keep);
   }
-  // Animated cover from music videos.
-  if (info.video && conv.animatedCovers && (override?.animated ?? true)) {
+  // Animated cover: from the music video, or from the clip somebody chose for it.
+  const cv = meta.canvas;
+  const clip = cv?.file && fs.existsSync(cv.file) ? cv.file : info.video ? row.file : null;
+  if (clip && !cv?.off && conv.animatedCovers && (override?.animated ?? true)) {
     try {
       const canvasDir = path.join(path.dirname(dest), '.canvas', path.basename(dest).replace(/\.[^.]+$/, ''));
-      const r = await ff.animatedCover(row.file, canvasDir, { seconds: conv.canvasSeconds || 8, start: override?.canvasStart, ctx });
+      const r = await ff.animatedCover(clip, canvasDir, { seconds: cv?.length || conv.canvasSeconds || 8, start: cv?.start ?? override?.canvasStart, ctx, allowGif: true });
       if (r) ctx.log(`  animated cover made (${r.length.toFixed(1)} s from ${r.from.toFixed(1)} s)`);
     } catch (e) {
       ctx.log(`  no animated cover: ${e.message.split('|')[0]}`);
@@ -423,7 +498,45 @@ async function importOne(row, profile, override, ctx, onProgress) {
   onProgress(1);
   const track = await lib.rescanFile(profile, rel);
   if (noSplit) db.prepare('UPDATE tracks SET no_split = 1 WHERE id = ?').run(track.id);
+  if (mergeInto && lib.byId(profile.id, mergeInto.id)) {
+    await dupes.merge(profile, { keep: track.id, remove: [mergeInto.id], userId });
+    ctx.log(`  better than ${mergeInto.path}: that copy went to the trash (Library → Trash)`);
+    return { ...track, outcome: 'merged', kept: 'new', title: t.title, artist: t.artist };
+  }
   return track;
+}
+
+/**
+ * Take the audio and video files a web page links to or embeds (see scrape.js) into the inbox.
+ * `found` is what scanPage returned. Files are fetched one after the other.
+ */
+export function fromPage(found, { url, profileId, userId }) {
+  const host = new URL(url).hostname.replace(/^www\./, '');
+  return jobs.start(
+    'ingest',
+    `Reading ${host}`,
+    async (ctx) => {
+      const items = found.items.slice(0, 40);
+      ctx.log(`Found ${items.length} ${items.length === 1 ? 'file' : 'files'} on the page`);
+      let count = 0;
+      for (const [i, it] of items.entries()) {
+        ctx.check();
+        ctx.progress(i / items.length, `${it.name} (${i + 1} of ${items.length})`);
+        try {
+          const r = await safeFetch(it.url, { maxBytes: 1.5 * 1024 ** 3, timeout: 600_000 });
+          const tmp = path.join(PATHS.uploads, uuid());
+          fs.writeFileSync(tmp, r.body);
+          await jobs.wait(await receive(tmp, { name: r.name || it.name, source: 'page', sourceUrl: url, profileId, userId }));
+          count++;
+        } catch (e) {
+          ctx.log(`✗ ${it.name}: ${e.message}`);
+        }
+      }
+      if (!count) throw new Error('None of the files on that page could be fetched. Open the details to see why.');
+      return { count };
+    },
+    { userId },
+  );
 }
 
 export function register(app) {
@@ -440,7 +553,21 @@ export function register(app) {
   app.get(
     '/api/inbox',
     requireUser,
-    json(() => db.prepare('SELECT * FROM inbox ORDER BY created_at DESC LIMIT 2000').all().map(publicItem)),
+    json((req) => {
+      const items = db.prepare('SELECT * FROM inbox ORDER BY created_at DESC LIMIT 2000').all().map(publicItem);
+      // With a target library, say which songs are already in it (and which copy is better).
+      const profile = req.query.profile ? getProfile(String(req.query.profile)) : null;
+      if (!profile?.local_path || !canUse(req.user, profile)) return items;
+      const index = titleIndex(profile.id);
+      return items.map((it) => {
+        if (it.status === 'imported' || !it.meta.tags.title) return it;
+        const hit = findExisting(profile.id, it.meta.tags, it.info.duration, { index });
+        if (!hit) return it;
+        const mine = newQuality(it, it.meta.tags);
+        const theirs = dupes.quality(hit.track);
+        return { ...it, existing: { ...describeExisting(hit.track), score: hit.score, exact: hit.exact, better: Math.abs(mine - theirs) < 15 ? 'same' : mine > theirs ? 'new' : 'existing' } };
+      });
+    }),
   );
 
   app.patch(
@@ -458,6 +585,43 @@ export function register(app) {
       return publicItem(db.prepare('SELECT * FROM inbox WHERE id = ?').get(row.id));
     }),
   );
+
+  // The animated cover of a waiting song: which part of its video to use, a different clip, or none.
+  app.put(
+    '/api/inbox/:id/canvas',
+    requireUser,
+    json((req) => {
+      const row = db.prepare('SELECT * FROM inbox WHERE id = ?').get(req.params.id);
+      if (!row) throw httpError(404, 'Not in the inbox');
+      const meta = JSON.parse(row.meta);
+      const cv = { ...(meta.canvas || {}) };
+      if (req.body.off !== undefined) cv.off = bool(req.body.off);
+      if (req.body.start !== undefined) cv.start = Math.max(0, Number(req.body.start) || 0);
+      if (req.body.length !== undefined) cv.length = Math.min(12, Math.max(2, Number(req.body.length) || 8));
+      if (req.body.uploadId) {
+        const up = take(str(req.body.uploadId, 64), req.user.id);
+        const ext = path.extname(up.name).slice(1).toLowerCase();
+        const file = path.join(path.dirname(row.file), `canvas-source.${PLAYABLE.has(ext) ? ext : 'mp4'}`);
+        fs.renameSync(up.file, file);
+        if (path.basename(path.dirname(up.file)).startsWith('clip-')) fs.rmSync(path.dirname(up.file), { recursive: true, force: true });
+        cv.file = file;
+        cv.off = false;
+      }
+      meta.canvas = cv;
+      db.prepare('UPDATE inbox SET meta = ? WHERE id = ?').run(JSON.stringify(meta), row.id);
+      return publicItem(db.prepare('SELECT * FROM inbox WHERE id = ?').get(row.id));
+    }),
+  );
+  // The video a waiting song carries (or the clip chosen for it), to pick the part to use.
+  app.get('/api/inbox/:id/video', requireUser, (req, res, next) => {
+    const row = db.prepare('SELECT * FROM inbox WHERE id = ?').get(req.params.id);
+    if (!row) return next(httpError(404, 'Not in the inbox'));
+    const cv = JSON.parse(row.meta).canvas;
+    const f = cv?.file && fs.existsSync(cv.file) ? cv.file : JSON.parse(row.info).video ? row.file : null;
+    if (!f) return next(httpError(404, 'No video'));
+    const ext = path.extname(f).slice(1).toLowerCase();
+    res.type(PLAYABLE.has(ext) ? ext : 'application/octet-stream').sendFile(f, { acceptRanges: true, headers: { 'Cache-Control': 'private, no-store', 'Content-Disposition': 'inline' } });
+  });
 
   // Same edit for many inbox items at once.
   app.post(
@@ -560,6 +724,11 @@ export function register(app) {
       if (!settings.online()) throw httpError(403, 'Privacy mode is on: downloads from the internet are off');
       const url = str(req.body.url, 2000);
       const r = await safeFetch(url, { maxBytes: 2 * 1024 ** 3, timeout: 600_000 });
+      // A web page, not a file: look through it for audio and video instead of refusing it.
+      if (/html/i.test(r.type || '')) {
+        const found = await scanPage(r.url, r.body.toString('utf8'));
+        return { job: fromPage(found, { url: r.url, profileId: req.body.profileId, userId: req.user.id }), found: found.items.length };
+      }
       const tmp = path.join(PATHS.uploads, uuid());
       fs.writeFileSync(tmp, r.body);
       return { job: receive(tmp, { name: r.name, source: 'url', sourceUrl: url, profileId: req.body.profileId, userId: req.user.id }) };

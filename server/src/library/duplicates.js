@@ -10,7 +10,7 @@ import * as jobs from '../jobs.js';
 import { db, audit } from '../db.js';
 import { splitArtists } from './naming.js';
 
-const key = (s) =>
+export const key = (s) =>
   String(s || '')
     .toLowerCase()
     .normalize('NFKD')
@@ -181,19 +181,35 @@ function group(list, kind, audioHash) {
 /**
  * Merge: keep one file, optionally fill its empty tags from the others, move the rest to the trash.
  */
+const NOT_TAGS = ['id', 'path', 'filename', 'folder', 'ext', 'size', 'mtime', 'modified', 'added', 'hash', 'duration', 'bitrate', 'samplerate', 'channels', 'bits', 'codec', 'container', 'lossless', 'cover', 'haslyrics', 'nosplit', 'remoteId', 'online', 'profileId', 'custom'];
+const blank = (v) => v == null || v === '' || (Array.isArray(v) && !v.length);
+
+/** The tags `keep` lacks that the other copies have (nothing it already has is replaced). */
+export function missingFrom(keep, others) {
+  const fill = {};
+  for (const o of others)
+    for (const [f, v] of Object.entries(o)) {
+      if (NOT_TAGS.includes(f) || f.startsWith('_')) continue;
+      if (blank(keep[f]) && !blank(v) && fill[f] === undefined) fill[f] = v;
+    }
+  return fill;
+}
+
+/** Write into `keep` the tags it lacks, taken from the other copies. */
+export async function fillFrom(profile, keep, others, { userId, label = 'Before merging duplicates' } = {}) {
+  const fill = missingFrom(keep, others);
+  if (Object.keys(fill).length) await lib.applyEdit(profile, keep, { tags: fill, label, skipSeparators: true }, { organize: false, userId });
+  return Object.keys(fill);
+}
+
+/**
+ * Merge: keep one file, optionally fill its empty tags from the others, move the rest to the trash.
+ */
 export async function merge(profile, { keep, remove, fillTags = true, userId }) {
   const k = lib.byId(profile.id, keep);
   if (!k) throw new Error('The copy to keep is gone');
   const others = remove.map((id) => lib.byId(profile.id, id)).filter(Boolean);
-  if (fillTags) {
-    const fill = {};
-    for (const o of others)
-      for (const [f, v] of Object.entries(o)) {
-        if (['id', 'path', 'filename', 'folder', 'ext', 'size', 'mtime', 'modified', 'added', 'hash', 'duration', 'bitrate', 'samplerate', 'channels', 'bits', 'codec', 'container', 'lossless', 'cover', 'haslyrics', 'nosplit', 'remoteId', 'online', 'profileId', 'custom'].includes(f)) continue;
-        if ((k[f] == null || k[f] === '' || (Array.isArray(k[f]) && !k[f].length)) && v != null && v !== '' && fill[f] === undefined) fill[f] = v;
-      }
-    if (Object.keys(fill).length) await lib.applyEdit(profile, k, { tags: fill, label: 'Before merging duplicates', skipSeparators: true }, { organize: false, userId });
-  }
+  if (fillTags) await fillFrom(profile, k, others, { userId });
   for (const o of others) lib.trash(profile, o, userId);
   audit(userId, 'duplicates.merge', { keep: k.path, removed: others.map((o) => o.path) });
   return { kept: keep, removed: others.length };

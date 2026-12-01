@@ -27,6 +27,25 @@ export const DEFAULTS = {
     shazam: false,
     auddKey: '', // AudD: commercial API with a small free tier
   },
+  // What "Fill in details" looks up, and where. Each source can be switched off on its own.
+  lookup: {
+    deezer: true,
+    appleMusic: true,
+    musicbrainz: true,
+    lyrics: true,
+    measure: true, // BPM and key, measured from the sound
+    radioBrowser: true, // find radio stations by name (radio-browser.info)
+    recognize: false, // also listen to the song itself (AcoustID, Shazam, AudD)
+    saveLinks: true, // keep the link a song came from in its Source link tag
+    autoFillScore: 85, // the "Fill all confident matches" button in Check & import uses matches at or above this
+  },
+  // How long things are kept. 0 means never delete by itself. A tidy-up runs a few times a day.
+  storage: {
+    logDays: 30, // app logs and the logs of finished jobs
+    exportDays: 7, // finished exports and backups waiting to be downloaded
+    trashDays: 0, // songs taken out of the library (they can be put back until then)
+    restorePointDays: 0, // copies from before edits (the last 5 per song are kept anyway)
+  },
   instance: { id: '', name: '' },
   library: {
     // Artist/Album/NN - Title, the layout spotify-dl already uses.
@@ -42,6 +61,11 @@ export const DEFAULTS = {
     autoOrganize: true,
     illegalChars: 'replace', // replace | remove
     maxPathPart: 120,
+    // What to do when an imported song is already in the library: merge (keep the better copy, fill in what
+    // the other lacks, the other goes to the trash), skip (leave the library as it is), or keepBoth.
+    onDuplicate: 'merge',
+    // Off by default. On: songs imported or edited here get one MANAGED_BY tag (see managed.js) saying so, with a link.
+    managedTag: false,
     rescanAfterChanges: true,
     diskMode: 'auto', // auto | hdd | ssd: how hard to read the music disk
     playlistsFolder: 'Playlists',
@@ -70,7 +94,7 @@ export const DEFAULTS = {
     extraArgs: '',
   },
   duplicates: { autoMergeExact: false, durationTolerance: 3, ignoreFeat: true },
-  player: { crossfade: 0, gapless: true, replayGain: 'off', scrobble: true, scrobbleAt: 50, visualizer: true, canvas: true },
+  player: { crossfade: 0, gapless: true, replayGain: 'off', scrobble: true, scrobbleAt: 50, visualizer: true, mergeLyricsViz: false, canvas: true },
   appearance: {
     mode: 'system', // light | dark | system
     simple: false, // the simple player: hides the tools

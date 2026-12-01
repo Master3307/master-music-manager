@@ -56,6 +56,8 @@ export async function probe(file) {
       bitrate: audio.bit_rate ? Math.round(audio.bit_rate / 1000) : null,
       bits: audio.bits_per_raw_sample ? Number(audio.bits_per_raw_sample) : null,
     },
+    // A GIF is a picture format to FFmpeg, but as an animated cover it is a perfectly good clip.
+    gif: streams.some((x) => x.codec_type === 'video' && x.codec_name === 'gif'),
     video: video && { codec: video.codec_name, width: video.width, height: video.height, fps: video.avg_frame_rate },
     hasCover: pics.length > 0,
   };
@@ -158,9 +160,9 @@ export async function stillFrame(input, { at, size = 1200 } = {}) {
  * a short, silent, seamless square loop. We write an H.264 MP4 (small, smooth)
  * and an animated WebP (works as a plain <img>).
  */
-export async function animatedCover(input, outDir, { seconds = 8, size = 720, start, ctx } = {}) {
+export async function animatedCover(input, outDir, { seconds = 8, size = 720, start, ctx, allowGif = false } = {}) {
   const info = await probe(input);
-  if (!info.video) return null;
+  if (!info.video && !(allowGif && info.gif)) return null;
   const dur = info.duration || seconds;
   const from = start ?? Math.max(0, Math.min(dur * 0.3, dur - seconds - 1));
   const len = Math.min(seconds, Math.max(2, dur - from));

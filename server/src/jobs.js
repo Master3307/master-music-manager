@@ -177,12 +177,28 @@ export function cancel(id) {
   return Boolean(r || i >= 0);
 }
 
-export function clearFinished() {
-  const ids = db.prepare("SELECT id FROM jobs WHERE status IN ('done','failed','cancelled')").all().map((r) => r.id);
-  for (const id of ids) fs.rmSync(logFile(id), { force: true });
-  db.prepare("DELETE FROM jobs WHERE status IN ('done','failed','cancelled')").run();
-  emit({ type: 'cleared' });
+const FINISHED = "status IN ('done','failed','cancelled')";
+
+/** Forget finished jobs (and their logs): everybody's, or only those of `userId`, or only those finished before `before`. */
+export function clearFinished({ userId, before } = {}) {
+  const where = [FINISHED, userId ? 'user_id = @userId' : '', before ? 'finished_at < @before' : ''].filter(Boolean).join(' AND ');
+  const ids = db.prepare(`SELECT id FROM jobs WHERE ${where}`).all({ ...(userId ? { userId } : {}), ...(before ? { before } : {}) }).map((r) => r.id);
+  for (const id of ids) {
+    fs.rmSync(logFile(id), { force: true });
+    db.prepare('DELETE FROM jobs WHERE id = ?').run(id);
+  }
+  emit({ type: 'cleared', ids });
   return ids.length;
+}
+
+/** Forget one finished job. */
+export function remove(id) {
+  const r = row(id);
+  if (!r || !['done', 'failed', 'cancelled'].includes(r.status)) return false;
+  fs.rmSync(logFile(id), { force: true });
+  db.prepare('DELETE FROM jobs WHERE id = ?').run(id);
+  emit({ type: 'cleared', ids: [id] });
+  return true;
 }
 
 // Jobs that were running when the process stopped can't resume.

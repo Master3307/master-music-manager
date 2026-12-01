@@ -88,6 +88,8 @@ const commands = {
   ${c.acc('mmm open-login')}        turn "require logging in" off (if you locked yourself out)
   ${c.acc('mmm setup-code')}        the code for creating the first admin through the internet
   ${c.acc('mmm doctor')}            check FFmpeg, spotDL, yt-dlp, permissions, port
+  ${c.acc('mmm tools')} [update]    helper programs: what is installed, what has a newer version (update: install them)
+  ${c.acc('mmm duplicates')} [--merge]  find duplicate songs in every library (--merge: merge the identical ones)
   ${c.acc('mmm service')} on|off    start with the computer (systemd)
   ${c.acc('mmm setup')}             the terminal setup (port, folders, service)
   ${c.acc('mmm plugin')}            install, connect and enable the Navidrome plugin on this machine
@@ -220,6 +222,42 @@ const commands = {
     }
     const h = await running();
     check(`Running on port ${PORT}`, Boolean(h), 'mmm start');
+  },
+  async tools() {
+    const names = { spotdl: 'spotDL', ytdlp: 'yt-dlp', ffmpeg: 'FFmpeg', fpcalc: 'Chromaprint (fpcalc)', shazamio: 'Shazam (unofficial)' };
+    const [t, u] = await Promise.all([api('downloads/tools'), api('downloads/tools/updates').catch(() => ({ tools: {} }))]);
+    if (u.offline) console.log(c.dim('Privacy mode is on: newer versions are not looked up.'));
+    const old = [];
+    for (const [k, v] of Object.entries(t)) {
+      const up = u.tools?.[k];
+      const state = !v.path ? c.bad('not installed') : up?.outdated ? c.acc(`newer: ${up.latest}`) : up?.error ? c.dim('couldn’t check') : up ? c.ok('up to date') : '';
+      console.log(`${v.path ? c.ok('✓') : c.bad('✗')} ${(names[k] || k).padEnd(22)} ${String(v.version || '').padEnd(14)} ${state}`);
+      if (up?.outdated) old.push(k);
+    }
+    if (args[0] === 'update') {
+      if (!old.length) return console.log(c.ok('Nothing to update.'));
+      for (const k of old) {
+        console.log(c.b(`Updating ${names[k] || k}…`));
+        await waitJob((await api(`downloads/tools/${k}/update`, { method: 'POST' })).job);
+      }
+    } else if (old.length) console.log(c.dim('Update them with: mmm tools update'));
+  },
+  async duplicates() {
+    const merge = flag('--merge');
+    for (const p of (await api('profiles')).filter((x) => x.localPath)) {
+      console.log(c.b(`${p.name}`));
+      if (flag('--scan')) await waitJob((await api(`p/${p.id}/duplicates/scan`, { method: 'POST', body: { autoMerge: false } })).job);
+      const groups = await api(`p/${p.id}/duplicates`);
+      const exact = groups.filter((g) => g.kind === 'exact');
+      const likely = groups.length - exact.length;
+      console.log(`  ${exact.length} identical, ${likely} that look alike`);
+      for (const g of groups.slice(0, 15)) console.log(`  ${g.kind === 'exact' ? c.ok('=') : c.dim('≈')} ${g.tracks[0].artist} – ${g.tracks[0].title} ${c.dim(`(${g.tracks.length} copies, ${g.score}%)`)}`);
+      if (groups.length > 15) console.log(c.dim(`  … and ${groups.length - 15} more`));
+      if (merge) {
+        for (const g of exact) await api(`p/${p.id}/merge`, { method: 'POST', body: { keep: g.keep, remove: g.tracks.filter((t) => t.id !== g.keep).map((t) => t.id), fillTags: true, confirm: true } });
+        console.log(exact.length ? c.ok(`  Merged ${exact.length} identical groups; the other copies are in the trash and can be put back.`) : c.dim('  Nothing identical to merge.'));
+      } else if (exact.length) console.log(c.dim('  Merge the identical ones with: mmm duplicates --merge'));
+    }
   },
   async service() {
     const on = (args[0] || 'on') !== 'off';

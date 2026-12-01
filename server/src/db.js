@@ -102,6 +102,16 @@ CREATE TABLE IF NOT EXISTS inbox (
   created_at INTEGER NOT NULL
 );
 
+-- The play queue kept for a person, so a link (…#queue=ID) can pick it up on another screen. Only its owner can read it.
+CREATE TABLE IF NOT EXISTS play_queues (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  items TEXT NOT NULL,
+  idx INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS play_queues_user ON play_queues (user_id, updated_at);
+
 CREATE TABLE IF NOT EXISTS restore_points (
   id TEXT PRIMARY KEY,
   profile_id TEXT NOT NULL,

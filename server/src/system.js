@@ -279,7 +279,13 @@ export function register(app) {
   app.get('/api/jobs/:id', requireUser, json((req) => ({ ...jobs.get(req.params.id), log: jobs.readLog(req.params.id, { tail: Number(req.query.tail) || 400_000 }) })));
   app.get('/api/jobs/:id/log', requireUser, (req, res) => res.type('text/plain').attachment(`job-${req.params.id}.log`).send(jobs.readLog(req.params.id)));
   app.post('/api/jobs/:id/cancel', requireUser, json((req) => ({ ok: jobs.cancel(req.params.id) })));
-  app.delete('/api/jobs', requireUser, json(() => ({ removed: jobs.clearFinished() })));
+  // Clearing the activity list: everyone's finished jobs for an admin, only your own for anybody else.
+  app.delete('/api/jobs', requireUser, json((req) => ({ removed: jobs.clearFinished(req.user.role === 'admin' ? {} : { userId: req.user.id }) })));
+  app.delete('/api/jobs/:id', requireUser, json((req) => {
+    const j = jobs.get(req.params.id);
+    if (j && req.user.role !== 'admin' && j.user_id !== req.user.id) throw httpError(403, 'That one isn’t yours');
+    return { ok: jobs.remove(req.params.id) };
+  }));
   // The same events over a WebSocket: browsers don't count an open WebSocket
   // as "the page is still loading" (they do for EventSource). index.js hands
   // upgrade requests to the app, so login and roles apply as for any route.
@@ -364,6 +370,17 @@ export function register(app) {
     z.append(JSON.stringify({ version: VERSION, node: process.version, os: `${os.type()} ${os.release()}`, at: new Date().toISOString() }, null, 2), { name: 'about.json' });
     await z.finalize();
   });
+  // Delete one log file (the running app log is emptied instead), or every log older than some days.
+  app.delete('/api/logs/file', requireAdmin, json((req) => {
+    const f = path.resolve(PATHS.logs, str(req.query.name, 500));
+    if (!f.startsWith(PATHS.logs + path.sep)) throw httpError(400, 'Bad path');
+    if (!fs.existsSync(f)) throw httpError(404, 'No such log');
+    const size = fs.statSync(f).size;
+    if (f === log.file) fs.truncateSync(f, 0);
+    else fs.rmSync(f, { force: true });
+    audit(req.user.id, 'logs.delete', { name: path.relative(PATHS.logs, f) });
+    return { freed: size };
+  }));
   app.delete('/api/logs', requireAdmin, json(() => {
     for (const f of fs.readdirSync(PATHS.jobs)) fs.rmSync(path.join(PATHS.jobs, f), { force: true });
     jobs.clearFinished();
