@@ -480,7 +480,7 @@ export function System() {
           <div className="details" style={{ padding: '12px 14px' }}>
             <b style={{ fontSize: 13 }}>What’s new since {u.version}</b>
             {!vs.data && !u.latest?.notes && <p className="faint" style={{ margin: '8px 0 0' }}>Loading what changed…</p>}
-            {(vs.data?.releases.filter((r) => r.relation === 'newer') || [{ version: u.latest.version, notes: u.latest.notes }]).map((r) => (
+            {(() => { const newer = vs.data?.releases.filter((r) => r.relation === 'newer') || []; return newer.length ? newer : [{ version: u.latest.version, notes: u.latest.notes, date: u.latest.date }]; })().map((r) => (
               <div key={r.version}><h4 style={{ margin: '10px 0 2px' }}>{r.version} <span className="faint" style={{ fontWeight: 400 }}>{date(r.date)}</span></h4><Changelog text={r.notes} skipTitle /></div>
             ))}
           </div>
