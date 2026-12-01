@@ -2,7 +2,7 @@
 // The label has to match the text on the page; it is how the setting is found and highlighted there.
 export const PAGES = {
   general: 'General', look: 'Look', profiles: 'Libraries', library: 'Library & naming', import: 'Import & formats', downloads: 'Downloads', lookup: 'Lookups',
-  player: 'Player', playerui: 'Player layout', midi: 'MIDI sounds', features: 'Features', sharing: 'Sharing', privacy: 'Privacy & online', account: 'Account & security', instances: 'Linked instances', sync: 'Keep in sync',
+  player: 'Player', playerui: 'Player layout', midi: 'MIDI sounds', features: 'Features', homelab: 'Homelab', sharing: 'Sharing', privacy: 'Privacy & online', account: 'Account & security', instances: 'Linked instances', sync: 'Keep in sync',
   plugin: 'Navidrome plugin', storage: 'Storage', backup: 'Backup', terminal: 'Terminal', logs: 'Logs', system: 'System & updates',
 };
 // Pages a person without admin rights can open.
@@ -86,6 +86,7 @@ export const INDEX = [
   E('player', 'Show lyrics and visualizer together', 'merge combine lyrics visualizer one tab'),
   E('player', 'Animated covers in the player', 'canvas video cover moving'),
 
+  E('homelab', 'Scheduled backups, notifications, metrics', 'backup schedule ntfy discord webhook prometheus grafana metrics reverse proxy nginx caddy traefik homelab'),
   E('features', 'Remove features you do not need', 'debloat remove disable uninstall lean modules midi radio sharing terminal webdav bloat features'),
   E('midi', 'Soundfonts', 'midi sf2 sf3 soundfont instruments fluidsynth upload sound'),
   E('playerui', 'Style of the bar', 'miniplayer mini player bar bottom glass neon flat minimal compact cover colour theme look'),

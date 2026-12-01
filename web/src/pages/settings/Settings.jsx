@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { NavLink, Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router';
 import {
   Settings as Cog, Palette, Library, FolderTree, FileAudio, Download, Play, Share2, Shield, User, Network, Puzzle, Archive, ScrollText, RefreshCw, Plus, Trash2, Pencil, Wifi, WifiOff,
-  HardDrive, ExternalLink, Check, Copy as CopyIcon, ArrowLeftRight, Search, TerminalSquare, PanelBottom, Music, Blocks, Lock,
+  HardDrive, ExternalLink, Check, Copy as CopyIcon, ArrowLeftRight, Search, TerminalSquare, PanelBottom, Music, Blocks, Lock, Server,
 } from 'lucide-react';
 import { SyncSettings } from './Sync.jsx';
 import { YouTubeCookies } from './Cookies.jsx';
@@ -23,6 +23,7 @@ import PlayerLayout from './PlayerLayout.jsx';
 import MidiSettings from './Midi.jsx';
 import DownloadProxy from './DownloadProxy.jsx';
 import Features from './Features.jsx';
+import Homelab from './Homelab.jsx';
 import { ManagedTag } from './ManagedTag.jsx';
 import { useMenus } from '../../components/menus.jsx';
 import { CssEditor } from '../../components/CssEditor.jsx';
@@ -35,7 +36,7 @@ const NAV_GROUPS = [
   ['You', [['look', 'Look', Palette], ['player', 'Player', Play], ['playerui', 'Player layout', PanelBottom], ['midi', 'MIDI sounds', Music], ['account', 'Account & security', User]]],
   ['Music', [['profiles', 'Libraries', Library], ['library', 'Library & naming', FolderTree], ['import', 'Import & formats', FileAudio], ['downloads', 'Downloads', Download], ['lookup', 'Lookups', Search]]],
   ['Server', [['general', 'General', Cog], ['sharing', 'Sharing', Share2], ['privacy', 'Privacy & online', Shield], ['instances', 'Linked instances', Network], ['sync', 'Keep in sync', ArrowLeftRight], ['plugin', 'Navidrome plugin', Puzzle]]],
-  ['Maintenance', [['storage', 'Storage', HardDrive], ['features', 'Features', Blocks], ['backup', 'Backup', Archive], ['terminal', 'Terminal', TerminalSquare], ['logs', 'Logs', ScrollText], ['system', 'System & updates', RefreshCw]]],
+  ['Maintenance', [['storage', 'Storage', HardDrive], ['homelab', 'Homelab', Server], ['features', 'Features', Blocks], ['backup', 'Backup', Archive], ['terminal', 'Terminal', TerminalSquare], ['logs', 'Logs', ScrollText], ['system', 'System & updates', RefreshCw]]],
 ];
 
 // Changes wait as drafts until you press Save (or Revert). They live outside
@@ -234,6 +235,7 @@ export default function Settings() {
           <Route path="backup" element={<Backup />} />
           {has('terminal') && <Route path="terminal" element={<Terminal />} />}
           <Route path="storage" element={<Storage />} />
+          <Route path="homelab" element={<Homelab />} />
           <Route path="features" element={<Features />} />
           <Route path="playerui" element={<PlayerLayout />} />
           {has('midi') && <Route path="midi" element={<MidiSettings />} />}

@@ -47,6 +47,13 @@ export const DEFAULTS = {
     restorePointDays: 0, // copies from before edits (the last 5 per song are kept anyway)
   },
   instance: { id: '', name: '' },
+  // For people who run it at home: copies of the database on a schedule, messages to your phone, a metrics page for Prometheus.
+  homelab: {
+    backup: { enabled: false, everyHours: 24, keep: 7 },
+    notify: { kind: 'ntfy', url: '', on: { backupFailed: true, jobFailed: true, updateAvailable: true, backupDone: false } },
+    metrics: { enabled: false, token: '' },
+    lastNotifiedVersion: '',
+  },
   library: {
     // Artist/Album/NN - Title, the layout spotify-dl already uses.
     template: '{folderartist}/{album|title}/{?disctotal>1:{disc}-}{?track:{track:2} - }{title}',

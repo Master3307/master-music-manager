@@ -177,8 +177,9 @@ function exportBackup({ passphrase, includeSecrets }) {
   data.users = data.users.map((u) => ({ ...u, totp_secret: reseal(u.totp_secret) }));
   data.nodes = data.nodes.map((n) => ({ ...n, their_key: reseal(n.their_key) }));
   data.settings = data.settings.map((s) => {
-    if (s.key !== 'auth' && s.key !== 'plugin') return s;
+    if (s.key !== 'auth' && s.key !== 'plugin' && s.key !== 'homelab') return s;
     const v = JSON.parse(s.value);
+    if (s.key === 'homelab') return { ...s, value: JSON.stringify({ ...v, notify: { ...v.notify, url: '' }, metrics: { ...v.metrics, token: '' } }) }; // addresses with tokens in them stay on this machine
     if (s.key === 'auth' && v.discord?.clientSecret) v.discord.clientSecret = includeSecrets && key ? seal(v.discord.clientSecret, key) : '';
     if (s.key === 'plugin' && v.secret) v.secret = includeSecrets && key ? seal(v.secret, key) : '';
     return { ...s, value: JSON.stringify(v) };
