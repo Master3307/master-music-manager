@@ -14,6 +14,7 @@ import { Spinner, JobDock } from './components/ui.jsx';
 import { store, cx } from './lib/util.js';
 import { get } from './lib/api.js';
 import { useMenus } from './components/menus.jsx';
+import DemoNotice from './components/DemoNotice.jsx';
 import { Shortcuts } from './components/Shortcuts.jsx';
 import { useLayout } from './lib/layout.js';
 
@@ -115,6 +116,7 @@ function Shell() {
       <Rail inboxCount={inbox} />
       <main className="main">
         <SubNav />
+        <DemoNotice />
         {inbox > 0 && !/^\/(add|inbox)/.test(pathname) && (
           <div className="waiting-bar">
             <span className="grow"><b>{inbox} {inbox === 1 ? 'song is' : 'songs are'} waiting</b> for you to check before they go into your library.</span>

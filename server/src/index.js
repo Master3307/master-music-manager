@@ -1,3 +1,4 @@
+import './demoPrepare.js'; // MMM_DEMO=1 only: empties the demo's folders before anything opens them
 import { load as loadFeature } from './featureLoader.js'; // first: takes removed features' files off the computer before anything is read
 import http from 'node:http';
 // Master Music Manager: server entry point.
@@ -8,6 +9,7 @@ import cookieParser from 'cookie-parser';
 import { PORT, HOST, ROOT, VERSION, TRUST_PROXY, DATA_DIR } from './config.js';
 import { log } from './lib/log.js';
 import * as auth from './auth.js';
+import * as demo from './demo.js';
 import * as services from './services/index.js';
 import * as libraryRoutes from './library/routes.js';
 import * as uploads from './uploads.js';
@@ -109,6 +111,7 @@ const skipRaw = (mw) => (req, res, next) => (rawBody(req) ? next() : mw(req, res
 app.use(skipRaw(express.json({ limit: '4mb', strict: false })));
 app.use(skipRaw(express.urlencoded({ extended: false, limit: '64kb' })));
 app.use(auth.attachUser);
+app.use(demo.guard);
 app.use(auth.csrf);
 app.use(auth.policy);
 
@@ -116,6 +119,7 @@ auth.register(app, { services });
 services.register(app);
 libraryRoutes.register(app);
 uploads.register(app);
+demo.register(app);
 inbox.register(app);
 downloads.register(app);
 tools.register(app);
@@ -189,6 +193,7 @@ const server = app.listen(PORT, HOST, () => {
   for (const u of lanUrls()) log.info(`  on your network: ${u}`);
   setTimeout(() => checkUpdate().catch(() => {}), 20_000);
   auth.announceSetupCode();
+  demo.start().catch((e) => { log.error(`demo: ${e.message}`); process.exit(1); });
 });
 // WebSocket upgrades go through the app like any request (auth, roles,
 // guest rules); /api/ws then takes the socket over.
