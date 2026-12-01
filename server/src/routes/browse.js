@@ -22,6 +22,7 @@ import { markPlaying } from '../integration.js';
 import { log } from '../lib/log.js';
 import { safeFetch } from '../lib/net.js';
 import { findCover } from '../radioCovers.js';
+import { infoFor, saveInfo, formatName } from '../radioLog.js';
 import * as jobs from '../jobs.js';
 import * as midi from '../midi.js';
 
@@ -399,6 +400,8 @@ export function register(app) {
       const p = prof(req);
       const b = req.body;
       if (!str(b.name, 200) || !/^https?:\/\//.test(b.streamUrl || '')) throw httpError(400, 'Give the station a name and a stream address (http…)');
+      // What the directory knows about it (format, bit rate, genre) is kept until the station has been heard for real.
+      if (b.hint && typeof b.hint === 'object' && !infoFor([str(b.streamUrl, 1000)]).size) saveInfo(str(b.streamUrl, 1000), { format: formatName(str(b.hint.format, 20)), kbps: Math.round(Number(b.hint.kbps)) || null, genre: str(b.hint.genre, 100) || null });
       if (String(b.id || '').startsWith('lr-') || b.local || !hasService(p) || p.kind === 'jellyfin') {
         if (b.id) db.prepare('UPDATE local_radios SET name = ?, stream_url = ?, homepage_url = ? WHERE id = ?').run(str(b.name, 200), str(b.streamUrl, 1000), str(b.homepageUrl, 1000) || null, String(b.id).slice(3));
         else {
@@ -825,7 +828,9 @@ async function loadStations(p) {
       error = e.message;
     }
   }
-  return { stations: [...remote, ...local].map((r) => ({ ...r, hasPicture: Boolean(r.coverArt) || hasOwn(r.id) })), error };
+  const all = [...remote, ...local];
+  const info = infoFor(all.map((r) => r.streamUrl));
+  return { stations: all.map((r) => ({ ...r, hasPicture: Boolean(r.coverArt) || hasOwn(r.id), info: info.get(r.streamUrl) || null })), error };
 }
 
 /** Where a picture of this kind is kept in the app's own folder. */

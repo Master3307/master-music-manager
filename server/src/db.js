@@ -251,6 +251,9 @@ CREATE TABLE IF NOT EXISTS radio_log ( -- what stations said they were playing (
   raw TEXT NOT NULL, artist TEXT, title TEXT
 );
 CREATE INDEX IF NOT EXISTS radio_log_station ON radio_log (station_url, at);
+CREATE TABLE IF NOT EXISTS radio_info ( -- what a station turned out to be: format, quality, genre
+  url TEXT PRIMARY KEY, format TEXT, kbps INTEGER, genre TEXT, seen_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS local_radios (
   id TEXT PRIMARY KEY,
   profile_id TEXT,

@@ -5,6 +5,7 @@ import { usePlayer } from './lib/player.jsx';
 import { Topbar, Rail, SubNav, Toasts, useInboxCount } from './components/Shell.jsx';
 import { Deck, Capsule, FullPlayer, ExtrasSheet } from './components/Deck.jsx';
 import { MiniPlayer } from './components/MiniPlayer.jsx';
+import { CaptureDialog } from './components/CaptureDialog.jsx';
 import { useSidebar, setSidebar } from './lib/playerUi.js';
 import { AddressSync } from './components/AddressSync.jsx';
 import { ErrorPage } from './components/ErrorPage.jsx';
@@ -33,6 +34,7 @@ const Radio = page(() => import('./pages/Browse.jsx').then((m) => ({ default: m.
 const Playlists = page(() => import('./pages/Playlists.jsx').then((m) => ({ default: m.Playlists })));
 const Playlist = page(() => import('./pages/Playlists.jsx').then((m) => ({ default: m.Playlist })));
 const Library = page(() => import('./pages/Library.jsx'));
+const RadioHistory = page(() => import('./pages/RadioHistory.jsx'));
 const RadioBrowse = page(() => import('./pages/RadioBrowse.jsx'));
 const MidiEditor = page(() => import('./pages/MidiEditor.jsx'));
 const Duplicates = page(() => import('./pages/Duplicates.jsx'));
@@ -64,10 +66,16 @@ function Shell() {
   const setDeck = (v) => setSidebar((s) => ({ open: typeof v === 'function' ? v(s.open) : v }));
   const [extras, setExtras] = useState(false);
   const [full, setFull] = useState(false);
+  const [capture, setCapture] = useState(false);
   useEffect(() => {
     const open = () => setFull(true);
+    const cap = () => setCapture(true);
     window.addEventListener('mmm:fullplayer', open);
-    return () => window.removeEventListener('mmm:fullplayer', open);
+    window.addEventListener('mmm:capture', cap);
+    return () => {
+      window.removeEventListener('mmm:fullplayer', open);
+      window.removeEventListener('mmm:capture', cap);
+    };
   }, []);
   const inbox = useInboxCount();
   const layout = useLayout();
@@ -126,6 +134,7 @@ function Shell() {
               <Route path="/favorites" element={<Favorites />} />
               <Route path="/radio" element={<Radio />} />
               <Route path="/radio/browse" element={<RadioBrowse />} />
+              <Route path="/radio/history" element={<RadioHistory />} />
               <Route path="/playlists" element={<Playlists />} />
               <Route path="/playlist/:id/:slug?" element={<Playlist />} />
               <Route path="/smart" element={<Navigate to="/playlists" replace />} />
@@ -154,6 +163,7 @@ function Shell() {
       {small ? p.current && !deck && <Capsule onOpen={() => setDeck(true)} /> : !deck && <MiniPlayer onExtras={() => setExtras(true)} />}
       {extras && <ExtrasSheet onClose={() => setExtras(false)} />}
       {full && <FullPlayer onClose={() => setFull(false)} />}
+      {capture && p.current?.radio && <CaptureDialog station={{ url: p.current.radio, name: p.current.station }} onClose={() => setCapture(false)} />}
       <AddressSync />
       <Toasts />
       <TourOffer />

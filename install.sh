@@ -8,7 +8,7 @@
 #   --dir <path>     where to install        (root: /opt/master-music-manager, else ~/.local/share/master-music-manager/app)
 #   --port <n>       web port                (4545)
 #   --no-service     don't start it with the computer
-#   --no-extras      skip spotDL, yt-dlp, Chromaprint and archive tools
+#   --no-extras      skip spotDL, yt-dlp, Chromaprint, FluidSynth and archive tools
 #   --branch <b>     git branch              (master)
 #   --yes            no questions
 #   --uninstall      remove the app (your music and the data folder stay)
@@ -112,9 +112,9 @@ fi
 if [ "$EXTRAS" -eq 1 ]; then
   info "Extras for archives, recognition and downloads"
   case "$PM" in
-    apt-get) pkg libarchive-tools p7zip-full libchromaprint-tools python3-venv pipx || true ;;
-    dnf) pkg bsdtar p7zip chromaprint-tools pipx || true ;;
-    pacman) pkg libarchive 7zip chromaprint python-pipx || true ;;
+    apt-get) pkg libarchive-tools p7zip-full libchromaprint-tools fluidsynth fluid-soundfont-gm python3-venv pipx || true ;;
+    dnf) pkg bsdtar p7zip chromaprint-tools fluidsynth fluid-soundfont-gm pipx || true ;;
+    pacman) pkg libarchive 7zip chromaprint fluidsynth soundfont-fluid python-pipx || true ;;
     *) true ;;
   esac
   if command -v pipx >/dev/null && ! command -v spotdl >/dev/null; then pipx install spotdl >/dev/null 2>&1 && info "spotDL installed" || info "${dim}spotDL can be installed later in the app (Add → Tools)${off}"; fi

@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorPage, codeOf } from '../components/ErrorPage.jsx';
-import { Shuffle, Share2, Pencil, Folder, Radio as RadioIcon, Plus, Trash2, Heart, Play, ExternalLink, Disc3, Music2, Copy, Search, Wand2 } from 'lucide-react';
+import { Shuffle, Share2, Pencil, Folder, Radio as RadioIcon, Plus, Trash2, Heart, Play, ExternalLink, Disc3, Music2, Copy, Search, Wand2, History } from 'lucide-react';
 import { useCanonicalPath } from '../lib/useLinks.js';
 import { useApp, useLoad } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { get, post, del, api } from '../lib/api.js';
 import { ImageEditor } from '../components/ImageEditor.jsx';
 import { coverUrl, fmtLong, plural, cx } from '../lib/util.js';
+import { StationType } from '../components/StationType.jsx';
 import { Cover, Empty, Notice, Spinner, Stars, Modal, Field, Tabs, useConfirm, Loading } from '../components/ui.jsx';
 import { SongList, PlayAll, ShareDialog } from '../components/Songs.jsx';
 import { ExternalLinks } from './Artist.jsx';
@@ -400,6 +401,7 @@ export function Radio() {
             : <button className="btn ghost" onClick={async () => { if (await confirm({ title: 'Look for every logo again?', body: 'Pictures you chose yourself are replaced too.', confirm: 'Look again' })) findLogos(true); }} disabled={logos}><Wand2 /> Redo logos</button>;
         })()}
         <Link className="btn" to="/radio/browse"><Search /> Browse stations</Link>
+        <Link className="btn" to="/radio/history"><History /> What was played</Link>
         <button className="btn" onClick={() => setImp({ url: '', text: '' })}>From a playlist</button>
         <button className="btn primary" onClick={() => setEdit({ name: '', streamUrl: '', homepageUrl: '' })}><Plus /> Add a station</button>
       </div>
@@ -430,10 +432,11 @@ export function Radio() {
               <span className="over"><Play fill="currentColor" /></span>
             </button>
             <div className="grow" style={{ minWidth: 0 }}>
-              <b>{r.name}</b> {r.local && <span className="badge">in this app</span>}
+              <b>{r.name}</b> {r.local && <span className="badge">in this app</span>} <StationType info={playing === r.streamUrl && p.current?.radioInfo?.format ? p.current.radioInfo : r.info} />
               {playing === r.streamUrl ? <div className="ellipsis" style={{ fontSize: 13, color: 'var(--accent)' }}>{p.playing ? 'Playing' : 'Paused'}{p.current?.radioInfo?.title ? `: ${p.current.radioInfo.title}` : ''}</div> : <div className="faint mono ellipsis" style={{ fontSize: 12 }}>{r.streamUrl}</div>}
             </div>
             {r.homepageUrl && <a className="btn icon ghost" href={r.homepageUrl} target="_blank" rel="noopener noreferrer" aria-label="Website"><ExternalLink /></a>}
+            {playing === r.streamUrl && <button className="btn small" onClick={() => window.dispatchEvent(new CustomEvent('mmm:capture'))} title="Keep a song from this station"><Disc3 /> Capture</button>}
             <button className="btn icon ghost" onClick={() => setShare(r)} aria-label="Share"><Share2 /></button>
             <button className="btn icon ghost" onClick={() => setEdit(r)} aria-label="Edit" title="Edit, change the picture"><Pencil /></button>
             <button className="btn icon ghost danger" onClick={async () => { if (await confirm({ title: `Remove ${r.name}?`, danger: true, confirm: 'Remove' })) del(`p/${pid}/radios/${r.id}`).then(reload, fail); }} aria-label="Remove"><Trash2 /></button>

@@ -12,6 +12,7 @@ import { get, post } from '../lib/api.js';
 import { fmtTime, cx, coverUrl } from '../lib/util.js';
 import { CanvasCover, Cover, Range, Modal, Toggle, Segmented, Field, Empty } from './ui.jsx';
 import { useMenus } from './menus.jsx';
+import { StationType } from './StationType.jsx';
 import { SeekBar, ControlRow } from './PlayerControls.jsx';
 import { usePlayerUi, useSidebar, setSidebar } from '../lib/playerUi.js';
 
@@ -416,6 +417,7 @@ export function Deck({ onClose }) {
               {cur?.artist && !cur.radio ? <ArtistLinks song={cur} /> : <span className="muted">{cur?.artist || 'Pick something to play'}</span>}
               {cur?.album && !cur.radio && <> · <AlbumLink song={cur} /></>}
             </div>
+            {cur?.radio && <StationType info={cur.radioInfo} />}
             <SourceLine />
           </div>
         </div>

@@ -1206,3 +1206,8 @@ button, a, input, select, textarea, label { touch-action: manipulation; }
 .pl-sprite small { color: var(--text-3); font-size: 11.5px; max-width: 84px; }
 .pl-sprite-pick { display: flex; flex-direction: column; align-items: center; gap: 4px; border: 0; background: none; color: inherit; cursor: pointer; padding: 0; }
 .pl-del { position: absolute; top: 2px; right: 2px; width: 24px !important; height: 24px !important; }
+
+/* what kind of station: format, quality, genre */
+.station-type { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
+.station-type .badge.q-high { color: var(--ok, #22c55e); }
+.station-type .badge.q-low { color: var(--warn, #f59e0b); }

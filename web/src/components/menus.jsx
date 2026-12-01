@@ -114,6 +114,7 @@ export function useMenus() {
         { label: p.playing ? 'Pause' : 'Play', icon: p.playing ? Pause : Play, onClick: p.toggle },
         { label: 'Next', icon: SkipForward, onClick: p.next },
         onFull && { label: 'Full screen', icon: Maximize2, onClick: onFull },
+        p.current?.radio && { label: 'Capture songs from this station…', icon: Disc3, onClick: () => window.dispatchEvent(new CustomEvent('mmm:capture')) },
         p.current?.artistId && { label: 'Go to the artist', icon: User, onClick: () => nav(`/artist/${encodeURIComponent(p.current.artistId)}`) },
         p.current?.albumId && { label: 'Go to the album', icon: Disc3, onClick: () => nav(`/album/${encodeURIComponent(p.current.albumId)}`) },
         p.current && !p.current.radio && { label: 'Copy a link to this moment', icon: Copy, onClick: () => copy(location.href).then(() => toast('Link copied. The song and the time work for anyone who can open this library; the queue only for you.')) },

@@ -1,5 +1,6 @@
 import { useMenus } from './menus.jsx';
 import { usePlayer } from '../lib/player.jsx';
+import { StationType } from './StationType.jsx';
 import { usePlayerUi } from '../lib/playerUi.js';
 import { Cover } from './ui.jsx';
 import { ArtistLinks, AlbumLink } from './Links.jsx';
@@ -29,6 +30,7 @@ export function MiniPlayer({ onExtras }) {
           <b className="ellipsis" title={cur.title}>{cur.title}</b>
           <span className="ellipsis">{cur.artist && !cur.radio ? <ArtistLinks song={cur} /> : cur.artist}</span>
           {cur.album && !cur.radio && <small className="ellipsis"><AlbumLink song={cur} /></small>}
+          {cur.radio && <StationType info={cur.radioInfo} />}
         </div>
       </div>
       <div className="mp-center">

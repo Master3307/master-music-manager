@@ -33,6 +33,7 @@ export const CONTROLS = {
   bookmark: ['Bookmark', 'Save this moment of the song'],
   fullscreen: ['Full screen', 'The big player'],
   time: ['Time', 'Played and total time as text'],
+  capture: ['Capture', 'Keep the song playing on a radio station (radio only)'],
   visualizer: ['Bars', 'A few small moving bars while it plays'],
   sprite: ['Picture', 'The cat, or a GIF you uploaded'],
 };
@@ -50,8 +51,8 @@ export const DEFAULT = {
   seek: 'under', // under the buttons | above the bar, as a thin line
   sprite: 'cat', // what the Picture button shows: a built-in, or "gif:<id>"
   spriteSize: 'm',
-  mini: { center: ['stop', 'shuffle', 'prev', 'play', 'next', 'repeat'], right: ['rating', 'extras', 'heart', 'volume'] },
-  expanded: { rows: [['shuffle', 'prev', 'play', 'next', 'repeat'], ['heart', 'rating', 'volume', 'extras', 'trash']] },
+  mini: { center: ['stop', 'shuffle', 'prev', 'play', 'next', 'repeat'], right: ['capture', 'rating', 'extras', 'heart', 'volume'] },
+  expanded: { rows: [['shuffle', 'prev', 'play', 'next', 'repeat'], ['heart', 'capture', 'rating', 'volume', 'extras', 'trash']] },
 };
 
 const merge = (saved) => {

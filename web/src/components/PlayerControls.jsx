@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Repeat1, Square, ListMusic, Mic2, Heart, Volume2, Volume1, VolumeX, SlidersHorizontal, Gauge, Ban, Bookmark,
-  PanelRight, Maximize2,
-} from 'lucide-react';
+  PanelRight, Maximize2, Disc3 } from 'lucide-react';
 import { usePlayer, streamKey } from '../lib/player.jsx';
 import { useApp } from '../lib/app.jsx';
 import { usePlayerUi, setSidebar, useSidebar } from '../lib/playerUi.js';
@@ -147,6 +146,7 @@ export function Control({ id, onExtras }) {
     );
     case 'next': return btn('Next', <SkipForward fill="currentColor" />, p.next);
     case 'repeat': return btn(`Repeat: ${p.repeat}`, p.repeat === 'one' ? <Repeat1 /> : <Repeat />, () => p.setRepeat(p.repeat === 'off' ? 'all' : p.repeat === 'all' ? 'one' : 'off'), p.repeat !== 'off');
+    case 'capture': return cur?.radio ? btn('Capture a song from this station…', <Disc3 />, () => window.dispatchEvent(new CustomEvent('mmm:capture'))) : null;
     case 'stop': return btn('Stop', <Square fill="currentColor" style={{ width: 15, height: 15 }} />, () => { p.pause(); if (!p.live) p.seek(0); });
     case 'queue': return btn('Queue', <ListMusic />, () => setSidebar({ tab: 'next' }), side.tab === 'next');
     case 'lyrics': return btn('Lyrics', <Mic2 />, () => setSidebar({ tab: 'lyrics' }), side.tab === 'lyrics');

@@ -5,6 +5,7 @@ import { useApp, useLoad } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { get, post } from '../lib/api.js';
 import { cx, store } from '../lib/util.js';
+import { StationType } from '../components/StationType.jsx';
 import { Loading, Notice, Spinner, Empty, Cover } from '../components/ui.jsx';
 
 const SORTS = [['popular', 'Most popular'], ['nearest', 'Nearest to me'], ['farthest', 'Farthest from me']];
@@ -58,7 +59,7 @@ export default function RadioBrowse() {
   const song = (s) => ({ id: `radio:${s.streamUrl}`, title: s.name, artist: 'Internet radio', radio: s.streamUrl });
   const add = async (s) => {
     try {
-      await post(`p/${pid}/radios`, { name: s.name.slice(0, 200), streamUrl: s.streamUrl, homepageUrl: s.homepageUrl });
+      await post(`p/${pid}/radios`, { name: s.name.slice(0, 200), streamUrl: s.streamUrl, homepageUrl: s.homepageUrl, hint: { format: s.codec, kbps: s.bitrate, genre: s.tags.join(', ') } });
       setAdded(new Set([...added, s.streamUrl]));
       toast(`${s.name} is in your stations. “Find logos” on the Radio page adds its picture.`, { kind: 'ok' });
       mine.reload();
@@ -101,7 +102,7 @@ export default function RadioBrowse() {
                 <span style={{ width: 48, height: 48, flex: 'none', borderRadius: 8, overflow: 'hidden', display: 'block' }}><Cover src={s.cover ? `/api/fetch-image?url=${encodeURIComponent(s.cover)}` : null} icon={RadioIcon} size={96} /></span>
                 <span className="grow" style={{ minWidth: 0 }}>
                   <b className="ellipsis" style={{ display: 'block' }}>{s.name}</b>
-                  <small className="faint ellipsis" style={{ display: 'block' }}>{[s.country, ...s.tags, s.codec && `${s.codec}${s.bitrate ? ` ${s.bitrate}k` : ''}`].filter(Boolean).join(' · ')}</small>
+                  <small className="faint ellipsis" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>{s.country}<StationType info={{ format: s.codec, kbps: s.bitrate, genre: s.tags.join(', ') }} /></small>
                 </span>
                 {s.km != null && <span className="badge">{s.km.toLocaleString()} km</span>}
                 <button className="btn icon small" onClick={() => (now ? pl.toggle() : pl.playList([song(s)], 0, pid))} aria-label={`Play ${s.name}`}><Play /></button>

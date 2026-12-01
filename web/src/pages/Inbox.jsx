@@ -239,6 +239,7 @@ export function InboxPanel({ embedded }) {
                         {it.duplicateOf && <span className="badge warn" title="A song with the same name and length is already in the library"><Copy size={11} /> maybe a duplicate</span>}
                         {it.status === 'failed' && <span className="badge danger" title={it.info.error}><CircleAlert size={11} /> failed</span>}
                         <span className="faint ellipsis" title={it.name}>{it.source} · {it.name} · {fmtTime(it.info.duration)} · {fmtSize(it.size)}</span>
+                        {it.info.radio && <RadioNote r={it.info.radio} />}
                         {g && g.score >= 55 && (
                           <button className="chip ib-suggest" title="Found online. Use these details and the cover." onClick={async () => { await useSuggestion(it).catch(fail); setV((x) => x + 1); reload(); }}>
                             <Zap /> <b>{g.score}%</b> {g.artist} – {g.title}{g.album ? ` (${g.album})` : ''}
@@ -327,6 +328,16 @@ function DupNotice({ item, choice, onChoose, hearing, onHearNew, onHearLibrary }
 }
 
 export { Segmented, Toggle, ago, del };
+
+/** A song captured from the radio: its title is only what the station said, so say whether the audio agrees. */
+function RadioNote({ r }) {
+  const c = r.check || {};
+  const text = c.status === 'agrees' ? `The audio agrees with the station’s title.`
+    : c.status === 'differs' ? `The station said “${r.announced}”, but the audio sounds like ${c.best.artist} – ${c.best.title} (${c.best.score}%). Check before importing.`
+    : c.status === 'not-found' ? `From ${r.station}. The title is the station’s guess and the audio was not recognised: listen and check it.`
+    : `From ${r.station}. The title is the station’s guess and could not be checked against the audio${c.why ? ` (${c.why})` : ''}.`;
+  return <span className={cx('badge', c.status === 'agrees' ? 'ok' : 'warn')} style={{ whiteSpace: 'normal', height: 'auto', padding: '3px 8px' }}>{text}</span>;
+}
 
 export default function Inbox() {
   return <InboxPanel />;

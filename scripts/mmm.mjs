@@ -212,6 +212,7 @@ const commands = {
     check('yt-dlp (YouTube & co.)', has('yt-dlp') || fs.existsSync(path.join(DATA, 'bin/yt-dlp')), 'install it in the app: Add → Tools');
     check('spotDL (Spotify links)', has('spotdl'), 'pipx install spotdl');
     check('fpcalc (recognize songs)', has('fpcalc') || fs.existsSync(path.join(DATA, 'bin/fpcalc')), 'sudo apt install libchromaprint-tools');
+    check('FluidSynth (play MIDI files)', has('fluidsynth'), 'sudo apt install fluidsynth fluid-soundfont-gm');
     check('bsdtar or 7z (archives)', has('bsdtar') || has('7z'), 'sudo apt install libarchive-tools');
     check('Web app built', fs.existsSync(path.join(ROOT, 'web/dist/index.html')), 'pnpm build');
     try {

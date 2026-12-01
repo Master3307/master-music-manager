@@ -7,7 +7,7 @@ import { Transform } from 'node:stream';
 import { json, httpError } from './lib/http.js';
 import { checkUrl, publicLookup } from './lib/net.js';
 import { requireUser } from './auth.js';
-import { logTitle } from './radioLog.js';
+import { logTitle, formatName, snapKbps, saveInfo } from './radioLog.js';
 
 const meta = new Map(); // station address -> what it's playing right now
 const TTL = 60_000;
@@ -202,6 +202,7 @@ export class Tap {
           this.resolveReady();
         }
         wait = 1000;
+        setTimeout(() => !this.stopped && saveInfo(this.key, this.info()), 15000);
         const interval = Number(h['icy-metaint']) || 0;
         const body = interval ? up.pipe(icyStrip(interval, (t) => this.announce(t))) : up;
         await new Promise((resolve) => {
@@ -242,6 +243,26 @@ export class Tap {
     return Buffer.concat(out);
   }
 
+  /** Format, quality and genre as far as known: what the station declares, else what the stream itself shows. */
+  info() {
+    const declared = Number(this.meta.bitrate) || 0;
+    let kbps = declared || null;
+    if (!kbps) {
+      const now = Date.now();
+      let first = null;
+      let bytes = 0;
+      for (let i = this.chunks.length - 1; i >= this.dropped; i--) {
+        const c = this.chunks[i];
+        if (now - c.t > 60_000) break;
+        first = c;
+        bytes += c.buf.length;
+      }
+      const secs = first ? (now - first.t) / 1000 : 0;
+      if (secs >= 8) kbps = snapKbps((bytes * 8) / 1000 / secs);
+    }
+    return { format: formatName(this.type), kbps, genre: this.meta.genre || null };
+  }
+
   /** The time of the oldest audio still held, or now when there is none. */
   oldest() {
     return this.chunks[this.dropped]?.t ?? Date.now();
@@ -260,6 +281,7 @@ export class Tap {
   stop() {
     this.stopped = true;
     clearTimeout(this.idle);
+    if (this.type) saveInfo(this.key, this.info());
     this.upReq?.destroy();
     this.chunks = [];
     if (taps.get(this.key) === this) taps.delete(this.key);
@@ -327,10 +349,11 @@ export function register(app) {
     '/api/radios/now',
     requireUser,
     json((req) => {
-      const m = meta.get(String(req.query.url || ''));
+      const key = String(req.query.url || '');
+      const m = meta.get(key);
       if (!m || Date.now() - m.at > TTL * 5) return {};
       const { at, ...rest } = m;
-      return rest;
+      return { ...rest, ...(taps.get(key)?.info() ?? {}), bitrate: undefined };
     }),
   );
 }
