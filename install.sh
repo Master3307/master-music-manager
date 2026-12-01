@@ -11,13 +11,16 @@
 #   --music <path>   (docker) your music folder   (~/Music if it exists, else <dir>/music)
 #   --no-service     don't start it with the computer
 #   --no-extras      skip spotDL, yt-dlp, Chromaprint, FluidSynth and archive tools
-#   --branch <b>     git branch              (master)
+#   --version <x.y.z> install this release    (the newest release; --branch master for the development version)
+#   --branch <b>     git branch              (a release, not a branch, unless given)
 #   --yes            no questions
 #   --uninstall      remove the app (your music and the data folder stay); with --docker also stops the container
 set -Eeuo pipefail
 
 REPO="https://github.com/Master3307/master-music-manager.git"
 BRANCH="master"
+BRANCH_SET=0
+VERSION=""
 PORT=""
 SERVICE=1
 EXTRAS=1
@@ -34,7 +37,8 @@ while [ $# -gt 0 ]; do
     --port) PORT="$2"; shift 2 ;;
     --no-service) SERVICE=0; shift ;;
     --no-extras) EXTRAS=0; shift ;;
-    --branch) BRANCH="$2"; shift 2 ;;
+    --branch) BRANCH="$2"; BRANCH_SET=1; shift 2 ;;
+    --version) VERSION="${2#v}"; shift 2 ;;
     --yes|-y) YES=1; shift ;;
     --docker) DOCKER=1; shift ;;
     --music) MUSIC="$2"; shift 2 ;;
@@ -44,7 +48,15 @@ while [ $# -gt 0 ]; do
 done
 
 purple=$'\e[35m'; bold=$'\e[1m'; dim=$'\e[2m'; red=$'\e[31m'; green=$'\e[32m'; off=$'\e[0m'
-step() { printf '\n%s◉%s %s%s%s\n' "$purple" "$off" "$bold" "$*" "$off"; }
+BAR_N=0; BAR_TOTAL=5
+# Every stage shows how far along the whole install is, as a bar that fills with dashes: "<-------------        > 3/5".
+step() {
+  BAR_N=$((BAR_N + 1)); [ "$BAR_N" -gt "$BAR_TOTAL" ] && BAR_N=$BAR_TOTAL
+  local w=30 f=$((BAR_N * 30 / BAR_TOTAL)) fill="" rest="" i
+  for ((i = 0; i < f; i++)); do fill+="-"; done
+  for ((i = f; i < w; i++)); do rest+=" "; done
+  printf '\n%s◉%s %s<%s%s%s%s>%s %s/%s  %s%s%s\n' "$purple" "$off" "$dim" "$purple" "$fill" "$dim" "$rest" "$off" "$BAR_N" "$BAR_TOTAL" "$bold" "$*" "$off"
+}
 info() { printf '  %s\n' "$*"; }
 fail() { printf '\n%s✗ %s%s\n' "$red" "$*" "$off" >&2; exit 1; }
 trap 'fail "Something went wrong on line $LINENO. Run it again, or open an issue with the output above."' ERR
@@ -56,6 +68,7 @@ fi
 as_root() { if [ -n "$SUDO" ]; then $SUDO "$@"; elif [ "$(id -u)" -eq 0 ]; then "$@"; else return 1; fi; }
 
 if [ "$UNINSTALL" -eq 1 ]; then
+  BAR_TOTAL=1
   step "Removing Master Music Manager"
   if [ -f "$DIR/docker-compose.yml" ] && command -v docker >/dev/null; then (cd "$DIR" && docker compose down) || true; fi
   if [ -f /etc/systemd/system/master-music-manager.service ]; then as_root systemctl disable --now master-music-manager || true; as_root rm -f /etc/systemd/system/master-music-manager.service; as_root systemctl daemon-reload || true; fi
@@ -73,6 +86,7 @@ fi
 
 # ---- Docker: no install, just the container image ----
 if [ "$DOCKER" -eq 1 ]; then
+  BAR_TOTAL=2
   step "Setting up Master Music Manager in Docker"
   command -v docker >/dev/null || fail "Docker isn't installed. Install it first (curl -fsSL https://get.docker.com | sh) and run this again."
   docker compose version >/dev/null 2>&1 || fail "Docker Compose is missing (the 'docker compose' command). Install the compose plugin and run this again."
@@ -175,29 +189,47 @@ fi
 
 # ---- the app ----
 step "Getting Master Music Manager"
+# By default the newest release (a version that was finished and tested), not whatever is on the development branch.
+REF="$BRANCH"
+if [ -n "$VERSION" ]; then REF="v$VERSION"
+elif [ "$BRANCH_SET" -eq 0 ]; then
+  latest=$(curl -fsS --max-time 15 https://api.github.com/repos/Master3307/master-music-manager/releases/latest 2>/dev/null | sed -n 's/.*"tag_name": *"\(v[0-9][0-9.]*\)".*/\1/p' | head -1 || true)
+  [ -n "$latest" ] && REF="$latest"
+fi
+info "Version: $REF"
 if [ -d "$DIR/.git" ]; then
   info "Updating $DIR"
-  git -C "$DIR" fetch -q origin "$BRANCH" && git -C "$DIR" checkout -q "$BRANCH" && git -C "$DIR" reset -q --hard "origin/$BRANCH"
+  git -C "$DIR" fetch -q --depth 1 origin "$REF" && git -C "$DIR" -c advice.detachedHead=false checkout -q --detach FETCH_HEAD
 else
   mkdir -p "$(dirname "$DIR")"
-  git clone -q --depth 1 --branch "$BRANCH" "$REPO" "$DIR"
+  git clone -q --depth 1 --branch "$REF" "$REPO" "$DIR" 2>/dev/null || git clone -q --depth 1 "$REPO" "$DIR"
 fi
 cd "$DIR"
 LOG="${TMPDIR:-/tmp}/mmm-install.log"
 : > "$LOG"
+# Runs a long command quietly (its output goes to the log), with a spinner and what it is doing, on a terminal.
 run_logged() {
-  if ! "$@" >>"$LOG" 2>&1; then
-    printf '\n%sThis step failed: %s%s\n' "$red" "$*" "$off" >&2
+  local msg="$1"; shift
+  "$@" >>"$LOG" 2>&1 &
+  local pid=$! i=0 chars='-\|/'
+  if [ -t 1 ]; then
+    while kill -0 "$pid" 2>/dev/null; do printf '\r  %s%s%s %s' "$purple" "${chars:i++%4:1}" "$off" "$msg"; sleep 0.1; done
+    printf '\r\033[K'
+  fi
+  if ! wait "$pid"; then
+    printf '\n%sThis step failed: %s%s\n' "$red" "$msg" "$off" >&2
     tail -n 25 "$LOG" | sed 's/^/  │ /' >&2
     printf '  %sFull output: %s%s\n' "$dim" "$LOG" "$off" >&2
     trap - ERR
     exit 1
   fi
+  info "${green}✓${off} $msg"
 }
-info "Installing its parts (this takes a minute)"
 # pnpm switches itself to the version in package.json (packageManager).
-run_logged pnpm install --frozen-lockfile
-run_logged pnpm build
+step "Installing what it needs (this takes a minute)"
+run_logged "Installing the parts" pnpm install --frozen-lockfile
+step "Building the app"
+run_logged "Building the web app" pnpm build
 info "Version $(node -p 'require("./package.json").version')"
 
 # ---- settings + service ----

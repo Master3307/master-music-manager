@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import readline from 'node:readline/promises';
+import { fetchReleases, installVersion, cmpVer, STEPS } from '../server/src/updater.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const env = { ...process.env };
@@ -54,18 +56,56 @@ const systemd = () => {
   return null;
 };
 const sc = (scope, ...a) => spawnSync('systemctl', [...(scope === 'user' ? ['--user'] : []), ...a], { stdio: 'inherit' });
+
+// ---- progress in the terminal ----
+const TTY = process.stdout.isTTY;
+/** "<--------        > 52%  Step 4 of 6 · Installing what it needs": redrawn in place on a terminal, one line per step otherwise. */
+function makeBar() {
+  let last = '';
+  const width = Math.max(16, Math.min(36, (process.stdout.columns || 80) - 48));
+  return {
+    draw(pct, label) {
+      const n = Math.max(0, Math.min(1, pct));
+      const fill = Math.round(n * width);
+      const line = `${c.dim('<')}${c.acc('-'.repeat(fill))}${' '.repeat(width - fill)}${c.dim('>')} ${String(Math.round(n * 100)).padStart(3)}%  ${label}`; // "<-------      > 52%"; the width follows the terminal
+      if (TTY) process.stdout.write(`\r\x1b[2K${line}`);
+      else if (label !== last) console.log(`${String(Math.round(n * 100)).padStart(3)}%  ${label}`);
+      last = label;
+    },
+    done(msg) {
+      if (TTY) process.stdout.write('\r\x1b[2K');
+      if (msg) console.log(msg);
+    },
+    log(line) {
+      if (TTY) process.stdout.write('\r\x1b[2K');
+      console.log(c.dim(`  ${line}`));
+    },
+  };
+}
+async function ask(question) {
+  if (!process.stdin.isTTY) return '';
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const a = await rl.question(question);
+  rl.close();
+  return a.trim();
+}
+const printNotes = (r) => console.log(r.notes.split('\n').filter((l) => l.trim() && !/^#{1,2}\s/.test(l)).map((l) => (/^###\s/.test(l) ? c.acc(`  ${l.replace(/^###\s+/, '')}`) : `  ${l.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[`*]/g, '')}`)).join('\n'));
 async function waitJob(id) {
   let last = '';
+  const bar = makeBar();
   for (;;) {
     const j = await api(`jobs/${id}?tail=20000`);
     const out = j.log.slice(last.length);
-    if (out) process.stdout.write(c.dim(out));
+    if (j.kind === 'update') {
+      for (const l of out.split('\n').filter(Boolean)) if (flag('-v')) bar.log(l);
+      bar.draw(j.progress || 0, j.detail || 'Working');
+    } else if (out) process.stdout.write(c.dim(out));
     last = j.log;
     if (!['queued', 'running'].includes(j.status)) {
-      console.log(j.status === 'done' ? c.ok('✓ done') : c.bad(`✗ ${j.status}: ${j.error || ''}`));
+      bar.done(j.status === 'done' ? c.ok('✓ done') : c.bad(`✗ ${j.status}: ${j.error || ''}`));
       return j;
     }
-    await new Promise((r) => setTimeout(r, 1000));
+    await new Promise((r) => setTimeout(r, 700));
   }
 }
 function lanIps() {
@@ -80,7 +120,9 @@ const commands = {
   ${c.acc('mmm start')}             start it (in this terminal, or the service)
   ${c.acc('mmm stop')} / ${c.acc('restart')}    stop / restart the service
   ${c.acc('mmm logs')} [-f]         show the log (-f keeps following)
-  ${c.acc('mmm update')}            download the newest version, build, restart
+  ${c.acc('mmm update')} [version]  install the newest version (or any other: it asks first), with a progress bar
+  ${c.acc('mmm versions')} / ${c.acc('changelog')} [v]   every version / what changed in one
+  ${c.acc('mmm pin')} [v] / ${c.acc('unpin')}  stay on a version (no update notices) / follow new ones again
   ${c.acc('mmm scan')} [--full]     read every library folder again
   ${c.acc('mmm jobs')}              what's running
   ${c.acc('mmm backup')} <file>     save settings, accounts, playlists… (no music)
@@ -141,21 +183,80 @@ const commands = {
     spawnSync('tail', [flag('-f') ? '-f' : '-n200', path.join(DATA, 'logs/mmm.log')], { stdio: 'inherit' });
   },
   async update() {
-    if (await running()) {
-      const r = await api('update', { method: 'POST' });
-      return waitJob(r.job);
+    const want = args.find((a) => /^v?\d+\.\d+\.\d+$/.test(a))?.replace(/^v/, '');
+    const current = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+    if (env.MMM_DOCKER) throw new Error('This copy runs in a container: pull the image you want (docker compose pull) instead.');
+    if (env.MMM_MANAGED && !env.MMM_ALLOW_INAPP_UPDATE) throw new Error(`This copy is looked after by ${env.MMM_MANAGED}: type “update” in the container's console.`);
+    let list = [];
+    try { list = await fetchReleases(); } catch (e) { if (!want) throw new Error(`Couldn't get the versions from GitHub: ${e.message}`); }
+    const target = want || list[0]?.version;
+    if (!target) throw new Error('No version found.');
+    if (cmpVer(target, current) === 0) return console.log(c.ok(`✓ ${current} is installed already.`));
+    const down = cmpVer(target, current) < 0;
+    if (!flag('--yes') && !flag('-y')) {
+      if (down) {
+        console.log(c.bad(c.b(`Going back from ${current} to ${target} is riskier than updating.`)));
+        console.log('  A newer version may have changed your database or settings in ways an older one cannot read.\n  A copy of your data is saved first, but things can still break.');
+        if ((await ask(`Type ${c.b('yes')} to go back to ${target}: `)).toLowerCase() !== 'yes') return console.log('Nothing changed.');
+      } else {
+        console.log(`${c.b(`What is new since ${current}:`)}`);
+        for (const r of list.filter((x) => cmpVer(x.version, current) > 0 && cmpVer(x.version, target) <= 0).slice(0, 5)) { console.log(c.acc(`\n${r.version}`)); printNotes(r); }
+        console.log('');
+        const a = await ask(`Install ${c.b(target)}? [Y/n] `);
+        if (a && !/^y/i.test(a)) return console.log('Nothing changed.');
+      }
     }
-    const run = (cmd, a) => {
-      console.log(c.dim(`$ ${cmd} ${a.join(' ')}`));
-      const r = spawnSync(cmd, a, { stdio: 'inherit', cwd: ROOT });
-      if (r.status) process.exit(r.status);
-    };
-    // Straight from GitHub's master branch, whatever this clone's remote is set to.
-    run('git', ['fetch', 'https://github.com/Master3307/master-music-manager.git', 'master']);
-    run('git', ['merge', '--ff-only', 'FETCH_HEAD']);
-    run('pnpm', ['install', '--frozen-lockfile']);
-    run('pnpm', ['build']);
-    console.log(c.ok('Updated. Start it with: mmm start'));
+    const pin = flag('--pin');
+    if (await running()) {
+      const r = await api('update', { method: 'POST', body: { version: target, downgrade: down, pin, unpin: true } });
+      const j = await waitJob(r.job);
+      if (j.status === 'done') console.log(c.ok(`Restarting into ${target}… check with: mmm status`));
+      return;
+    }
+    // Not running: do it here, with the same steps.
+    const bar = makeBar();
+    const r = await installVersion({
+      root: ROOT,
+      version: target,
+      backup: async () => {
+        const db = path.join(DATA, 'mmm.sqlite');
+        if (!fs.existsSync(db)) return null;
+        const dir = path.join(DATA, 'backups');
+        fs.mkdirSync(dir, { recursive: true });
+        const dest = path.join(dir, `pre-update-${current}-${Date.now()}.sqlite`);
+        fs.copyFileSync(db, dest); // the app is off: a plain copy is a safe copy
+        return dest;
+      },
+      log: (l) => flag('-v') && bar.log(l), // the build's own chatter only with -v
+      step: (n, label, f) => bar.draw(f, `Step ${n} of ${STEPS.length} · ${label}`),
+    });
+    bar.done(c.ok(`✓ ${r.from} → ${r.to}${r.backup ? c.dim(`  (data saved to ${r.backup})`) : ''}`));
+    console.log(`Start it with: ${c.acc('mmm start')}`);
+  },
+  async versions() {
+    const current = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+    for (const r of await fetchReleases()) console.log(`${r.version === current ? c.ok('●') : ' '} ${c.b(r.version.padEnd(8))} ${c.dim(String(r.date).slice(0, 10))}${r.version === current ? c.ok('  installed') : cmpVer(r.version, current) > 0 ? c.acc('  newer') : ''}`);
+    console.log(c.dim('\nSee what changed: mmm changelog <version>   Install one: mmm update <version>'));
+  },
+  async changelog() {
+    const list = await fetchReleases();
+    const v = args.find((a) => /^v?\d+\.\d+\.\d+$/.test(a))?.replace(/^v/, '') || list[0]?.version;
+    const r = list.find((x) => x.version === v);
+    if (!r) throw new Error(`No release ${v}`);
+    console.log(`${c.b(r.version)} ${c.dim(String(r.date).slice(0, 10))}`);
+    printNotes(r);
+    console.log(c.dim(`\n${r.url}`));
+  },
+  async pin() {
+    const v = args.find((a) => /^v?\d+\.\d+\.\d+$/.test(a))?.replace(/^v/, '') || JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+    if (!(await running())) throw new Error('Start it first (mmm start): the choice is kept in its settings.');
+    await api('update/pin', { method: 'POST', body: { version: v } });
+    console.log(c.ok(`✓ Held at ${v}: no update notices. Lift it with: mmm unpin`));
+  },
+  async unpin() {
+    if (!(await running())) throw new Error('Start it first (mmm start): the choice is kept in its settings.');
+    await api('update/pin', { method: 'POST', body: { version: null } });
+    console.log(c.ok('✓ Following new versions again.'));
   },
   async scan() {
     const profiles = await api('profiles');

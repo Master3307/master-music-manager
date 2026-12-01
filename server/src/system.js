@@ -18,76 +18,89 @@ import { aboutByName } from './artists.js';
 import { THEMES } from './themes.js';
 
 import { WebSocketServer } from 'ws';
+import { cmpVer, fetchReleases, installVersion, installKind, STEPS } from './updater.js';
 
 /** What the Navidrome plugin last reported per user and player. */
 export const PLUGIN_PLAYING = new Map();
 import { take } from './uploads.js';
 
 // ---- updates ----
-const cmpVer = (a, b) => {
-  const pa = String(a).replace(/^v/, '').split(/[.-]/).map((x) => Number.parseInt(x, 10) || 0);
-  const pb = String(b).replace(/^v/, '').split(/[.-]/).map((x) => Number.parseInt(x, 10) || 0);
-  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
-  return 0;
-};
+const UPD_LOCK = { running: false };
+const owner = () => ({ docker: Boolean(process.env.MMM_DOCKER), managed: process.env.MMM_MANAGED || null });
+/** Can this copy install versions by itself? Not when a container image or the Proxmox helper script owns the updating. */
+export function installPolicy() {
+  const { docker, managed } = owner();
+  if (process.env.MMM_ALLOW_INAPP_UPDATE) return { canInstall: true, why: null, mode: installKind(ROOT) };
+  if (docker) return { canInstall: false, mode: 'docker', why: 'This copy runs in a container, so versions are changed by pulling another image: docker compose pull (or run the image tag you want).' };
+  if (managed) return { canInstall: false, mode: managed, why: `This copy is looked after by ${managed === 'proxmox' ? 'the Proxmox helper script' : managed}: type “update” in the container’s console to update it.` };
+  return { canInstall: true, why: null, mode: installKind(ROOT) };
+}
+
+let relCache = { at: 0, list: null };
+/** The releases for the "choose a version" list, cached for a while (GitHub allows 60 unauthenticated calls an hour). */
+export async function releases({ force = false } = {}) {
+  if (!settings.online('updateCheck')) return [];
+  if (!force && relCache.list && Date.now() - relCache.at < 3600_000) return relCache.list;
+  relCache = { at: Date.now(), list: await fetchReleases({ prerelease: settings.get('updates').channel === 'beta' }) };
+  return relCache.list;
+}
+
 export async function checkUpdate({ force = false } = {}) {
   const u = settings.get('updates');
-  if (!settings.online('updateCheck')) return { version: VERSION, latest: null, disabled: true };
-  if (!force && u.lastChecked && now() - u.lastChecked < 6 * 3600_000) return { version: VERSION, latest: u.latest, update: u.latest && cmpVer(u.latest.version, VERSION) > 0 };
+  const policy = installPolicy();
+  const base = { version: VERSION, pinned: u.pinned || null, canInstall: policy.canInstall, why: policy.why };
+  if (!settings.online('updateCheck')) return { ...base, latest: null, disabled: true };
+  const have = (latest) => {
+    const newer = latest && cmpVer(latest.version, VERSION) > 0;
+    return { ...base, latest, update: Boolean(newer && !u.pinned) }; // pinned: no update notices, the choice stays until it is lifted
+  };
+  if (!force && u.lastChecked && now() - u.lastChecked < 6 * 3600_000) return have(u.latest);
   try {
-    const r = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=10`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'MasterMusicManager' }, signal: AbortSignal.timeout(10000) }).then((x) => x.json());
+    const r = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=30`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'MasterMusicManager' }, signal: AbortSignal.timeout(10_000) }).then((x) => x.json());
     const list = Array.isArray(r) ? r.filter((x) => !x.draft && (u.channel === 'beta' || !x.prerelease)) : [];
     // The highest version, not the newest release on the list (older versions can be released later, e.g. when tags are added afterwards).
     const newest = (re) => list.filter((x) => re.test(x.tag_name)).sort((a, b) => cmpVer(b.tag_name.replace(/^plugin-/, ''), a.tag_name.replace(/^plugin-/, '')))[0] || null;
     const app = newest(/^v\d/);
     const plugin = newest(/^plugin-v/);
-    const latest = app ? { version: app.tag_name.replace(/^v/, ''), name: app.name, notes: app.body, url: app.html_url, date: app.published_at, plugin: plugin ? { version: plugin.tag_name.replace(/^plugin-v/, ''), url: plugin.html_url, asset: plugin.assets?.find((x) => x.name.endsWith('.ndp'))?.browser_download_url } : null } : null;
+    const latest = app ? { version: app.tag_name.replace(/^v/, ''), name: app.name, notes: app.body, url: app.html_url, date: app.published_at, plugin: plugin ? { version: plugin.tag_name.replace(/^plugin-v/, ''), url: plugin.html_url, notes: plugin.body } : null } : null;
     settings.set('updates', { lastChecked: now(), latest });
-    return { version: VERSION, latest, update: latest && cmpVer(latest.version, VERSION) > 0 };
+    return have(latest);
   } catch (e) {
-    return { version: VERSION, latest: u.latest, error: e.message };
+    return { ...have(u.latest), error: e.message };
   }
 }
 
-const isGit = () => fs.existsSync(path.join(ROOT, '.git'));
-
-async function downloadRelease(ctx) {
-  const url = `https://github.com/${REPO}/archive/refs/heads/master.tar.gz`;
-  ctx.log(`Downloading ${url}`);
-  const tmp = path.join(PATHS.cache, 'update.tgz');
-  const r = await fetch(url, { signal: AbortSignal.timeout(300_000) });
-  if (!r.ok) throw new Error(`GitHub answered ${r.status}`);
-  fs.writeFileSync(tmp, Buffer.from(await r.arrayBuffer()));
-  await ctx.run('tar', ['-xzf', tmp, '-C', ROOT, '--strip-components=1']);
-  fs.rmSync(tmp, { force: true });
+/** A copy of the database before the version changes, so going back is possible. The newest five are kept. */
+async function backupBeforeUpdate() {
+  const dir = path.join(DATA_DIR, 'backups');
+  fs.mkdirSync(dir, { recursive: true });
+  const dest = path.join(dir, `pre-update-${VERSION}-${Date.now()}.sqlite`);
+  await db.backup(dest);
+  const old = fs.readdirSync(dir).filter((f) => f.startsWith('pre-update-')).sort().reverse().slice(5);
+  for (const f of old) fs.rmSync(path.join(dir, f), { force: true });
+  return dest;
 }
 
-function runUpdate(ctx) {
-  return (async () => {
-    if (process.env.MMM_DOCKER) throw new Error('This copy runs in a container, so it is updated by pulling the new image: docker compose pull && docker compose up -d');
-    if (isGit()) {
-      const status = await ctx.run('git', ['-C', ROOT, 'status', '--porcelain'], { quiet: true });
-      if (status.stdout.trim()) {
-        ctx.log('Local changes found; keeping them aside (git stash)');
-        await ctx.run('git', ['-C', ROOT, 'stash', 'push', '-u', '-m', `mmm-update-${Date.now()}`]);
-      }
-      // Straight from GitHub's master branch, whatever this clone's remote or branch is set to.
-      try {
-        await ctx.run('git', ['-C', ROOT, 'fetch', `https://github.com/${REPO}.git`, 'master']);
-        await ctx.run('git', ['-C', ROOT, 'merge', '--ff-only', 'FETCH_HEAD']);
-      } catch (e) {
-        ctx.log(`git couldn’t update this copy (${e.message.split('|')[0].trim()}); downloading the newest version instead.`);
-        await downloadRelease(ctx);
-      }
-    } else {
-      await downloadRelease(ctx);
+function runUpdate({ version, pin }) {
+  return async (ctx) => {
+    UPD_LOCK.running = true;
+    try {
+      const r = await installVersion({
+        root: ROOT,
+        version,
+        backup: backupBeforeUpdate,
+        log: (l) => ctx.log(l),
+        step: (n, label, f) => ctx.progress(f, `Step ${n} of ${STEPS.length} · ${label}`),
+      });
+      const u = settings.get('updates');
+      settings.set('updates', { pinned: pin ? version : null, history: [{ from: r.from, to: r.to, at: now(), backup: r.backup }, ...(u.history || [])].slice(0, 20) });
+      ctx.log(`Installed ${r.to}. Restarting…`);
+      setTimeout(() => restart(), 1500);
+      return { restarting: true, from: r.from, to: r.to, backup: r.backup };
+    } finally {
+      UPD_LOCK.running = false;
     }
-    const pnpm = (await whichBin('pnpm')) || 'npx pnpm';
-    await ctx.run('sh', ['-c', `cd "${ROOT}" && ${pnpm} install --frozen-lockfile --prod=false && ${pnpm} build`]);
-    ctx.log('Update installed. Restarting…');
-    setTimeout(() => restart(), 1500);
-    return { restarting: true };
-  })();
+  };
 }
 
 function whichBin(b) {
@@ -228,7 +241,7 @@ export function register(app) {
       memory: process.memoryUsage().rss,
       dataDir: DATA_DIR,
       logDir: PATHS.logs,
-      install: isGit() ? 'git' : 'archive',
+      install: installKind(ROOT),
       supervised: Boolean(process.env.INVOCATION_ID || process.env.MMM_SUPERVISED),
       port: PORT,
       lanUrls: (await import('./federation.js')).lanUrls(),
@@ -393,7 +406,37 @@ export function register(app) {
 
   // ---- updates / restart / startup ----
   app.get('/api/update', requireUser, json((req) => checkUpdate({ force: bool(req.query.force) })));
-  app.post('/api/update', requireAdmin, json((req) => ({ job: jobs.start('update', 'Updating Master Music Manager', runUpdate, { userId: req.user.id }) })));
+  // Every release with what changed, to look at (and to choose from).
+  app.get('/api/versions', requireUser, json(async (req) => {
+    const policy = installPolicy();
+    const list = await releases({ force: bool(req.query.force) }).catch((e) => { throw httpError(502, `Couldn’t get the list from GitHub: ${e.message}`); });
+    const u = settings.get('updates');
+    return { current: VERSION, pinned: u.pinned || null, history: u.history || [], ...policy, releases: list.map((r) => ({ ...r, relation: cmpVer(r.version, VERSION) > 0 ? 'newer' : cmpVer(r.version, VERSION) < 0 ? 'older' : 'current' })) };
+  }));
+  // Install a version (default: the newest). Going to an older one needs `downgrade: true`: the page asks first.
+  app.post('/api/update', requireAdmin, json(async (req) => {
+    const policy = installPolicy();
+    if (!policy.canInstall) throw httpError(409, policy.why);
+    if (UPD_LOCK.running) throw httpError(409, 'An update is already running');
+    const u = settings.get('updates');
+    const target = String(req.body.version || (await checkUpdate({ force: true })).latest?.version || '').replace(/^v/, '');
+    if (!/^\d+\.\d+\.\d+$/.test(target)) throw httpError(400, 'Say which version');
+    if (cmpVer(target, VERSION) === 0) throw httpError(400, `${VERSION} is what is installed already`);
+    if (cmpVer(target, VERSION) < 0 && !bool(req.body.downgrade)) throw httpError(409, 'Going back to an older version needs your confirmation', { code: 'downgrade' });
+    if (u.pinned && u.pinned !== target && !bool(req.body.unpin)) throw httpError(409, `This copy is held at ${u.pinned}. Lift that first, or choose to leave it.`, { code: 'pinned' });
+    const known = await releases().catch(() => null);
+    if (known && !known.some((r) => r.version === target)) throw httpError(404, `There is no release ${target}`);
+    audit(req.user.id, 'update.install', { from: VERSION, to: target, downgrade: cmpVer(target, VERSION) < 0, pin: bool(req.body.pin) });
+    return { job: jobs.start('update', `${cmpVer(target, VERSION) < 0 ? 'Going back to' : 'Updating to'} ${target}`, runUpdate({ version: target, pin: bool(req.body.pin) }), { userId: req.user.id }), target };
+  }));
+  // Hold this copy at one version (no update notices), or let it follow the newest again.
+  app.post('/api/update/pin', requireAdmin, json((req) => {
+    const v = req.body.version ? String(req.body.version).replace(/^v/, '') : null;
+    if (v && !/^\d+\.\d+\.\d+$/.test(v)) throw httpError(400, 'That is not a version number');
+    settings.set('updates', { pinned: v });
+    audit(req.user.id, 'update.pin', { version: v });
+    return { pinned: v };
+  }));
   app.post('/api/restart', requireAdmin, json((req) => {
     audit(req.user.id, 'restart');
     setTimeout(restart, 500);

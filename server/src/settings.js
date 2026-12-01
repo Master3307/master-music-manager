@@ -109,7 +109,7 @@ export const DEFAULTS = {
     customThemes: [], // [{ id, name, css, base }]
   },
   shares: { defaultVisibility: 'public', defaultDownload: false, defaultExpiryDays: 0, siteName: 'Master Music Manager' },
-  updates: { channel: 'stable', notify: true, lastChecked: 0, latest: null },
+  updates: { channel: 'stable', notify: true, lastChecked: 0, latest: null, pinned: null, history: [] },
   plugin: { secret: '', lastSeen: 0, version: null },
   public: { url: '' }, // this app's public address, used for share links
 };

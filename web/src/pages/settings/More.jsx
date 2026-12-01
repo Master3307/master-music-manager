@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import QRCode from 'qrcode';
-import { KeyRound, ShieldCheck, Plus, Trash2, Monitor, Network, RefreshCw, Copy, Download, Upload, FolderOpen, ExternalLink, Power, Rocket, Puzzle, Check, Terminal } from 'lucide-react';
+import { KeyRound, ShieldCheck, Plus, Trash2, Monitor, Network, RefreshCw, Copy, Download, Upload, FolderOpen, ExternalLink, Power, Rocket, Puzzle, Check, Terminal, History, Pin, PinOff } from 'lucide-react';
+import { Changelog } from '../../components/Changelog.jsx';
+import { VersionsDialog, ConfirmInstall, UpdateProgress } from './Versions.jsx';
 import { useApp, useLoad } from '../../lib/app.jsx';
 import { get, post, put, del, patch, api, download, uploadFile } from '../../lib/api.js';
 import { ago, copy, cx, fmtSize, date } from '../../lib/util.js';
@@ -530,6 +532,9 @@ export function System() {
   const upd = useLoad(() => get('update'), []);
   const start = useLoad(() => get('startup'), []);
   const [job, setJob] = useState(null);
+  const [versions, setVersions] = useState(false);
+  const [ask, setAsk] = useState(null);
+  const vs = useLoad(() => get('versions').catch(() => null), []);
   const check = async () => {
     const r = await get('update', { force: 1 });
     upd.setData(r);
@@ -544,14 +549,27 @@ export function System() {
       <Section title="Version">
         <div className="row wrap">
           <b>Master Music Manager {u?.version || s?.version}</b>
-          {u?.update ? <span className="badge accent">{u.latest.version} is out</span> : u?.latest ? <span className="badge ok">up to date</span> : null}
+          {u?.pinned ? <span className="badge warn" title="No update notices until you lift this"><Pin size={11} /> held at {u.pinned}</span> : null}
+          {u?.update ? <span className="badge accent">{u.latest.version} is out</span> : u?.latest && !u?.pinned ? <span className="badge ok">up to date</span> : null}
           <span className="grow" />
           <button className="btn" onClick={check}><RefreshCw /> Check now</button>
-          <button className="btn primary" onClick={async () => { if (await confirm({ title: 'Update now?', body: 'Downloads the newest version, builds it and restarts. Takes a minute or two.', confirm: 'Update' })) post('update').then((r) => setJob(r.job), fail); }}><Rocket /> Update {u?.update ? `to ${u.latest.version}` : 'anyway'}</button>
+          <button className="btn" onClick={() => setVersions(true)}><History /> All versions</button>
+          {u?.update && <button className="btn primary" disabled={!u.canInstall} onClick={() => setAsk(vs.data?.releases.find((r) => r.version === u.latest.version) || { version: u.latest.version, relation: 'newer', notes: u.latest.notes })}><Download /> Update to {u.latest.version}</button>}
         </div>
-        {u?.update && u.latest.notes && <pre className="codeblock" style={{ maxHeight: 200 }}>{u.latest.notes}</pre>}
-        {job && <JobDetails jobId={job} defaultOpen live />}
+        {u && !u.canInstall && <Notice kind="info">{u.why}</Notice>}
+        {u?.pinned && <Notice kind="info">This copy is held at {u.pinned}, so no update notices appear. <button className="btn small" style={{ marginLeft: 8 }} onClick={async () => { await post('update/pin', { version: null }).catch(fail); upd.reload(); }}><PinOff /> Follow new versions again</button></Notice>}
+        {u?.update && (
+          <details className="details" open>
+            <summary>What’s new since {u.version}</summary>
+            {(vs.data?.releases.filter((r) => r.relation === 'newer') || [{ version: u.latest.version, notes: u.latest.notes }]).map((r) => (
+              <div key={r.version}><h4 style={{ margin: '10px 0 2px' }}>{r.version} <span className="faint" style={{ fontWeight: 400 }}>{date(r.date)}</span></h4><Changelog text={r.notes} skipTitle /></div>
+            ))}
+          </details>
+        )}
+        {job && <UpdateProgress jobId={job.id} target={job.target} onClose={() => setJob(null)} />}
       </Section>
+      {versions && <VersionsDialog onClose={() => setVersions(false)} onStart={(id, target) => setJob({ id, target })} />}
+      {ask && <ConfirmInstall release={ask} info={{ pinned: u?.pinned }} onClose={() => setAsk(null)} onStart={(id, target) => { setAsk(null); setJob({ id, target }); }} />}
       <Section title="Start and stop">
         <div className="row wrap">
           <button className="btn" onClick={async () => { if (await confirm({ title: 'Restart Master Music Manager?', body: 'Takes a few seconds. Running jobs stop.', confirm: 'Restart' })) { await post('restart').catch(fail); toast('Restarting…'); setTimeout(() => location.reload(), 5000); } }}><Power /> Restart</button>
