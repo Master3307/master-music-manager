@@ -24,6 +24,7 @@ import * as recognize from './recognize.js';
 import * as terminal from './terminal.js';
 import * as storage from './storage.js';
 import * as queues from './queues.js';
+import * as gifs from './gifs.js';
 import { sendErrorPage } from './lib/errorPage.js';
 import * as federation from './federation.js';
 import * as webdav from './webdav.js';
@@ -55,7 +56,7 @@ const CSP = (share) =>
     "img-src 'self' data: blob: https:",
     "media-src 'self' blob: https:",
     "font-src 'self' data: https://fonts.gstatic.com",
-    "connect-src 'self' ws: wss: https://cloudflareinsights.com",
+    "connect-src 'self' data: ws: wss: https://cloudflareinsights.com", // data: so a picture held in the page can be read back
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -93,7 +94,7 @@ webdav.mount(app);
 
 app.use(cookieParser());
 // Upload parts and raw image bodies are read by their routes, never by the parsers.
-const rawBody = (req) => req.method === 'PUT' && /^\/api\/(uploads\/|p\/[^/]+\/(tracks\/[^/]+\/cover|image\/)|inbox\/[^/]+\/cover)/.test(req.path);
+const rawBody = (req) => req.method === 'PUT' && /^\/api\/(uploads\/|p\/[^/]+\/(tracks\/[^/]+\/cover|image\/)|inbox\/[^/]+\/cover|player-gifs$)/.test(req.path);
 const skipRaw = (mw) => (req, res, next) => (rawBody(req) ? next() : mw(req, res, next));
 app.use(skipRaw(express.json({ limit: '4mb', strict: false })));
 app.use(skipRaw(express.urlencoded({ extended: false, limit: '64kb' })));
@@ -119,6 +120,7 @@ recognize.register(app);
 terminal.register(app);
 storage.register(app);
 queues.register(app);
+gifs.register(app);
 federation.register(app);
 webdav.register(app);
 system.register(app);

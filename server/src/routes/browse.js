@@ -21,6 +21,8 @@ import { streamStarted } from '../lib/disk.js';
 import { markPlaying } from '../integration.js';
 import { log } from '../lib/log.js';
 import { safeFetch } from '../lib/net.js';
+import { findCover } from '../radioCovers.js';
+import * as jobs from '../jobs.js';
 
 function prof(req) {
   const p = getProfile(req.params.pid);
@@ -309,17 +311,57 @@ export function register(app) {
     requireUser,
     json(async (req) => {
       const p = prof(req);
-      const local = db.prepare('SELECT * FROM local_radios WHERE profile_id = ? OR profile_id IS NULL ORDER BY name').all(p.id).map((r) => ({ id: `lr-${r.id}`, name: r.name, streamUrl: r.stream_url, homepageUrl: r.homepage_url, local: true }));
-      let remote = [];
-      let error = null;
-      if (hasService(p) && p.kind !== 'jellyfin') {
-        try {
-          remote = await forProfile(p).radios();
-        } catch (e) {
-          error = e.message;
-        }
-      }
-      return { stations: [...remote, ...local], error, canSaveOnServer: hasService(p) && p.kind !== 'jellyfin' };
+      const { stations, error } = await loadStations(p);
+      return { stations, error, canSaveOnServer: hasService(p) && p.kind !== 'jellyfin' };
+    }),
+  );
+  // A logo for one station (looked for the way a person would), to look at before keeping it.
+  app.post(
+    '/api/p/:pid/radios/logo',
+    requireUser,
+    json(async (req) => {
+      if (!settings.online()) throw httpError(403, 'Privacy mode is on: logos are looked up online');
+      const b = req.body;
+      if (!str(b.name, 200) || !/^https?:\/\//.test(b.streamUrl || '')) throw httpError(400, 'Give the station a name and a stream address');
+      const r = await findCover({ name: str(b.name, 200), streamUrl: str(b.streamUrl, 1000), homepageUrl: /^https?:\/\//.test(b.homepageUrl || '') ? str(b.homepageUrl, 1000) : '' });
+      return { source: r.source, image: `data:image/png;base64,${r.png.toString('base64')}` };
+    }),
+  );
+  // Logos for every station that has none (or all of them with force), kept here and, for Navidrome's own stations, on Navidrome.
+  app.post(
+    '/api/p/:pid/radios/logos',
+    requireUser,
+    json(async (req) => {
+      if (!settings.online()) throw httpError(403, 'Privacy mode is on: logos are looked up online');
+      const p = prof(req);
+      const force = bool(req.body.force);
+      const { stations } = await loadStations(p);
+      const todo = stations.filter((x) => force || !x.hasPicture);
+      if (!todo.length) return { job: null, total: 0 };
+      const job = jobs.start(
+        'radio-logos',
+        `Finding logos for ${todo.length} ${todo.length === 1 ? 'station' : 'stations'}`,
+        async (ctx) => {
+          const found = [];
+          const tiles = [];
+          let i = 0;
+          for (const st of todo) {
+            ctx.check();
+            ctx.progress(i++ / todo.length, st.name);
+            try {
+              const r = await findCover({ name: st.name, streamUrl: st.streamUrl, homepageUrl: st.homepageUrl }, { onTry: (from, url) => ctx.log(`  ${from}: ${url}`) });
+              const saved = await storePicture(p, 'radio', st.id, r.png, 'image/png');
+              ctx.log(`✓ ${st.name}  ← ${r.source}${saved.note ? ` (${saved.note})` : ''}`);
+              (r.source === 'generated' ? tiles : found).push(st.name);
+            } catch (e) {
+              ctx.log(`✗ ${st.name}: ${e.message}`);
+            }
+          }
+          return { total: todo.length, found: found.length, tiles };
+        },
+        { userId: req.user.id },
+      );
+      return { job, total: todo.length };
     }),
   );
   // Find a station by name in the community directory (radio-browser.info): address, website and logo.
@@ -703,12 +745,7 @@ export function register(app) {
   });
 
   // ---- playlist / artist / radio pictures: any image, GIFs and animated WebP stay animated ----
-  const customFile = (p, kind, id) => {
-    const dir = path.join(PATHS.covers, 'custom', p.id);
-    fs.mkdirSync(dir, { recursive: true });
-    const base = path.join(dir, `${kind}-${sha256(String(id)).slice(0, 24)}`);
-    return { base, find: () => ['gif', 'webp', 'png', 'jpg'].map((e) => `${base}.${e}`).find((f) => fs.existsSync(f)) };
-  };
+  const customFile = customFileFor;
   app.put(
     '/api/p/:pid/image/:kind/:id',
     requireUser,
@@ -718,23 +755,10 @@ export function register(app) {
       const kind = req.params.kind;
       if (!['playlist', 'artist', 'radio'].includes(kind)) throw httpError(400, 'Unknown picture kind');
       if (!Buffer.isBuffer(req.body) || !req.body.length) throw httpError(400, 'Send an image');
-      const type = req.get('content-type');
-      const ext = /gif/.test(type) ? 'gif' : /webp/.test(type) ? 'webp' : /png/.test(type) ? 'png' : 'jpg';
-      const f = customFile(p, kind, req.params.id);
-      for (const e of ['gif', 'webp', 'png', 'jpg']) fs.rmSync(`${f.base}.${e}`, { force: true });
-      fs.writeFileSync(`${f.base}.${ext}`, req.body);
-      let synced = false;
-      let note = null;
-      if (p.kind === 'navidrome' && kind !== 'radio' && !String(req.params.id).startsWith('lp:') && !String(req.params.id).startsWith('lr:')) {
-        try {
-          await forProfile(p).c.nativeImage(`${kind}/${req.params.id}`, req.body, type);
-          synced = true;
-        } catch (e) {
-          note = e.message;
-        }
-      } else if (hasService(p) && kind !== 'radio') note = `${p.kindLabel || p.kind} can't store this picture; it shows in Master Music Manager only.`;
+      const r = await storePicture(p, kind, req.params.id, req.body, req.get('content-type') || '');
+      const { synced, note, animated } = r;
       audit(req.user.id, 'image.set', { kind, id: req.params.id, synced });
-      return { ok: true, synced, note, animated: ext === 'gif' || ext === 'webp' };
+      return { ok: true, synced, note, animated };
     }),
   );
   app.delete(
@@ -744,7 +768,7 @@ export function register(app) {
       const p = prof(req);
       const f = customFile(p, req.params.kind, req.params.id);
       for (const e of ['gif', 'webp', 'png', 'jpg']) fs.rmSync(`${f.base}.${e}`, { force: true });
-      if (p.kind === 'navidrome' && req.params.kind !== 'radio') await forProfile(p).c.nativeImage(`${req.params.kind}/${req.params.id}`, null, null, { remove: true }).catch(() => null);
+      if (p.kind === 'navidrome' && !/^(lp:|lr:|lr-)/.test(String(req.params.id))) await forProfile(p).c.nativeImage(`${req.params.kind}/${req.params.id}`, null, null, { remove: true }).catch(() => null);
       return { ok: true };
     }),
   );
@@ -771,6 +795,50 @@ export function register(app) {
       return { ...features(p, st), status: st, local: Boolean(p.local_path) };
     }),
   );
+}
+
+
+/** Every station of a library (the server's, then those kept here) and whether it has a picture. */
+async function loadStations(p) {
+  const hasOwn = (id) => Boolean(customFileFor(p, 'radio', id).find());
+  const local = db.prepare('SELECT * FROM local_radios WHERE profile_id = ? OR profile_id IS NULL ORDER BY name').all(p.id).map((r) => ({ id: `lr-${r.id}`, name: r.name, streamUrl: r.stream_url, homepageUrl: r.homepage_url, local: true }));
+  let remote = [];
+  let error = null;
+  if (hasService(p) && p.kind !== 'jellyfin') {
+    try {
+      remote = await forProfile(p).radios();
+    } catch (e) {
+      error = e.message;
+    }
+  }
+  return { stations: [...remote, ...local].map((r) => ({ ...r, hasPicture: Boolean(r.coverArt) || hasOwn(r.id) })), error };
+}
+
+/** Where a picture of this kind is kept in the app's own folder. */
+function customFileFor(p, kind, id) {
+  const dir = path.join(PATHS.covers, 'custom', p.id);
+  fs.mkdirSync(dir, { recursive: true });
+  const base = path.join(dir, `${kind}-${sha256(String(id)).slice(0, 24)}`);
+  return { base, find: () => ['gif', 'webp', 'png', 'jpg'].map((e) => `${base}.${e}`).find((f) => fs.existsSync(f)) };
+}
+/** Keep a picture for a playlist, artist or station: here, and on Navidrome too when it is one of its own. */
+async function storePicture(p, kind, id, buf, type) {
+  const ext = /gif/.test(type) ? 'gif' : /webp/.test(type) ? 'webp' : /png/.test(type) ? 'png' : 'jpg';
+  const f = customFileFor(p, kind, id);
+  for (const e of ['gif', 'webp', 'png', 'jpg']) fs.rmSync(`${f.base}.${e}`, { force: true });
+  fs.writeFileSync(`${f.base}.${ext}`, buf);
+  const mine = /^(lp:|lr:|lr-)/.test(String(id)); // kept in this app only
+  let synced = false;
+  let note = null;
+  if (p.kind === 'navidrome' && !mine) {
+    try {
+      await forProfile(p).c.nativeImage(`${kind}/${id}`, buf, type);
+      synced = true;
+    } catch (e) {
+      note = e.message;
+    }
+  } else if (hasService(p) && !mine) note = `${p.kindLabel || p.kind} can't store this picture; it shows in Master Music Manager only.`;
+  return { synced, note, animated: ext === 'gif' || ext === 'webp' };
 }
 
 // Favorites, ratings and play counts for folder libraries (kept per person).

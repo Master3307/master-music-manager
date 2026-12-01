@@ -228,6 +228,7 @@ function subsonicFacade(p, c) {
         name: r.name,
         streamUrl: r.streamUrl,
         homepageUrl: r.homePageUrl || r.homepageUrl,
+        coverArt: r.coverArt || null, // set once the server has a picture for the station
       }));
     },
     async saveRadio({ id, name, streamUrl, homepageUrl }) {
