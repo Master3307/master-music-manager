@@ -83,6 +83,14 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm build
-          if npm view "@master3307/master-music-manager@$VERSION" version >/dev/null 2>&1; then echo "$VERSION is already published"; else npm publish; fi
+          if npm view "@master3307/master-music-manager@$VERSION" version >/dev/null 2>&1; then echo "$VERSION is already published"; else npm publish --tag backport; fi
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Point the npm "latest" tag at the highest version (an old version published later must not take it)
+        run: |
+          PKG=@master3307/master-music-manager
+          HIGH=$(npm view "$PKG" versions --json | node -p "JSON.parse(require('fs').readFileSync(0)).filter((v) => /^\\d+\\.\\d+\\.\\d+\\$/.test(v)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop()")
+          npm dist-tag add "$PKG@$HIGH" latest
+          npm view "$PKG" dist-tags
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
