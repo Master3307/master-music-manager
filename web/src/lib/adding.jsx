@@ -7,16 +7,19 @@ import { store } from './util.js';
 const Ctx = createContext(null);
 export const useAdding = () => useContext(Ctx);
 
+/** Job ids only: some answers carry the whole job, and an old list in the browser may hold such objects. */
+const cleanIds = (list) => [...new Set((Array.isArray(list) ? list : []).map((j) => (j && typeof j === 'object' ? j.id : j)).filter((j) => typeof j === 'string' && j))];
+
 export function AddingProvider({ children }) {
   const [uploads, setUploads] = useState([]);
-  const [jobIds, setJobIds] = useState(() => store.get('addJobs', []));
+  const [jobIds, setJobIds] = useState(() => cleanIds(store.get('addJobs', [])));
   const [draft, setDraftState] = useState(() => store.get('addDraft', ''));
   const running = useRef(0);
   const queue = useRef([]);
 
   const addJobs = useCallback((ids) => {
     setJobIds((j) => {
-      const next = [...ids, ...j].slice(0, 40);
+      const next = cleanIds([...ids, ...j]).slice(0, 40);
       store.set('addJobs', next);
       return next;
     });

@@ -310,6 +310,7 @@ export function useLoad(fn, deps = []) {
  */
 export function useJob(id) {
   const { jobs, putJob } = useApp();
+  if (id && typeof id !== 'string') id = id.id; // never ask for "[object Object]"
   const j = id ? jobs[id] : null;
   const live = !j || ['queued', 'running'].includes(j.status);
   const seen = useRef({ at: 0, key: '' });
@@ -317,7 +318,7 @@ export function useJob(id) {
   if (key !== seen.current.key) seen.current = { at: Date.now(), key };
   const [gone, setGone] = useState(false);
   useEffect(() => {
-    if (!id || !live) return;
+    if (!id || !live || gone) return;
     const tick = async () => {
       if (j && Date.now() - seen.current.at < 2500) return; // live updates are arriving
       try {
@@ -325,13 +326,13 @@ export function useJob(id) {
         if (r?.id) putJob(r);
         else setGone(true); // an answer without a job in it: it no longer exists
       } catch (e) {
-        if (/404|not found/i.test(e.message)) setGone(true);
+        if (e.status === 404) setGone(true);
       }
     };
     tick();
     const t = setInterval(tick, 2000);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, live]);
+  }, [id, live, gone]);
   return gone ? { id, status: 'gone', title: '', detail: '' } : j;
 }
