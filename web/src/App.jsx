@@ -33,6 +33,7 @@ const Radio = page(() => import('./pages/Browse.jsx').then((m) => ({ default: m.
 const Playlists = page(() => import('./pages/Playlists.jsx').then((m) => ({ default: m.Playlists })));
 const Playlist = page(() => import('./pages/Playlists.jsx').then((m) => ({ default: m.Playlist })));
 const Library = page(() => import('./pages/Library.jsx'));
+const MidiEditor = page(() => import('./pages/MidiEditor.jsx'));
 const Duplicates = page(() => import('./pages/Duplicates.jsx'));
 const Organize = page(() => import('./pages/Tools.jsx').then((m) => ({ default: m.Organize })));
 const ExportPage = page(() => import('./pages/Tools.jsx').then((m) => ({ default: m.Export })));
@@ -127,6 +128,7 @@ function Shell() {
               <Route path="/playlist/:id/:slug?" element={<Playlist />} />
               <Route path="/smart" element={<Navigate to="/playlists" replace />} />
               <Route path="/library" element={<Library />} />
+              <Route path="/midi/:id" element={<MidiEditor />} />
               <Route path="/duplicates" element={<Duplicates />} />
               <Route path="/organize" element={<Organize />} />
               <Route path="/export" element={<ExportPage />} />

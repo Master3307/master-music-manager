@@ -42,7 +42,7 @@ export function toQueueItem(s, pid) {
 }
 
 // Radio goes through our own server: stations rarely allow direct playback in a browser.
-const srcOf = (c) => (c.radio ? `/api/radios/stream?url=${encodeURIComponent(c.radio)}` : `/api/p/${c.pid}/stream/${encodeURIComponent(streamKey(c))}`);
+const srcOf = (c) => (c.radio ? `/api/radios/stream?url=${encodeURIComponent(c.radio)}` : `/api/p/${c.pid}/stream/${encodeURIComponent(streamKey(c))}${store.get('soundfont', null) ? `?sf=${encodeURIComponent(store.get('soundfont'))}` : ''}`); // sf: which soundfont plays MIDI files
 
 export function PlayerProvider({ children }) {
   const { settings, toast } = useApp();

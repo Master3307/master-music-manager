@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Tags, Captions, Image, AudioWaveform, FileAudio, Plus, Trash2, Check, RotateCcw, Copy, Download, Save, ExternalLink, Info, Link2Off, Search, Film } from 'lucide-react';
+import { Tags, Captions, Image, AudioWaveform, FileAudio, Plus, Trash2, Check, RotateCcw, Copy, Download, Save, ExternalLink, Info, Link2Off, Search, Film, Music } from 'lucide-react';
+import { useNavigate } from 'react-router';
 import { useApp } from '../lib/app.jsx';
 import { get, post, patch, del, api } from '../lib/api.js';
 import { fmtTime, fmtSize, date, ago, cx, plural } from '../lib/util.js';
@@ -43,6 +44,7 @@ export function TrackEditor({ ids, onClose, onSaved, start }) {
   const [replacing, setReplacing] = useState(false);
   const [canvasOpen, setCanvasOpen] = useState(false);
   const confirm = useConfirm();
+  const nav = useNavigate();
 
   const loadAll = async () => {
     const r = await get(`p/${pid}/tracks`, { ids: ids.join(',') });
@@ -124,6 +126,7 @@ export function TrackEditor({ ids, onClose, onSaved, start }) {
     { id: 'cover', label: 'Cover', icon: Image },
     !multi && { id: 'sound', label: 'Sound', icon: AudioWaveform },
     !multi && { id: 'file', label: 'File', icon: FileAudio },
+    !multi && t?.ext && /^(mid|midi|kar)$/i.test(t.ext) && { id: 'midi', label: 'MIDI editor', icon: Music },
   ].filter(Boolean);
 
   return (
@@ -164,7 +167,7 @@ export function TrackEditor({ ids, onClose, onSaved, start }) {
             </div>
           )}
           {saving && <JobProgress job={jobs[saving] || { id: saving, status: 'queued' }} what={organize ? `Saving and moving ${plural(ids.length, 'song')}` : `Saving ${plural(ids.length, 'song')}`} onDone={() => setSaving(null)} />}
-          <Tabs tabs={tabs} value={tab} onChange={setTab} />
+          <Tabs tabs={tabs} value={tab} onChange={(v) => (v === 'midi' ? nav(`/midi/${t.id}`) : setTab(v))} />
           {tab === 'details' && (
             <div className="te-details">
               <div className="te-groups" role="tablist">

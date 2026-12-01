@@ -4,6 +4,7 @@
 // confidence score with the reasons, and low scores need a confirmation.
 import fs from 'node:fs';
 import { run } from '../media/ffmpeg.js';
+import * as midi from '../midi.js';
 import * as lib from './index.js';
 import * as settings from '../settings.js';
 import * as jobs from '../jobs.js';
@@ -21,6 +22,7 @@ export const key = (s) =>
 
 /** Hash of the audio packets only (ignores tags and covers). Same value = same recording file. */
 export async function audioHash(file) {
+  if (midi.isMidi(file)) return midi.contentHash(file);
   const { stdout } = await run('ffmpeg', ['-v', 'error', '-i', file, '-map', '0:a:0', '-c', 'copy', '-f', 'md5', '-']);
   return stdout.trim().replace(/^MD5=/, '');
 }

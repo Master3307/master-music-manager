@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseFile, updateFile } from 'music-metadata';
 import { run } from '../media/ffmpeg.js';
+import * as midi from '../midi.js';
 
 // key: our name · common: music-metadata name · list: multi-value · group: editor section
 export const FIELDS = [
@@ -160,6 +161,11 @@ function customTags(native) {
 
 /** Read a file into { info, tags, custom, lyrics[], comments[], pictures[] }. */
 export async function read(file, { covers = false } = {}) {
+  if (midi.isMidi(file)) {
+    const r = midi.read(file);
+    for (const k of Object.keys(r.tags)) if (FIELD[k]?.list) r.tags[k] = toList(r.tags[k]);
+    return r;
+  }
   const mm = await parseFile(file, { duration: false, skipCovers: !covers, includeChapters: false });
   const c = mm.common;
   const f = mm.format;
@@ -303,6 +309,7 @@ export function buildPatch(file, edit) {
 
 /** Write tags in place. Returns the method used. */
 export async function write(file, edit) {
+  if (midi.isMidi(file)) return midi.writeTags(file, edit);
   const patch = buildPatch(file, edit);
   if (!Object.keys(patch).length) return { method: 'none' };
   try {

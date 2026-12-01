@@ -11,6 +11,7 @@ import { requireUser } from './auth.js';
 import { profileOf } from './library/routes.js';
 import { db } from './db.js';
 import { VERSION } from './config.js';
+import * as midi from './midi.js';
 
 const UA = `MasterMusicManager/${VERSION} (https://github.com/Master3307/master-music-manager)`;
 // AcoustID client key for this app (free, rate limited to 3 requests/s). Users can set their own.
@@ -232,7 +233,7 @@ export function register(app) {
       const p = profileOf(req);
       const t = lib.byId(p.id, req.params.id);
       if (!t) throw httpError(404, 'Track not found');
-      const r = await recognize(lib.absPath(p, t.path), str(req.body.key, 100) || undefined, { providers: req.body.providers });
+      const r = await recognize(await midi.playable(lib.absPath(p, t.path), req.body.sf), str(req.body.key, 100) || undefined, { providers: req.body.providers });
       return { ...r, candidates: r.candidates.map((c) => ({ ...c, tags: tagsFrom(c), current: { title: t.title, artist: t.artist, album: t.album, year: t.year, duration: t.duration } })) };
     }),
   );

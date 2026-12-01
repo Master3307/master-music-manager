@@ -23,6 +23,7 @@ import { log } from '../lib/log.js';
 import { safeFetch } from '../lib/net.js';
 import { findCover } from '../radioCovers.js';
 import * as jobs from '../jobs.js';
+import * as midi from '../midi.js';
 
 function prof(req) {
   const p = getProfile(req.params.pid);
@@ -923,7 +924,7 @@ async function stream(p, key, req, res) {
   }
   if (local) {
     const abs = lib.absPath(p, local.path);
-    if (fs.existsSync(abs)) return res.sendFile(abs, { acceptRanges: true, headers: { 'Cache-Control': 'private, max-age=3600', 'X-MMM-Source': 'local' } });
+    if (fs.existsSync(abs)) return res.sendFile(await midi.playable(abs, req.query.sf), { acceptRanges: true, headers: { 'Cache-Control': 'private, max-age=3600', 'X-MMM-Source': 'local' } });
   }
   // Another linked instance that has exactly this audio.
   try {

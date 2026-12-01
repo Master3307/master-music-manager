@@ -2,11 +2,11 @@
 // The label has to match the text on the page; it is how the setting is found and highlighted there.
 export const PAGES = {
   general: 'General', look: 'Look', profiles: 'Libraries', library: 'Library & naming', import: 'Import & formats', downloads: 'Downloads', lookup: 'Lookups',
-  player: 'Player', playerui: 'Player layout', sharing: 'Sharing', privacy: 'Privacy & online', account: 'Account & security', instances: 'Linked instances', sync: 'Keep in sync',
+  player: 'Player', playerui: 'Player layout', midi: 'MIDI sounds', sharing: 'Sharing', privacy: 'Privacy & online', account: 'Account & security', instances: 'Linked instances', sync: 'Keep in sync',
   plugin: 'Navidrome plugin', storage: 'Storage', backup: 'Backup', terminal: 'Terminal', logs: 'Logs', system: 'System & updates',
 };
 // Pages a person without admin rights can open.
-export const PERSONAL = new Set(['look', 'player', 'playerui', 'account']);
+export const PERSONAL = new Set(['look', 'player', 'playerui', 'midi', 'account']);
 
 const E = (page, label, aliases = '') => ({ page, label, aliases });
 export const INDEX = [
@@ -86,6 +86,7 @@ export const INDEX = [
   E('player', 'Show lyrics and visualizer together', 'merge combine lyrics visualizer one tab'),
   E('player', 'Animated covers in the player', 'canvas video cover moving'),
 
+  E('midi', 'Soundfonts', 'midi sf2 sf3 soundfont instruments fluidsynth upload sound'),
   E('playerui', 'Style of the bar', 'miniplayer mini player bar bottom glass neon flat minimal compact cover colour theme look'),
   E('playerui', 'Buttons on the bar', 'customize buttons controls order mini player layout rearrange'),
   E('playerui', 'Buttons in the sidebar', 'expanded player sidebar rows controls customize buttons'),

@@ -16,7 +16,7 @@ import { log } from '../lib/log.js';
 import { uuid } from '../lib/crypto.js';
 import { readPlan, breathe, inDiskOrder } from '../lib/disk.js';
 
-export const MEDIA_EXT = new Set(['mp3', 'flac', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'wav', 'wv', 'ape', 'wma', 'aif', 'aiff', 'alac', 'dsf', 'dff', 'mpc', 'm4b', 'mka', 'tta', 'caf']);
+export const MEDIA_EXT = new Set(['mp3', 'flac', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'wav', 'wv', 'ape', 'wma', 'aif', 'aiff', 'alac', 'dsf', 'dff', 'mpc', 'm4b', 'mka', 'tta', 'caf', 'mid', 'midi', 'kar']);
 export const VIDEO_EXT = new Set(['mp4', 'mkv', 'webm', 'mov', 'avi', 'flv', 'm4v', 'wmv', 'ts', 'mpg', 'mpeg', '3gp']);
 const SKIP_DIRS = new Set(['.originals', '.canvas', '.mmm', '@eaDir', '#recycle', '.Trash', 'lost+found', '.spotify-dl-working']);
 

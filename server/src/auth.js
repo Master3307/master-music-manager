@@ -75,6 +75,7 @@ const RULES = [
   [/.*/, /^\/api\/account\//, 'self'],
   [/^POST$/, /^\/api\/download-requests$/, 'self'],
   [/^GET$/, /^\/api\/radios\/lookup$/, 'manage'], // an outgoing search: for people who may add stations
+  [/^GET$/, /^\/api\/midi\/soundfonts$/, L], // everyone may see and pick them; changing them stays admin-only
   [/.*/, /^\/api\/(queue|player-gifs)(\/|$)/, 'personal'], // a saved play queue belongs to its person (checked again per queue)
   [/^DELETE$/, /^\/api\/jobs(\/|$)/, 'personal'], // clearing the activity list: your own jobs (everybody's for an admin)
   [/^GET$/, /^\/api\/(settings|profiles|library\/fields|themes|smart\/fields|editor\/ops|links\/|recognize\/providers|lyrics\/providers|export\/formats|downloads\/sources|update$|system$|events$|jobs|stats\/library\/|nodes\/catalog|radios|quickplay)/, L],
