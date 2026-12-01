@@ -33,4 +33,6 @@ jobs:
         with:
           name: Master Music Manager ${{ github.ref_name }}
           body_path: notes.md
-          files: master-music-manager-*.tar.gz
+          files: |
+            master-music-manager-*.tar.gz
+            docker-compose.yml

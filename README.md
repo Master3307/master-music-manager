@@ -44,13 +44,17 @@ Needs Node 22+ and FFmpeg. Optional: spotDL (Spotify links), yt-dlp (YouTube and
 
 Each release is also published on GitHub Packages:
 
-**Container** (the whole app with FFmpeg, FluidSynth and the helpers; `amd64` and `arm64`; no login needed to pull):
+**Container** (the whole app with FFmpeg, FluidSynth and the helpers; `amd64` and `arm64`; no login needed to pull). One command sets it up and starts it (needs Docker with Compose):
 
 ```bash
-docker run -d --name mmm -p 4545:4545 -v mmm-data:/data -v /path/to/music:/music ghcr.io/master3307/master-music-manager
+curl -fsSL https://mm-install.master3307.org | bash -s -- --docker
+#   --music <path>  your music folder (default ~/Music)     --port <n>  web port (4545)
+#   --dir <path>    where the compose file and data go (~/master-music-manager)
 ```
 
-or `docker compose up -d` with the [`docker-compose.yml`](docker-compose.yml) in this repo. Tags: `1.6.1`, `1.6`, `latest`. Open `http://localhost:4545`, and add `/music` as a library. The data in `/data` is yours to back up; to update, pull the new image (the in-app update button says so). If your music folder isn’t owned by uid 1000, add `--user <uid>:<gid>`.
+It writes a `docker-compose.yml`, runs the container as you (so the files it tags stay yours), waits until it is up and prints the address. Update with `docker compose pull && docker compose up -d` in that folder; remove with the same command plus `--uninstall` (your settings stay in `data/`).
+
+Or by hand: `docker run -d --name mmm -p 4545:4545 -v mmm-data:/data -v /path/to/music:/music ghcr.io/master3307/master-music-manager`, or the [`docker-compose.yml`](docker-compose.yml) in this repo, or build it yourself: `docker build -t mmm https://github.com/Master3307/master-music-manager.git`. Tags: `1.6.1`, `1.6`, `latest` (older releases have their own version tags). If your music folder isn’t owned by uid 1000, add `--user <uid>:<gid>`.
 
 **npm** (`@master3307/master-music-manager`; the app and the `mmm` command; Node 22+ and FFmpeg needed). GitHub Packages asks for a token with `read:packages` even for public packages:
 

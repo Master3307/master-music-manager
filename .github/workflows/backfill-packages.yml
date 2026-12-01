@@ -1,0 +1,80 @@
+# Publish an OLD release (a tag such as v1.1.0) to GitHub Packages, the way packages.yml does for new ones.
+# The old source is built as it was; only the packaging (Dockerfile, package name, files) comes from today's master.
+# Run it by hand: Actions → Backfill packages → Run workflow → ref = v1.1.0
+name: Backfill packages
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Tag to publish (for example v1.1.0)'
+        required: true
+env:
+  IMAGE: ghcr.io/master3307/master-music-manager
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Only version tags
+        run: echo "${{ inputs.ref }}" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "ref must look like v1.2.3"; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          path: packaging
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          path: src
+      - name: Today's packaging on the old source
+        working-directory: src
+        run: |
+          cp ../packaging/Dockerfile ../packaging/.dockerignore .
+          cp ../packaging/scripts/serve.mjs scripts/serve.mjs
+          VERSION="${{ inputs.ref }}"; VERSION="${VERSION#v}"
+          test "$(node -p "require('./package.json').version")" = "$VERSION"
+          node -e "
+            const fs = require('fs'); const p = JSON.parse(fs.readFileSync('package.json'));
+            p.name = '@master3307/master-music-manager';
+            p.publishConfig = { registry: 'https://npm.pkg.github.com' };
+            p.files = ['server', 'scripts', 'web/dist', 'web/src/lib/errorPages.js', 'LICENSE', 'NOTICE', 'README.md'];
+            p.bin = { ...p.bin, 'master-music-manager': 'scripts/serve.mjs' };
+            p.scripts = { ...p.scripts, prepublishOnly: 'npm run build' };
+            fs.writeFileSync('package.json', JSON.stringify(p, null, 2) + '\n');"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "MINOR=${VERSION%.*}" >> "$GITHUB_ENV"
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Container image (never tagged latest, that stays the newest release)
+        uses: docker/build-push-action@v6
+        with:
+          context: src
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ env.VERSION }}
+          build-args: VERSION=${{ env.VERSION }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/Master3307/master-music-manager
+            org.opencontainers.image.version=${{ env.VERSION }}
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: src/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://npm.pkg.github.com
+          scope: '@master3307'
+      - name: npm package
+        working-directory: src
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          if npm view "@master3307/master-music-manager@$VERSION" version >/dev/null 2>&1; then echo "$VERSION is already published"; else npm publish; fi
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -7,11 +7,13 @@
 # Options (after `bash -s --`):
 #   --dir <path>     where to install        (root: /opt/master-music-manager, else ~/.local/share/master-music-manager/app)
 #   --port <n>       web port                (4545)
+#   --docker         run the container image instead of installing the app (needs Docker with Compose)
+#   --music <path>   (docker) your music folder   (~/Music if it exists, else <dir>/music)
 #   --no-service     don't start it with the computer
 #   --no-extras      skip spotDL, yt-dlp, Chromaprint, FluidSynth and archive tools
 #   --branch <b>     git branch              (master)
 #   --yes            no questions
-#   --uninstall      remove the app (your music and the data folder stay)
+#   --uninstall      remove the app (your music and the data folder stay); with --docker also stops the container
 set -Eeuo pipefail
 
 REPO="https://github.com/Master3307/master-music-manager.git"
@@ -21,6 +23,9 @@ SERVICE=1
 EXTRAS=1
 YES=0
 UNINSTALL=0
+DOCKER=0
+MUSIC=""
+IMAGE="${MMM_IMAGE:-ghcr.io/master3307/master-music-manager:latest}"
 if [ "$(id -u)" -eq 0 ]; then DIR="/opt/master-music-manager"; else DIR="${XDG_DATA_HOME:-$HOME/.local/share}/master-music-manager/app"; fi
 
 while [ $# -gt 0 ]; do
@@ -31,6 +36,8 @@ while [ $# -gt 0 ]; do
     --no-extras) EXTRAS=0; shift ;;
     --branch) BRANCH="$2"; shift 2 ;;
     --yes|-y) YES=1; shift ;;
+    --docker) DOCKER=1; shift ;;
+    --music) MUSIC="$2"; shift 2 ;;
     --uninstall) UNINSTALL=1; shift ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
@@ -50,11 +57,57 @@ as_root() { if [ -n "$SUDO" ]; then $SUDO "$@"; elif [ "$(id -u)" -eq 0 ]; then 
 
 if [ "$UNINSTALL" -eq 1 ]; then
   step "Removing Master Music Manager"
+  if [ -f "$DIR/docker-compose.yml" ] && command -v docker >/dev/null; then (cd "$DIR" && docker compose down) || true; fi
   if [ -f /etc/systemd/system/master-music-manager.service ]; then as_root systemctl disable --now master-music-manager || true; as_root rm -f /etc/systemd/system/master-music-manager.service; as_root systemctl daemon-reload || true; fi
   if [ -f "$HOME/.config/systemd/user/master-music-manager.service" ]; then systemctl --user disable --now master-music-manager || true; rm -f "$HOME/.config/systemd/user/master-music-manager.service"; fi
   as_root rm -f /usr/local/bin/mmm || rm -f "$HOME/.local/bin/mmm" || true
+  if [ "$DOCKER" -eq 1 ]; then
+    rm -f "$DIR/docker-compose.yml" # the data folder inside it (settings, accounts) stays
+    info "Stopped and removed the container. Your settings and accounts are still in $DIR/data, and your music was not touched."
+    exit 0
+  fi
   rm -rf "$DIR"
   info "Removed $DIR. Your music and the data folder were not touched."
+  exit 0
+fi
+
+# ---- Docker: no install, just the container image ----
+if [ "$DOCKER" -eq 1 ]; then
+  step "Setting up Master Music Manager in Docker"
+  command -v docker >/dev/null || fail "Docker isn't installed. Install it first (curl -fsSL https://get.docker.com | sh) and run this again."
+  docker compose version >/dev/null 2>&1 || fail "Docker Compose is missing (the 'docker compose' command). Install the compose plugin and run this again."
+  docker info >/dev/null 2>&1 || fail "Docker is installed but not reachable. Start it, or add yourself to the docker group, and run this again."
+  PORT="${PORT:-4545}"
+  if [ "$DIR" = "${XDG_DATA_HOME:-$HOME/.local/share}/master-music-manager/app" ]; then DIR="$HOME/master-music-manager"; fi
+  if [ -z "$MUSIC" ]; then if [ -d "$HOME/Music" ]; then MUSIC="$HOME/Music"; else MUSIC="$DIR/music"; fi; fi
+  mkdir -p "$DIR/data" "$MUSIC"
+  DIR="$(cd "$DIR" && pwd)"; MUSIC="$(cd "$MUSIC" && pwd)"
+  # Run as you, so the files the app tags and moves stay yours (root would be 1000, the image's own user).
+  RUN_AS="$(id -u):$(id -g)"
+  if [ "$(id -u)" -eq 0 ]; then RUN_AS="1000:1000"; chown 1000:1000 "$DIR/data"; fi
+  cat > "$DIR/docker-compose.yml" <<YML
+# Master Music Manager. Update: docker compose pull && docker compose up -d
+services:
+  mmm:
+    image: $IMAGE
+    restart: unless-stopped
+    ports: ['$PORT:4545']
+    user: '$RUN_AS'
+    volumes:
+      - ./data:/data
+      - $MUSIC:/music
+YML
+  info "Folder: $DIR   Music: $MUSIC   Port: $PORT"
+  (cd "$DIR" && { docker compose pull -q 2>/dev/null || true; docker compose up -d; })
+  step "Waiting for it to start"
+  for _ in $(seq 1 60); do curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 && break; sleep 1; done
+  curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 || fail "It did not start. See: cd $DIR && docker compose logs"
+  IP="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
+  printf '\n%s✓ Master Music Manager is running.%s\n' "$green" "$off"
+  info "Open ${bold}http://${IP:-localhost}:$PORT${off} and add /music as a library."
+  info "Setup code (to create the admin from another device): $(cd "$DIR" && docker compose logs 2>/dev/null | grep -o 'setup code [A-Z0-9-]*' | tail -1 | cut -d' ' -f3 || true)"
+  info "Update:  cd $DIR && docker compose pull && docker compose up -d"
+  info "Remove:  curl -fsSL https://mm-install.master3307.org | bash -s -- --docker --uninstall --dir $DIR"
   exit 0
 fi
 

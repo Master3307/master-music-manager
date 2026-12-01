@@ -6,7 +6,7 @@ FROM node:22-bookworm-slim AS build
 WORKDIR /app
 # Compilers only in case a native module has no ready-made binary for this platform.
 RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ && rm -rf /var/lib/apt/lists/*
-RUN npm install -g pnpm@12.23.0
+RUN npm install -g pnpm@12.23.0 node-gyp
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY web ./web
@@ -26,7 +26,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/web/dist ./web/dist
-COPY web/src/lib/errorPages.js ./web/src/lib/errorPages.js
+COPY web/src/lib ./web/src/lib
 COPY package.json LICENSE NOTICE README.md ./
 COPY server ./server
 COPY scripts ./scripts
