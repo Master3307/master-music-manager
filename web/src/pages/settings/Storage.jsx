@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { RefreshCw, Trash2, Eraser, Check } from 'lucide-react';
 import { useApp, useLoad } from '../../lib/app.jsx';
 import { get, post } from '../../lib/api.js';
-import { fmtSize, cx } from '../../lib/util.js';
+import { fmtSize } from '../../lib/util.js';
 import { Field, Toggle, Spinner, Loading, useConfirm, Notice } from '../../components/ui.jsx';
 import { Section, useSection } from './Settings.jsx';
 

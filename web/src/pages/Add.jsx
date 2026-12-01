@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { Download, Upload, FolderUp, HardDrive, Check, CircleAlert, Wrench, RefreshCw, X, FolderOpen, ClipboardPaste, FileAudio, Monitor, Server, ArrowRight, ChevronRight } from 'lucide-react';
+import { Upload, FolderUp, Check, CircleAlert, Wrench, RefreshCw, X, ClipboardPaste, FileAudio, Monitor, Server, ArrowRight, ChevronRight } from 'lucide-react';
 import { useApp, useLoad, useJob } from '../lib/app.jsx';
-import { get, post, uploadFile } from '../lib/api.js';
+import { get, post } from '../lib/api.js';
 import { fmtSize, cx, plural, ago } from '../lib/util.js';
 import { Field, Notice, Spinner, Toggle, Progress, Segmented, JobDetails } from '../components/ui.jsx';
 import { JobRow } from '../components/Shell.jsx';

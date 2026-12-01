@@ -4,7 +4,7 @@ import { useApp, useLoad } from '../lib/app.jsx';
 import { get } from '../lib/api.js';
 import { SongList } from '../components/Songs.jsx';
 import { AlbumTile } from './Home.jsx';
-import { Cover, Empty, Spinner, Loading } from '../components/ui.jsx';
+import { Cover, Empty, Loading } from '../components/ui.jsx';
 
 export default function Search() {
   const [params] = useSearchParams();

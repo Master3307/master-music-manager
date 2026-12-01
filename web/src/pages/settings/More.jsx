@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import QRCode from 'qrcode';
 import { KeyRound, ShieldCheck, Plus, Trash2, Monitor, Network, RefreshCw, Copy, Download, Upload, FolderOpen, ExternalLink, Power, Rocket, Puzzle, Check, Terminal } from 'lucide-react';
 import { useApp, useLoad } from '../../lib/app.jsx';

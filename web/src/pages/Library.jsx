@@ -2,14 +2,35 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, Link } from 'react-router';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
-  Play, ListPlus, ListMusic, Pencil, Terminal, X, Columns3, ArrowUp, ArrowDown, ImageOff, Tags, CloudOff, FileAudio, Clock, Image, Download, Share2, Trash2, RefreshCw, HelpCircle,
-  ArrowRightLeft, FolderPlus, Search, CircleAlert,
+  Play,
+  ListPlus,
+  ListMusic,
+  Pencil,
+  Terminal,
+  X,
+  Columns3,
+  ArrowUp,
+  ArrowDown,
+  ImageOff,
+  Tags,
+  CloudOff,
+  FileAudio,
+  Clock,
+  Image,
+  Download,
+  Trash2,
+  RefreshCw,
+  HelpCircle,
+  ArrowRightLeft,
+  FolderPlus,
+  Search,
+  CircleAlert,
 } from 'lucide-react';
 import { useApp } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { get, post, api } from '../lib/api.js';
 import { fmtTime, fmtSize, date, cx, store, plural } from '../lib/util.js';
-import { Cover, Empty, Menu, MenuItem, MenuSep, Modal, Notice, Spinner, Toggle, useConfirm, Loading } from '../components/ui.jsx';
+import { Cover, Empty, Menu, MenuItem, MenuSep, Modal, Notice, Toggle, useConfirm, Loading } from '../components/ui.jsx';
 import { SongMenu, AddToPlaylist, ShareDialog } from '../components/Songs.jsx';
 import { ReplaceAudio } from '../components/ReplaceAudio.jsx';
 import { TrackEditor } from '../components/TrackEditor.jsx';

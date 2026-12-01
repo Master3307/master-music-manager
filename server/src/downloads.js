@@ -402,7 +402,7 @@ async function fetchClip(url, userId) {
   const direct = /\.(mp4|m4v|webm|mkv|mov|gif|webp|avi)(\?|#|$)/i.test(url);
   let file = null;
   const grab = async (u) => {
-    const r = await safeFetch(u, { maxBytes: 600 * 1024 * 1024, timeout: 300_000 });
+    const r = await safeFetch(u, { maxBytes: 300 * 1024 * 1024, timeout: 300_000 }); // a few seconds are chosen from it, and it is held in memory
     file = path.join(dir, path.basename(r.name || 'clip.mp4').replace(/[^\w.-]+/g, '_'));
     fs.writeFileSync(file, r.body);
   };

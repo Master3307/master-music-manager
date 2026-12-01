@@ -4,7 +4,7 @@ import { Network, RefreshCw, Check, WifiOff, HardDrive } from 'lucide-react';
 import { useApp, useLoad } from '../lib/app.jsx';
 import { get, post } from '../lib/api.js';
 import { fmtTime, store, cx } from '../lib/util.js';
-import { Empty, Notice, Spinner, Loading } from '../components/ui.jsx';
+import { Empty, Notice, Loading } from '../components/ui.jsx';
 
 /** Every song every linked instance has, merged by identical audio. */
 export default function Everywhere() {

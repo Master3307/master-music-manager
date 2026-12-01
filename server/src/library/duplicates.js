@@ -106,6 +106,23 @@ const versionWords = (title) =>
   (String(title || '').toLowerCase().match(/\b(remix|live|acoustic|instrumental|karaoke|demo|edit|extended|slowed|sped up|nightcore|reverb|cover|mashup|bootleg|vip|remaster)\b/g) || []).sort().join(' ');
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
+/**
+ * The best match for a song that is about to come in, among `pool` (library songs with the same title).
+ * A song that is no longer in the library (`exists` says no, e.g. it was just merged away) never matches, and
+ * neither does one from a different album: a "Greatest Hits" copy is a different release, not a duplicate.
+ * `t.album` must be empty when the album is only a guess (singles are filed under their own title).
+ */
+export function pickDuplicate(pool, t, duration, { exists = () => true } = {}) {
+  let best = null;
+  for (const c of pool) {
+    if (!exists(c)) continue;
+    if (t.album && c.album && key(t.album) !== key(c.album)) continue;
+    const r = similarity({ title: t.title, artist: t.artist, album: t.album, duration }, c);
+    if (r.score >= 75 && (!best || r.score > best.score)) best = { track: c, score: r.score };
+  }
+  return best;
+}
+
 /** Rate how good a copy is, to suggest which one to keep. */
 export function quality(t) {
   let q = 0;

@@ -47,6 +47,11 @@ export async function sizeOf(p) {
 }
 
 const DAY = 86400e3;
+
+/** Is `dir` strictly inside `root`? (A folder setting like "../" must never point a delete outside the library.) */
+export const isInside = (dir, root) => path.resolve(dir).startsWith(path.resolve(root) + path.sep);
+/** Something is running that may be using the cache or writing a log. */
+const busy = () => jobs.list({ limit: 100 }).some((j) => ['queued', 'running'].includes(j.status));
 const old = async (dir, cutoff, { keep = () => false } = {}) => {
   let freed = 0;
   let removed = 0;
@@ -181,12 +186,15 @@ export function register(app) {
         if (!p?.local_path) throw httpError(404, 'No such library');
         const dir = path.resolve(p.local_path, settings.get('convert').originalsFolder || '.originals');
         // Only a folder inside the library: a setting like "../" must never point this at anything else.
-        if (!dir.startsWith(path.resolve(p.local_path) + path.sep)) throw httpError(400, 'The originals folder is not inside the library');
+        if (!isInside(dir, p.local_path)) throw httpError(400, 'The originals folder is not inside the library');
         const before = await sizeOf(dir);
         await fsp.rm(dir, { recursive: true, force: true });
         r = { freed: before.bytes, removed: before.files };
-      } else if (CLEAN[what]) r = await CLEAN[what](days);
-      else throw httpError(400, 'Unknown tidy-up');
+      } else if (CLEAN[what]) {
+        // The cache holds downloads in progress and every running job writes a log: wait until they are done.
+        if ((what === 'cache' || (what === 'logs' && !days)) && busy()) throw httpError(409, 'Something is running right now (see Activity). Try again when it has finished.');
+        r = await CLEAN[what](days);
+      } else throw httpError(400, 'Unknown tidy-up');
       audit(req.user.id, 'storage.clean', { what, days, freed: r.freed });
       return r;
     }),

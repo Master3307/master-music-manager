@@ -7,7 +7,7 @@ import { useApp, useLoad } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { get, post, patch, del, api } from '../lib/api.js';
 import { fmtLong, plural, ago } from '../lib/util.js';
-import { Cover, Empty, Notice, Spinner, Modal, Field, Toggle, Segmented, useConfirm, Loading } from '../components/ui.jsx';
+import { Cover, Empty, Notice, Modal, Field, Toggle, Segmented, useConfirm, Loading } from '../components/ui.jsx';
 import { SongList, PlayAll, ShareDialog } from '../components/Songs.jsx';
 import { ImageEditor } from '../components/ImageEditor.jsx';
 import { SmartEditor } from './Smart.jsx';

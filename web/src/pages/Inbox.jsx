@@ -286,18 +286,18 @@ const quality = (x) => [x.ext?.toUpperCase(), x.lossless ? 'lossless' : x.bitrat
 /** The song is already in the library: what is there, which copy is better, and what will happen. */
 function DupNotice({ item, choice, onChoose }) {
   const e = item.existing;
-  const what = { merge: e.exact ? 'Same recording: nothing new is added, it only fills in missing details.' : VERDICT[e.better], skip: 'Nothing is imported. Your library stays as it is.', keepBoth: 'Both are kept. Delete one later under Library → Duplicates.' }[choice];
+  const what = { merge: VERDICT[e.better], skip: 'Nothing is imported. Your library stays as it is.', keepBoth: 'Both are kept. Delete one later under Library → Duplicates.' }[choice];
   return (
     <div className="ib-dup">
       <div className="ib-dup-head">
         <Merge />
         <span className="grow" style={{ minWidth: 0 }}>
           <b>Already in your library</b>: <span className="ellipsis">{e.artist} – {e.title}</span>
-          <small>In your library: {quality(e)} · This one: {quality({ ext: item.info.plan?.format || item.name.split('.').pop(), bitrate: item.info.audio?.bitrate, duration: item.info.duration })}{e.exact ? ' · identical audio' : ` · ${e.score}% alike`}</small>
+          <small>In your library: {quality(e)} · This one: {quality({ ext: item.info.plan?.format || item.name.split('.').pop(), bitrate: item.info.audio?.bitrate, duration: item.info.duration })}{` · ${e.score}% alike`}</small>
         </span>
         <Segmented value={choice} onChange={onChoose} options={[{ value: 'merge', label: 'Merge' }, { value: 'skip', label: 'Skip' }, { value: 'keepBoth', label: 'Keep both' }]} />
       </div>
-      <small className="faint">{what}{choice === 'merge' && e.better === 'new' && !e.exact ? ' The old copy goes to the trash and can be restored.' : ''}</small>
+      <small className="faint">{what}{choice === 'merge' && e.better === 'new' ? ' The old copy goes to the trash and can be restored.' : ''}</small>
     </div>
   );
 }

@@ -6,7 +6,7 @@ import { usePlayer } from '../lib/player.jsx';
 import { get, post, patch } from '../lib/api.js';
 import { fmtTime, cx, copy } from '../lib/util.js';
 import { ArtistLinks, AlbumLink } from './Links.jsx';
-import { Cover, Menu, MenuItem, MenuSep, Modal, Field, Toggle, Segmented, Notice, CopyField, Spinner, useConfirm, Loading } from './ui.jsx';
+import { Cover, Menu, MenuItem, MenuSep, Modal, Field, Toggle, Segmented, Notice, CopyField, useConfirm, Loading } from './ui.jsx';
 
 /** Actions for one or more songs (service or local shapes). */
 export function SongMenu({ songs, menu, onClose, onEdit, pid: pidIn, extra }) {

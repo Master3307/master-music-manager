@@ -4,7 +4,6 @@ import path from 'node:path';
 import * as settings from '../settings.js';
 import { FIELD } from './tags.js';
 import { render, splitArtists, joinArtists, targetPath, safePart } from './naming.js';
-import { globToRegex } from './query.js';
 import * as managed from '../managed.js';
 
 const TEXT_FIELDS = Object.values(FIELD)

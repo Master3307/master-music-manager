@@ -12,7 +12,7 @@ import * as jobs from './jobs.js';
 import * as ff from './media/ffmpeg.js';
 import * as tags from './library/tags.js';
 import * as lib from './library/index.js';
-import { targetPath, normalizeArtistTags, splitArtists, joinArtists } from './library/naming.js';
+import { targetPath, normalizeArtistTags, splitArtists } from './library/naming.js';
 import { uuid } from './lib/crypto.js';
 import { httpError, json, str, bool } from './lib/http.js';
 import { requireUser } from './auth.js';
@@ -151,20 +151,12 @@ function findDuplicate(profileId, m, duration) {
   return lib.all(profileId).find((t) => key(t.title) === title && (!artist || key(t.artist).includes(artist)) && (!duration || !t.duration || Math.abs(t.duration - duration) < 3)) || null;
 }
 
-/**
- * Is this song already in the library? Looks at names, artist and length the way the Duplicates page does
- * (versions like "remix" or "live" are not the same song). `hash` is the audio hash, when it is known.
- */
-function findExisting(profileId, t, duration, { hash, index } = {}) {
+/** Is this song already in the library? (Names, artist and length, like the Duplicates page; see pickDuplicate.) */
+function findExisting(profileId, t, duration, { index } = {}) {
   const title = dupes.key(t.title);
   if (!title) return null;
   const pool = index ? index.get(title) || [] : lib.all(profileId).filter((x) => dupes.key(x.title) === title);
-  let best = null;
-  for (const c of pool) {
-    const r = dupes.similarity({ title: t.title, artist: t.artist, album: t.album, duration, audioHash: hash }, { ...c, audioHash: c.audioHash || undefined });
-    if (r.score >= 75 && (!best || r.score > best.score)) best = { track: c, score: r.score, exact: r.exact };
-  }
-  return best;
+  return dupes.pickDuplicate(pool, { ...t, album: t.albumGuess ? '' : t.album }, duration, { exists: (c) => Boolean(lib.byId(profileId, c.id)) });
 }
 const titleIndex = (profileId) => {
   const m = new Map();
@@ -426,15 +418,14 @@ async function importOne(row, profile, override, ctx, onProgress, { userId, inde
   const policy = override?.dup || lc.onDuplicate || 'merge';
   let mergeInto = null;
   if (policy !== 'keepBoth') {
-    const hash = await dupes.audioHash(out).catch(() => null);
-    const hit = findExisting(profile.id, t, info.duration, { hash, index });
+    const hit = findExisting(profile.id, noAlbum ? { ...t, albumGuess: true } : t, info.duration, { index });
     if (hit) {
       const existing = hit.track;
       if (policy === 'skip') {
         ctx.log(`  already in your library as ${existing.path}, skipped`);
         return { outcome: 'skipped', title: t.title, artist: t.artist, ...existing };
       }
-      if (hit.exact || newQuality({ info, meta, name: row.original_name }, t) <= dupes.quality(existing)) {
+      if (newQuality({ info, meta, name: row.original_name }, t) <= dupes.quality(existing)) {
         // The copy in the library is as good or better: it only gets what it lacks (details, a cover).
         const filled = await dupes.fillFrom(profile, existing, [t], { userId, label: 'Before filling in from an import' });
         if (cover && !existing.cover) await lib.applyEdit(profile, lib.byId(profile.id, existing.id), { cover, label: 'Before adding a cover' }, { organize: false, userId });
@@ -501,7 +492,11 @@ async function importOne(row, profile, override, ctx, onProgress, { userId, inde
   if (mergeInto && lib.byId(profile.id, mergeInto.id)) {
     await dupes.merge(profile, { keep: track.id, remove: [mergeInto.id], userId });
     ctx.log(`  better than ${mergeInto.path}: that copy went to the trash (Library → Trash)`);
-    return { ...track, outcome: 'merged', kept: 'new', title: t.title, artist: t.artist };
+    // It was filed as "Song (2)" because the old copy was still there; now the plain name is free.
+    let kept = track;
+    const plain = track.path.replace(/ \(\d+\)(\.[^.]+)$/, '$1');
+    if (plain !== track.path && !fs.existsSync(lib.absPath(profile, plain))) kept = await lib.rescanFile(profile, lib.moveFile(profile, track.path, plain), { oldRel: track.path });
+    return { ...kept, outcome: 'merged', kept: 'new', title: t.title, artist: t.artist };
   }
   return track;
 }
@@ -523,7 +518,7 @@ export function fromPage(found, { url, profileId, userId }) {
         ctx.check();
         ctx.progress(i / items.length, `${it.name} (${i + 1} of ${items.length})`);
         try {
-          const r = await safeFetch(it.url, { maxBytes: 1.5 * 1024 ** 3, timeout: 600_000 });
+          const r = await safeFetch(it.url, { maxBytes: 300 * 1024 ** 2, timeout: 600_000 }); // held in memory while it arrives: music, not a film
           const tmp = path.join(PATHS.uploads, uuid());
           fs.writeFileSync(tmp, r.body);
           await jobs.wait(await receive(tmp, { name: r.name || it.name, source: 'page', sourceUrl: url, profileId, userId }));
@@ -565,7 +560,7 @@ export function register(app) {
         if (!hit) return it;
         const mine = newQuality(it, it.meta.tags);
         const theirs = dupes.quality(hit.track);
-        return { ...it, existing: { ...describeExisting(hit.track), score: hit.score, exact: hit.exact, better: Math.abs(mine - theirs) < 15 ? 'same' : mine > theirs ? 'new' : 'existing' } };
+        return { ...it, existing: { ...describeExisting(hit.track), score: hit.score, better: Math.abs(mine - theirs) < 15 ? 'same' : mine > theirs ? 'new' : 'existing' } };
       });
     }),
   );

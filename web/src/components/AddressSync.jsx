@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useLocation } from 'react-router';
 import { usePlayer, streamKey } from '../lib/player.jsx';
 import { useApp } from '../lib/app.jsx';
 import { get, post, put } from '../lib/api.js';
@@ -45,9 +45,9 @@ export function AddressSync() {
   const p = usePlayer();
   const { me, pid, toast } = useApp();
   const loc = useLocation();
-  const nav = useNavigate();
   const user = Boolean(me?.user?.id);
-  const qid = useServerQueue(user);
+  // Saved queues belong to people who keep their own things (visitors may not).
+  const qid = useServerQueue(user && Boolean(me?.perms?.includes('personal')));
   // Read once, before anything is written back, so the link wins over what this browser remembers.
   const link = useRef(parseHash(window.location.hash));
   const opened = useRef(false);
@@ -116,6 +116,5 @@ export function AddressSync() {
     }, 150);
     return () => clearInterval(timer);
   }, [loc.key]);
-  void nav;
   return null;
 }

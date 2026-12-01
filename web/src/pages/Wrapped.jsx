@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router';
 import { Download, Copy, Share2, Sparkles } from 'lucide-react';
 import { useApp, useLoad } from '../lib/app.jsx';
 import { get } from '../lib/api.js';
-import { Empty, Field, Segmented, Spinner, Loading } from '../components/ui.jsx';
+import { Empty, Field, Segmented, Loading } from '../components/ui.jsx';
 import { PERIODS } from './Stats.jsx';
 
 const CARDS = [

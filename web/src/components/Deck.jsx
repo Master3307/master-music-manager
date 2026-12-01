@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link } from 'react-router';
 import { ArtistLinks, AlbumLink } from './Links.jsx';
 import { AddToPlaylist } from './Songs.jsx';
 import {

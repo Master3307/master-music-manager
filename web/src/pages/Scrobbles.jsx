@@ -3,7 +3,7 @@ import { History, Upload, Download, Send, Trash2, Database, Copy } from 'lucide-
 import { useApp, useLoad } from '../lib/app.jsx';
 import { get, post, uploadFile, api } from '../lib/api.js';
 import { ago, plural, date } from '../lib/util.js';
-import { Empty, Field, Modal, Notice, Spinner, useConfirm, Loading } from '../components/ui.jsx';
+import { Empty, Field, Modal, Notice, useConfirm, Loading } from '../components/ui.jsx';
 
 export default function Scrobbles() {
   const { profiles, pid, caps, settings, fail, toast, afterJob, isAdmin } = useApp();

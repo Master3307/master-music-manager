@@ -4,7 +4,7 @@ import { useApp, useLoad } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { get, post } from '../lib/api.js';
 import { fmtTime, fmtSize, plural, cx } from '../lib/util.js';
-import { Empty, Notice, Spinner, Toggle, Segmented, useConfirm, Progress, Loading } from '../components/ui.jsx';
+import { Empty, Notice, Toggle, Segmented, useConfirm, Progress, Loading } from '../components/ui.jsx';
 
 export default function Duplicates() {
   const { pid, fail, toast, afterJob, settings, jobs } = useApp();

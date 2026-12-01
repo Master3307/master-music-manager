@@ -4,7 +4,7 @@ import { useApp, useLoad } from '../lib/app.jsx';
 import { get, patch, del } from '../lib/api.js';
 import { ago, date, copy, cx, plural } from '../lib/util.js';
 import { useMenus } from '../components/menus.jsx';
-import { Empty, Field, Modal, Notice, Spinner, Segmented, Toggle, CopyField, useConfirm, Loading } from '../components/ui.jsx';
+import { Empty, Field, Modal, Notice, Segmented, Toggle, CopyField, useConfirm, Loading } from '../components/ui.jsx';
 
 const KIND = { track: 'Song', album: 'Album', artist: 'Artist', playlist: 'Playlist', radio: 'Radio', selection: 'Songs' };
 
