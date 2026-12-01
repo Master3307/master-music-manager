@@ -31,14 +31,13 @@ const DEMO_FILES = path.join(ROOT, 'demo');
 const asDataUrl = (name) => `data:image/jpeg;base64,${fs.readFileSync(path.join(DEMO_FILES, 'covers', `${name}.jpg`)).toString('base64')}`;
 const stations = new Set(CATALOG.radios.map((r) => r.streamUrl));
 
-/** The offline stand-in for the information lookup: knows the songs in "Unsorted", nothing leaves the machine. */
+/** The songs in "Unsorted" are answered from the catalog (instant, always the same); any other song goes to the real lookup. */
 async function lookup(req) {
   const lib = await import('./library/index.js');
   const t = req.body?.track?.id ? lib.byId(req.body.track.pid, req.body.track.id) : null;
   const base = (t?.filename || t?.path || '').split('/').pop().toLowerCase();
   const hit = CATALOG.unsorted.find((u) => u.file.toLowerCase() === base);
-  const empty = { fields: {}, from: {}, conflicts: [], covers: [], custom: {}, lyrics: null, current: t ? {} : null, link: null, sources: [], errors: [{ url: '', message: 'The demo only knows the songs in the "Unsorted" folder. Open one of those to try the lookup.' }] };
-  if (!hit) return empty;
+  if (!hit) return null; // anything else is looked up for real (rate limited)
   const fields = { ...hit.answer, year: Number(hit.answer.year), track: Number(hit.answer.track) };
   const text = fs.existsSync(path.join(DEMO_FILES, 'lyrics', `${hit.lyrics}.lrc`)) ? fs.readFileSync(path.join(DEMO_FILES, 'lyrics', `${hit.lyrics}.lrc`), 'utf8') : null;
   return {
@@ -58,7 +57,7 @@ async function lookup(req) {
 // ---------- what may be changed ----------
 const NO = { error: 'This is not available in the public demo.', demo: true };
 // Reading is default-deny too: only what the interface needs to browse, play and look at the mock account.
-const GET_OK = /^\/api\/(p\/|demo|health|events|ws|jobs|settings$|shares$|library\/fields$|profiles$|nodes(\/states)?$|auth\/(me|config)|themes|features$|queue|stats|scrobbles$|lyrics|smart|editor|export|inbox|uploads|trash|player-gifs|recognize\/providers|managed-tag|account\/prefs|midi\/soundfonts|radios\/stream)/;
+const GET_OK = /^\/api\/(p\/|demo|health|events|ws|jobs|settings$|shares$|library\/fields$|profiles$|nodes(\/states)?$|auth\/(me|config)|themes|features$|queue|stats|scrobbles$|lyrics|smart|editor|export|inbox|uploads|trash|player-gifs|fetch-image|recognize\/providers|managed-tag|account\/prefs|midi\/soundfonts|radios\/stream)/;
 // Changing is only allowed here (everything else is refused).
 const WRITE_OK = [
   /^\/api\/auth\/logout$/,
@@ -113,7 +112,11 @@ const media = makeLimiter(500, 60_000); // covers and songs (a page loads dozens
 const heavy = makeLimiter(10, 60_000); // anything that makes the server work: uploads, edits, exports, rendering
 const heavyHour = makeLimiter(90, 3600_000);
 const shareMake = makeLimiter(8, 3600_000);
-setInterval(() => [api, media, heavy, heavyHour, shareMake].forEach((l) => l.sweep()), 120_000).unref();
+// Looking things up online uses other people's free services: few per visitor, and a ceiling for everybody together.
+const lookupMin = makeLimiter(6, 60_000);
+const lookupHour = makeLimiter(40, 3600_000);
+const lookupAll = makeLimiter(500, 3600_000);
+setInterval(() => [api, media, heavy, heavyHour, shareMake, lookupMin, lookupHour, lookupAll].forEach((l) => l.sweep()), 120_000).unref();
 
 const isLoopback = (a) => /^(::1|127\.|::ffff:127\.)/.test(String(a || ''));
 /** The visitor's address: behind the Cloudflare tunnel (from this machine) it is in a header, else it is the connection. */
@@ -144,7 +147,15 @@ export function guard(req, res, next) {
   // Everybody is the demo visitor (no login, no session to pile up).
   if (visitor && (!req.user || req.user.anonymous || req.user.guest)) req.user = visitor;
   if (req.get('x-demo-seed') === SEED_KEY && isLoopback(req.socket?.remoteAddress)) return next();
-  if (req.method === 'POST' && p === '/api/details-from') return lookup(req).then((r) => res.json(r), (e) => res.status(500).json({ error: e.message }));
+  if ((req.method === 'POST' && p === '/api/details-from') || p === '/api/fetch-image') {
+    const ipL = clientIp(req);
+    const r = [lookupMin.hit(ipL), lookupHour.hit(ipL), lookupAll.hit('all')].find((x) => !x.ok);
+    if (r) return res.set('Retry-After', String(r.retryAfter)).status(429).json({ error: `The demo shares its lookups with everybody and this one is used up for now. Try again in ${Math.ceil(r.retryAfter / 60)} min.`, demo: true });
+    if (p === '/api/fetch-image') return next(); // an address given by the lookup's own cover picks; the server refuses private addresses
+    // No pasted links and no listening to the song: the search by title and artist only.
+    req.body = { query: String(req.body?.query || '').slice(0, 120), track: req.body?.track, inbox: req.body?.inbox, urls: [], recognize: false };
+    return lookup(req).then((c) => (c ? res.json(c) : next()), (e) => res.status(500).json({ error: e.message }));
+  }
   if (p === '/api/radios/stream' && !stations.has(String(req.query.url || ''))) return res.status(403).json(NO);
   if (!allowed(req.method, p)) return res.status(403).json(NO);
   const ip = clientIp(req);
@@ -248,7 +259,7 @@ async function seedAccount() {
   db.prepare("INSERT INTO profiles (id, name, kind, local_path, options, owner_id, created_at, sort) VALUES (?, 'Demo library', 'local', ?, '{}', NULL, ?, 1)").run(pid, DEMO_LIBRARY, now());
   settings.set('setupDone', true);
   settings.set('auth', { required: false, guestAccess: 'listen' });
-  settings.set('privacy', { fullLocal: false, updateCheck: false, musicbrainz: false, coverSearch: false, lyrics: false, lastfm: false }); // no lookups out; only the walls' allow-list reaches the radio streams
+  settings.set('privacy', { fullLocal: false, updateCheck: false, musicbrainz: true, coverSearch: true, lyrics: true, lastfm: false }); // keyless lookups only (MusicBrainz, Deezer, Apple Music, lyrics), rate limited
   settings.set('shares', { siteName: 'Demo Master Music Manager' });
   if (process.env.MMM_DEMO_URL) settings.set('public', { url: process.env.MMM_DEMO_URL });
   const profile = db.prepare('SELECT * FROM profiles WHERE id = ?').get(pid);
