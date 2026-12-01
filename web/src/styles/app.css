@@ -825,7 +825,8 @@ p, .page-sub, .muted { text-wrap: pretty; }
 .step-title { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
 
 /* ---------- Check & import ---------- */
-.ib-bar { display: flex; flex-direction: column; gap: 10px; padding: 12px 0; position: sticky; top: -12px; z-index: 5; background: color-mix(in oklab, var(--bg) 92%, transparent); backdrop-filter: blur(16px); }
+/* No background: a tinted or blurred bar cuts a hard edge through the cover-colour glow. The list scrolls in its own box, so the bar has no need to follow the page. */
+.ib-bar { display: flex; flex-direction: column; gap: 10px; padding: 12px 0; }
 .ib-list { border-radius: var(--radius); background: color-mix(in oklab, var(--surface) 70%, transparent); overflow: hidden; }
 .ib-scroll { overflow-y: auto; max-height: max(460px, calc(100dvh - 300px)); contain: strict; }
 .ib-row { display: grid; grid-template-columns: 22px 64px minmax(0, 1fr) auto; grid-template-areas: 'check cover fields side' '. . meta meta'; gap: 6px 14px; align-items: start; padding: 14px 14px 12px; border-top: 1px solid var(--line); }
@@ -982,7 +983,7 @@ button, a, input, select, textarea, label { touch-action: manipulation; }
   .capsule { bottom: calc(72px + var(--safe-b)); }
   .page-head { margin: 8px 0 14px; }
   .section { margin-top: 26px; }
-  .subnav { position: sticky; top: 0; z-index: 8; background: color-mix(in oklab, var(--bg) 90%, transparent); backdrop-filter: blur(16px); padding-bottom: 6px; }
+  .subnav { position: sticky; top: 0; z-index: 8; padding-bottom: 6px; background: linear-gradient(var(--bg), color-mix(in oklab, var(--bg) 0%, transparent)); }
   .hero-actions { flex-wrap: wrap; }
   .tour-card, .confirm { max-width: calc(100vw - 24px); }
 }
@@ -1102,3 +1103,8 @@ button, a, input, select, textarea, label { touch-action: manipulation; }
   .top-right { margin-left: 0; justify-self: end; }
 }
 .sgroup-body .mono, .setting-list .faint { overflow-wrap: anywhere; }
+
+.cover-pick .cover-px { color: var(--text-3); font-variant-numeric: tabular-nums; font-size: 11px; margin-top: -2px; }
+/* Choices for one value: each on its own line, wrapping inside itself instead of over its neighbours. */
+.detail-value .row.wrap { flex-direction: column; align-items: stretch; gap: 4px; }
+.detail-value .chip { height: auto; min-height: 28px; padding: 5px 12px; border-radius: 14px; white-space: normal; text-align: left; line-height: 1.35; justify-content: flex-start; }

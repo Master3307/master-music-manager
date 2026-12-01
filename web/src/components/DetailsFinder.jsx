@@ -33,6 +33,18 @@ function withCurrent(k, found, now) {
   return out;
 }
 
+/** One cover to choose from: the picture, where it is from, and its size in pixels. */
+function CoverPick({ src, label, on, now, onClick, title, hideOnError }) {
+  const [px, setPx] = useState('');
+  return (
+    <button className={cx('cover-pick', now && 'now', on && 'on')} onClick={onClick} title={title}>
+      <img src={src} alt="" onLoad={(e) => setPx(`${e.currentTarget.naturalWidth} × ${e.currentTarget.naturalHeight}`)} onError={(e) => hideOnError && (e.currentTarget.parentElement.style.display = 'none')} />
+      <small>{label}</small>
+      {px && <small className="cover-px">{px}</small>}
+    </button>
+  );
+}
+
 /**
  * One place to fill a song in, wherever it is: in the library (`track` + `pid`)
  * or still waiting in Check & import (`item`). Searches by name, optionally
@@ -47,6 +59,7 @@ export function DetailsFinder({ track, item, pid, onClose, onSaved, queue, onSki
   const tags = item ? item.meta.tags : track;
   const duration = item ? item.info.duration : track.duration;
   const name = tags.title || (item ? item.name : track.filename) || 'this song';
+  const hadLyrics = item ? Boolean(item.meta.lyrics?.length) : Boolean(track.haslyrics);
   const hasCover = item ? Boolean(item.meta.cover || item.info.embeddedCover) : Boolean(track.cover);
   const [q, setQ] = useState({ artist: tags.artist || '', title: tags.title || '', album: tags.album || '' });
   const [links, setLinks] = useState('');
@@ -85,7 +98,8 @@ export function DetailsFinder({ track, item, pid, onClose, onSaved, queue, onSki
       // Ticked: what's new or different. Untouched: what already matches.
       setOn(Object.fromEntries(Object.keys(fields).map((k) => [k, !same(fields[k], r.current?.[k])])));
       setCover(hasCover ? null : r.covers?.[0]?.url || null);
-      setUseLyrics(false);
+      // Found lyrics are ticked, unless that would replace lyrics the song has with plain ones.
+      setUseLyrics(Boolean(r.lyrics) && (!hadLyrics || Boolean(r.lyrics.synced)));
     } catch (e) {
       fail(e);
     }
@@ -113,6 +127,7 @@ export function DetailsFinder({ track, item, pid, onClose, onSaved, queue, onSki
       const coverBlob = cover ? (cover.startsWith('data:') ? await (await fetch(cover)).blob() : null) : null;
       if (item) {
         if (Object.keys(picked).length || custom) await patch(`inbox/${item.id}`, { tags: picked });
+        if (useLyrics && res.lyrics) await patch(`inbox/${item.id}`, { lyrics: [{ language: 'eng', text: res.lyrics.text }] });
         if (cover) await (coverBlob ? api(`inbox/${item.id}/cover`, { method: 'PUT', body: coverBlob, headers: { 'Content-Type': coverBlob.type } }) : api(`inbox/${item.id}/cover`, { method: 'PUT', query: { url: cover } }));
       } else {
         if (Object.keys(picked).length || custom) await patch(`p/${pid}/tracks/${track.id}`, { tags: picked, custom });
@@ -200,17 +215,9 @@ export function DetailsFinder({ track, item, pid, onClose, onSaved, queue, onSki
             <div className="col" style={{ gap: 6 }}>
               <b style={{ fontSize: 13 }}>Cover{hasCover ? '' : ' (it has none yet)'}</b>
               <div className="row wrap" style={{ gap: 8 }}>
-                {hasCover && (
-                  <button className={cx('cover-pick', 'now', !cover && 'on')} onClick={() => setCover(null)} title="Keep the cover it has">
-                    <img src={item ? `/api/inbox/${item.id}/cover` : `/api/p/${pid}/tracks/${track.id}/cover?size=200`} alt="" />
-                    <small>Keep current</small>
-                  </button>
-                )}
+                {hasCover && <CoverPick src={item ? `/api/inbox/${item.id}/cover` : `/api/p/${pid}/tracks/${track.id}/cover`} label="Keep current" now on={!cover} onClick={() => setCover(null)} title="Keep the cover it has" />}
                 {res.covers.map((c) => (
-                  <button key={c.url} className={cx('cover-pick', cover === c.url && 'on')} onClick={() => setCover(cover === c.url ? null : c.url)} title={c.from}>
-                    <img src={c.url.startsWith('data:') ? c.url : `/api/fetch-image?url=${encodeURIComponent(c.url)}`} alt="" onError={(e) => (e.currentTarget.parentElement.style.display = 'none')} />
-                    <small>{c.from}</small>
-                  </button>
+                  <CoverPick key={c.url} src={c.url.startsWith('data:') ? c.url : `/api/fetch-image?url=${encodeURIComponent(c.url)}`} label={c.from} on={cover === c.url} onClick={() => setCover(cover === c.url ? null : c.url)} title={c.from} hideOnError />
                 ))}
               </div>
             </div>
@@ -246,10 +253,10 @@ export function DetailsFinder({ track, item, pid, onClose, onSaved, queue, onSki
           {onlyChanges && Object.keys(res.fields).length > 0 && counts.new + counts.changed + counts.adds === 0 && <Notice>Everything found is already the same. Untick “Only what changes” to see it all.</Notice>}
           {res.custom?.PERFORMER && <div className="faint" style={{ fontSize: 12.5 }}>Performers: {res.custom.PERFORMER} (saved too)</div>}
           {withLink && <div className="faint row" style={{ fontSize: 12.5, gap: 6 }}><Link2 size={14} /> <span className="ellipsis">Source link saved with the song: {res.link}</span></div>}
-          {res.lyrics && !item && (
+          {res.lyrics && (
             <div className="panel col" style={{ gap: 8 }}>
               <div className="row">
-                <label className="row grow" style={{ gap: 8 }}><input type="checkbox" checked={useLyrics} onChange={(e) => setUseLyrics(e.target.checked)} /> <b>Lyrics</b> <span className="faint" style={{ fontSize: 12.5 }}>{res.lyrics.synced ? 'synced' : 'plain'} · {res.lyrics.provider} · {res.lyrics.score}% · now: {track.haslyrics ? 'has lyrics, these would replace them' : 'none'}</span></label>
+                <label className="row grow" style={{ gap: 8 }}><input type="checkbox" checked={useLyrics} onChange={(e) => setUseLyrics(e.target.checked)} /> <b>Lyrics</b> <span className="faint" style={{ fontSize: 12.5 }}>{res.lyrics.synced ? 'synced' : 'plain'} · {res.lyrics.provider} · {res.lyrics.score}% · now: {hadLyrics ? 'has lyrics, these would replace them' : 'none'}</span></label>
                 <button className="btn small ghost" onClick={() => setShowLyrics(!showLyrics)}>{showLyrics ? 'Hide' : 'Read first'}</button>
               </div>
               {showLyrics && <pre className="lyrics-preview">{res.lyrics.text}</pre>}
