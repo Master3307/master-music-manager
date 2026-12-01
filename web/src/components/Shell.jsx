@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Link, useLocation, useNavigate } from 'react-router';
 import {
-  Disc3, Library, Download, BarChart3, Share2, Settings, Search, Terminal, Wifi, WifiOff, HardDrive, ChevronDown, Check, Activity, X, Loader2, CircleAlert, LogOut, User,
+  Disc3, Library, Download, BarChart3, Share2, Settings, Search, Terminal, Wifi, WifiOff, HardDrive, ChevronDown, Check, Activity, X, Loader2, CircleAlert, LogOut, User, KeyRound,
   PanelRight, Sun, Moon, Monitor, Inbox, Network, Plus,
   Smartphone,
 } from 'lucide-react';
@@ -12,12 +12,13 @@ import { post, get } from '../lib/api.js';
 import { cx, ago, store } from '../lib/util.js';
 import { Logo, Menu, MenuItem, MenuSep, JobDetails, Progress, Spinner, GithubIcon, Modal } from './ui.jsx';
 import { useInstall } from '../lib/install.js';
+import { useLayout } from '../lib/layout.js';
 
 export const SECTIONS = [
   { id: 'listen', label: 'Listen', icon: Disc3, to: '/', match: /^\/($|listen|albums|artists|genres|playlists|radio|favorites|folders|album\/|artist\/|playlist\/|everywhere)/,
     tabs: (c) => [['/', 'Home'], ['/albums', 'Albums'], ['/artists', 'Artists'], ['/genres', 'Genres'], ['/playlists', 'Playlists'], ['/favorites', 'Favorites'], ['/radio', 'Radio'], c.service && ['/folders', 'Folders'], c.nodes && ['/everywhere', 'Everywhere']] },
   { id: 'library', label: 'Library', icon: Library, to: '/library', match: /^\/(library|duplicates|organize|export|trash|smart)/,
-    tabs: (c) => [['/library', 'Tracks'], c.files && ['/duplicates', 'Duplicates'], c.files && ['/organize', 'Organize'], ['/export', 'Export'], c.files && ['/smart', 'Smart playlists'], c.files && ['/trash', 'Trash']] },
+    tabs: (c) => [['/library', 'Tracks'], c.files && ['/duplicates', 'Duplicates'], c.files && ['/organize', 'Organize'], ['/export', 'Export'], (c.files || c.native) && ['/smart', 'Smart playlists'], c.files && ['/trash', 'Trash']] },
   { id: 'add', label: 'Add', icon: Download, to: '/add', match: /^\/(add|inbox)/, badge: 'inbox',
     tabs: () => [['/add', 'Add music'], ['/inbox', 'Check & import']] },
   { id: 'stats', label: 'Stats', icon: BarChart3, to: '/stats', match: /^\/(stats|wrapped|scrobbles)/,
@@ -29,10 +30,12 @@ export function Rail({ inboxCount }) {
   const { pathname } = useLocation();
   const { settings, can, caps } = useApp();
   const simple = settings?.appearance?.simple;
+  const { hide } = useLayout();
   const show = (s) => {
+    if (hide.includes(s.id)) return false;
     if (s.id === 'library') return !simple && can('manage') && caps.files;
     if (s.id === 'add') return can('manage');
-    if (s.id === 'stats') return !simple;
+    if (s.id === 'stats') return !simple && can('personal');
     if (s.id === 'share') return can('share') && !simple;
     return true;
   };
@@ -45,11 +48,6 @@ export function Rail({ inboxCount }) {
           {s.badge === 'inbox' && inboxCount > 0 && <span className="badge">{inboxCount > 99 ? '99+' : inboxCount}</span>}
         </NavLink>
       ))}
-      <div className="spacer" />
-      <NavLink to="/settings" className={() => cx(pathname.startsWith('/settings') && 'active')}>
-        <Settings />
-        <span>Settings</span>
-      </NavLink>
     </nav>
   );
 }
@@ -60,7 +58,8 @@ export function SubNav() {
   const sec = SECTIONS.find((s) => s.match.test(pathname));
   if (!sec) return null;
   const nodes = false; // filled by /everywhere when instances exist
-  const tabs = sec.tabs({ ...caps, nodes: nodes || store.get('hasNodes', false) }).filter(Boolean);
+  const { hide } = useLayout();
+  const tabs = sec.tabs({ ...caps, nodes: nodes || store.get('hasNodes', false) }).filter((t) => t && !hide.includes(t[0]));
   if (tabs.length < 2) return null;
   return (
     <div className="subnav">
@@ -80,6 +79,21 @@ export function Omnibar() {
   const { pathname, search } = useLocation();
   const [q, setQ] = useState(() => new URLSearchParams(search).get('q') || '');
   const ref = useRef(null);
+  const onLibrary = pathname.startsWith('/library');
+  // The box always shows what the address says (coming from a link, pressing back, clearing a filter).
+  const urlQ = new URLSearchParams(search).get('q') || '';
+  useEffect(() => {
+    if (!q.startsWith('>')) setQ(onLibrary || pathname === '/search' ? urlQ : '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlQ, pathname]);
+  const liveTimer = useRef(null);
+  // On the track table the box filters as you type; elsewhere Enter searches.
+  const change = (v) => {
+    setQ(v);
+    if (!onLibrary || v.startsWith('>')) return;
+    clearTimeout(liveTimer.current);
+    liveTimer.current = setTimeout(() => nav(`/library${v ? `?q=${encodeURIComponent(v)}` : ''}`, { replace: true }), 250);
+  };
   useEffect(() => {
     const k = (e) => {
       if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName))) {
@@ -104,8 +118,8 @@ export function Omnibar() {
         ref={ref}
         className={cx('input', isCmd && 'mono')}
         value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder="Search, filter like artist:nujabes, or type > for a command"
+        onChange={(e) => change(e.target.value)}
+        placeholder={onLibrary ? 'Filter your songs: words, or artist:nujabes year>2000 …' : 'Search, filter like artist:nujabes, or type > for a command'}
         aria-label="Search or command"
         spellCheck={false}
       />
@@ -156,9 +170,9 @@ function ProfilePill() {
 }
 
 function JobsButton() {
-  const { jobs } = useApp();
+  const { jobs, tasks } = useApp();
   const [open, setOpen] = useState(false);
-  const list = useMemo(() => Object.values(jobs).sort((a, b) => b.created_at - a.created_at), [jobs]);
+  const list = useMemo(() => [...Object.values(jobs), ...tasks].sort((a, b) => b.created_at - a.created_at), [jobs, tasks]);
   const running = list.filter((j) => ['queued', 'running'].includes(j.status));
   const recentFail = list.find((j) => j.status === 'failed' && Date.now() - j.finished_at < 60_000);
   useEffect(() => {
@@ -216,14 +230,14 @@ export function JobRow({ job: j }) {
           <div className="job-title ellipsis">{j.title}</div>
           <div className="job-detail ellipsis">{j.status === 'failed' ? j.error : j.status === 'cancelled' ? 'Cancelled' : live ? j.detail || (j.status === 'queued' ? 'Waiting…' : 'Working…') : `Finished ${ago(j.finished_at)}`}</div>
         </div>
-        {live && (
+        {live && !j.task && (
           <button className="btn small ghost" onClick={() => post(`jobs/${j.id}/cancel`)}>
             Stop
           </button>
         )}
       </div>
       {live && <Progress value={j.progress} indeterminate={!j.progress} />}
-      <JobDetails jobId={j.id} live={live} />
+      {!j.task && <JobDetails jobId={j.id} live={live} />}
     </div>
   );
 }
@@ -245,6 +259,15 @@ function UserButton() {
       {m && (
         <Menu at={m} align="right" onClose={() => setM(null)}>
           <div className="menu-label">{me?.user ? `Signed in as ${name}` : 'Not signed in (logins are off)'}</div>
+          {!me?.user && (
+            <MenuItem icon={KeyRound} onClick={() => nav('/login')}>
+              Log in
+            </MenuItem>
+          )}
+          <MenuItem icon={Settings} onClick={() => nav('/settings')}>
+            Settings
+          </MenuItem>
+          <MenuSep />
           {isAdmin && (
             <>
               <MenuItem icon={Sun} onClick={() => saveSetting('appearance', { mode: 'light' })} hint={mode === 'light' ? '✓' : ''}>

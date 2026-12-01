@@ -75,7 +75,11 @@ export default function Artist() {
   const isLocal = String(a.id).startsWith('lr:');
   const songCount = (a.albums || []).reduce((x, al) => x + (al.songCount || 0), 0) || info.data?.localTracks;
   const picture = `/api/p/${pid}/image/artist/${encodeURIComponent(a.id)}?cover=${encodeURIComponent(a.coverArt || '')}&v=${imgVersion}`;
-  const about = info.data?.about || a.info?.biography;
+  const own = info.data?.about || a.info?.biography;
+  // Nothing written yet: suggest a short bio from Wikipedia. It becomes the artist's own once kept.
+  const bio = useLoad(() => (a && !own && pid ? get(`p/${pid}/artist-bio`, { name: a.name }) : null), [a?.name, own, pid]);
+  const about = own || bio.data?.about;
+  const suggested = !own && Boolean(bio.data?.about);
   const startRadio = async () => {
     try {
       const songs = isLocal ? a.top : await get(`p/${pid}/similar/${encodeURIComponent(a.top?.[0]?.id || a.albums?.[0]?.songs?.[0]?.id || a.id)}`);
@@ -141,9 +145,10 @@ export default function Artist() {
         <section className="section">
           <div className="section-head">
             <h2>About {a.name}</h2>
-            <button className="more btn small ghost" onClick={() => setEdit(true)}><Pencil /> {about ? 'Edit' : 'Write something'}</button>
+            <button className="more btn small ghost" onClick={() => setEdit(true)}><Pencil /> {suggested ? 'Keep and edit' : about ? 'Edit' : 'Write something'}</button>
           </div>
-          {about ? <div className="prose" dangerouslySetInnerHTML={{ __html: sanitize(about) }} /> : <p className="faint">Nothing written yet.</p>}
+          {about ? <div className="prose" dangerouslySetInnerHTML={{ __html: sanitize(about) }} /> : <p className="faint">{bio.loading ? 'Looking for a biography…' : 'Nothing written yet.'}</p>}
+          {suggested && <p className="faint" style={{ fontSize: 12.5 }}>From <a href={bio.data.url} target="_blank" rel="noreferrer noopener">{bio.data.source}</a>. Press “Keep and edit” to save it as your own text.</p>}
         </section>
       )}
 
@@ -184,7 +189,7 @@ export default function Artist() {
         </section>
       )}
 
-      {edit && <ArtistEditor artist={a} info={info.data} onClose={() => setEdit(false)} onSaved={() => { info.reload(); reload(); }} />}
+      {edit && <ArtistEditor artist={a} info={info.data} suggestedAbout={suggested ? about : ''} onClose={() => setEdit(false)} onSaved={() => { info.reload(); reload(); }} />}
       {share && <ShareDialog kind="artist" refData={{ id: a.id }} title={a.name} pid={pid} onClose={() => setShare(false)} />}
       {img && (
         <ImageEditor
@@ -203,9 +208,9 @@ export default function Artist() {
   );
 }
 
-function ArtistEditor({ artist, info, onClose, onSaved }) {
+function ArtistEditor({ artist, info, suggestedAbout, onClose, onSaved }) {
   const { pid, caps, fail, toast, afterJob } = useApp();
-  const [f, setF] = useState({ name: artist.name, about: info?.about || '', sortName: info?.sortName || '', mbid: info?.mbid || info?.mbidFromTags || '', links: info?.links || [] });
+  const [f, setF] = useState({ name: artist.name, about: info?.about || suggestedAbout || '', sortName: info?.sortName || '', mbid: info?.mbid || info?.mbidFromTags || '', links: info?.links || [] });
   const [rename, setRename] = useState(null);
   const [busy, setBusy] = useState(false);
   const save = async () => {

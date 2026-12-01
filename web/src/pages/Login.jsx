@@ -19,7 +19,6 @@ export default function Login() {
   const [code, setCode] = useState('');
   const [codeOk, setCodeOk] = useState(!me?.setupNeedsCode);
   if (me?.user) return <Navigate to="/" replace />;
-  if (me?.guest && !me?.needsAdmin) return <Navigate to="/" replace />;
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
   const submit = async (e) => {

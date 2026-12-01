@@ -1,3 +1,4 @@
+import { fmtSize } from '../lib/util.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Upload, Link2, RotateCw, FlipHorizontal2, FlipVertical2, Crop, RefreshCcw, Check, Clipboard } from 'lucide-react';
 import { Modal, Field, Notice, Segmented, Spinner } from './ui.jsx';
@@ -188,7 +189,7 @@ export function ImageEditor({ title = 'Picture', onClose, onSave, allowAnimated 
       onClose={onClose}
       footer={
         <>
-          {img && <span className="faint grow" style={{ fontSize: 12.5 }}>{animated && allowAnimated && !touched ? 'Animated: saved exactly as it is.' : animated && keepAnim ? 'Animated: every frame gets the edits.' : crop ? `${Math.round(Math.min(crop.w, out.size))} × ${Math.round(Math.min(crop.h, out.size * (crop.h / crop.w)))} px` : ''}</span>}
+          {img && <span className="faint grow" style={{ fontSize: 12.5 }}>{`Original ${img.naturalWidth} × ${img.naturalHeight} px${file ? `, ${fmtSize(file.size)}` : ''} · `}{animated && allowAnimated && !touched ? 'Animated: saved exactly as it is.' : animated && keepAnim ? 'Animated: every frame gets the edits.' : crop ? `${Math.round(Math.min(crop.w, out.size))} × ${Math.round(Math.min(crop.h, out.size * (crop.h / crop.w)))} px` : ''}</span>}
           <button className="btn ghost" onClick={onClose}>Cancel</button>
           <button className="btn primary" disabled={!img || busy} onClick={save}>{busy ? <Spinner size={14} /> : <Check />} Save picture</button>
         </>

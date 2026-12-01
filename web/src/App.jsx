@@ -10,6 +10,7 @@ import { store, cx } from './lib/util.js';
 import { get } from './lib/api.js';
 import { useMenus } from './components/menus.jsx';
 import { Shortcuts } from './components/Shortcuts.jsx';
+import { useLayout } from './lib/layout.js';
 
 const page = (f) => lazy(f);
 const Login = page(() => import('./pages/Login.jsx'));
@@ -55,6 +56,7 @@ function Shell() {
   const p = usePlayer();
   const [deck, setDeck] = useState(() => store.get('deck', innerWidth > 1180));
   const inbox = useInboxCount();
+  const layout = useLayout();
   const menus = useMenus();
   useEffect(() => store.set('deck', deck), [deck]);
   // App shortcut "Shuffle everything" (long-press the app icon): /?do=shuffle.
@@ -85,7 +87,7 @@ function Shell() {
   }, [pathname]);
   const small = typeof matchMedia !== 'undefined' && matchMedia('(max-width: 820px)').matches;
   return (
-    <div className={cx('app', !deck && 'deck-closed')}>
+    <div className={cx('app', !deck && 'deck-closed')} data-nav={layout.nav} data-deck={layout.deck}>
       <div className="ambient" aria-hidden="true" />
       <Topbar deckOpen={deck} toggleDeck={() => setDeck((d) => !d)} />
       <Rail inboxCount={inbox} />

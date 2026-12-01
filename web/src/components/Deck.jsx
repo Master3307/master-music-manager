@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
+import { ArtistLinks, AlbumLink } from './Links.jsx';
+import { AddToPlaylist } from './Songs.jsx';
 import {
   Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Repeat1, Volume2, Volume1, VolumeX, Heart, Maximize2, Minimize2, SlidersHorizontal, X, Trash2, GripVertical,
   Wifi, HardDrive, Network, Moon, Bookmark, Gauge, Ban, Timer, Music2, ListMusic,
@@ -70,7 +72,23 @@ function Volume() {
         <VolumeIcon v={p.volume} muted={p.muted} />
       </button>
       <Range value={p.muted ? 0 : p.volume} max={1} onChange={(v) => { p.setVolume(v); if (p.muted) p.setMuted(false); }} label="Volume" />
-      <span className="faint tabular" style={{ fontSize: 11.5, width: 30, textAlign: 'right' }}>{Math.round((p.muted ? 0 : p.volume) * 100)}</span>
+      <input
+        className="pct-input"
+        type="number"
+        min={0}
+        max={100}
+        value={Math.round((p.muted ? 0 : p.volume) * 100)}
+        aria-label="Volume in percent"
+        title="Type an exact volume"
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => {
+          const n = Number(e.target.value);
+          if (e.target.value === '' || Number.isNaN(n)) return;
+          p.setVolume(Math.min(1, Math.max(0, n / 100)));
+          if (p.muted) p.setMuted(false);
+        }}
+      />
+      <span className="faint" style={{ fontSize: 11.5, marginLeft: -4 }}>%</span>
     </div>
   );
 }
@@ -134,7 +152,11 @@ export function useLyrics(cur) {
     if (!cur) return;
     const key = cur.localId ? `l:${cur.localId}` : cur.id;
     get(`p/${cur.pid}/lyrics/${encodeURIComponent(key)}`)
-      .then((list) => setLyr(list.find((l) => l.synced) || list[0] || { lines: [] }))
+      .then((list) => {
+        // Servers name the text "value", our own files "text": accept both.
+        const l = list.find((x) => x.synced) || list[0] || { lines: [] };
+        setLyr({ ...l, lines: (l.lines || []).map((x) => ({ ...x, text: x.text ?? x.value ?? '' })) });
+      })
       .catch(() => setLyr({ lines: [] }));
   }, [cur]);
   return lyr;
@@ -250,6 +272,7 @@ function UpNext() {
   const menus = useMenus();
   const [drag, setDrag] = useState(null);
   const [over, setOver] = useState(null);
+  const [saveAs, setSaveAs] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
     ref.current?.querySelector('.current')?.scrollIntoView({ block: 'nearest' });
@@ -259,8 +282,10 @@ function UpNext() {
     <div ref={ref}>
       <div className="row" style={{ padding: '8px 12px 4px' }}>
         <span className="faint grow" style={{ fontSize: 12.5 }}>{p.queue.length} songs</span>
+        <button className="btn small ghost" onClick={() => setSaveAs(true)}>Save as playlist</button>
         <button className="btn small ghost" onClick={p.clear}>Clear</button>
       </div>
+      {saveAs && <AddToPlaylist songs={p.queue.filter((q) => !q.radio)} pid={p.current?.pid} onClose={() => setSaveAs(false)} />}
       {p.queue.map((q, i) => (
         <div
           key={q.uid}
@@ -448,7 +473,8 @@ export function Deck({ onClose }) {
           <div className="grow" style={{ minWidth: 0 }}>
             <div className="t ellipsis" title={cur?.title}>{cur?.title || 'Nothing playing'}</div>
             <div className="a ellipsis">
-              {cur?.artistId ? <Link to={`/artist/${encodeURIComponent(cur.artistId)}`}>{cur.artist}</Link> : <span className="muted">{cur?.artist || 'Pick something to play'}</span>}
+              {cur?.artist && !cur.radio ? <ArtistLinks song={cur} /> : <span className="muted">{cur?.artist || 'Pick something to play'}</span>}
+              {cur?.album && !cur.radio && <> · <AlbumLink song={cur} /></>}
             </div>
             <SourceLine />
           </div>

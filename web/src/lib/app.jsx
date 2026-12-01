@@ -30,7 +30,8 @@ export function capsOf(profile) {
     radio: hasService && f.radio,
     shares: true,
     serviceShares: hasService && f.shares,
-    smart: hasFolder && (f.smart || !hasService),
+    native: hasService && Boolean(f.native),
+    smart: (hasFolder && (f.smart || !hasService)) || (hasService && Boolean(f.native)),
     podcasts: hasService && f.podcasts,
     scan: hasService && f.scan,
     fullScan: hasService && f.fullScan,
@@ -114,6 +115,22 @@ export function AppProvider({ children }) {
     return () => mq.removeEventListener('change', fn);
   }, [settings]);
 
+  const [rev, setRev] = useState(0);
+  // Things the interface does in the background (saving a song …): shown in Activity next to the server's jobs.
+  const [tasks, setTasks] = useState([]);
+  const task = useCallback(async (title, fn) => {
+    const id = `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const upd = (patch) => setTasks((l) => l.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+    setTasks((l) => [{ id, title, status: 'running', task: true, created_at: Date.now() }, ...l].slice(0, 30));
+    try {
+      const r = await fn();
+      upd({ status: 'done', finished_at: Date.now() });
+      return r;
+    } catch (e) {
+      upd({ status: 'failed', error: e.message, finished_at: Date.now() });
+      throw e;
+    }
+  }, []);
   // Live jobs.
   useEffect(() => {
     if (!me || (!me.user && !me.guest)) return;
@@ -154,6 +171,11 @@ export function AppProvider({ children }) {
       log: (e) => {
         batch.logs[e.id] = (batch.logs[e.id] || '') + e.text;
         later();
+      },
+      // Songs were edited, moved, added or removed (by anyone, or by a background job): every open list asks again.
+      changed: (e) => {
+        setRev((n) => n + 1);
+        window.dispatchEvent(new CustomEvent('mmm:changed', { detail: e }));
       },
       cleared: () => setJobs((x) => Object.fromEntries(Object.entries(x).filter(([, j]) => ['queued', 'running'].includes(j.status)))),
     });
@@ -224,7 +246,7 @@ export function AppProvider({ children }) {
   }, [me]);
 
   const value = {
-    ready, me, loadMe, settings, setSettings, loadSettings, saveSetting, resetMyLook, profiles, loadProfiles, profile, pid: profile?.id, setPid, caps,
+    ready, rev, tasks, task, me, loadMe, settings, setSettings, loadSettings, saveSetting, resetMyLook, profiles, loadProfiles, profile, pid: profile?.id, setPid, caps,
     toast, fail, toasts, jobs, logs, afterJob, watched, unwatch, putJob, themes, fields, update, setUpdate,
     isAdmin: me?.perms?.includes('manage') || false,
     can: (perm) => Boolean(me?.perms?.includes(perm)),
@@ -237,9 +259,11 @@ export function AppProvider({ children }) {
 export function useLoad(fn, deps = []) {
   const [state, setState] = useState({ data: null, loading: true, error: null });
   const counter = useRef(0);
-  const reload = useCallback(() => {
+  const app = useApp();
+  const rev = app?.rev || 0;
+  const reload = useCallback((silent) => {
     const n = ++counter.current;
-    setState((s) => ({ ...s, loading: true, error: null }));
+    if (silent !== true) setState((s) => ({ ...s, loading: true, error: null }));
     return Promise.resolve()
       .then(fn)
       .then((data) => n === counter.current && setState({ data, loading: false, error: null }))
@@ -249,6 +273,13 @@ export function useLoad(fn, deps = []) {
   useEffect(() => {
     reload();
   }, [reload]);
+  // Something changed somewhere: show the new state without a loading flash.
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) first.current = false;
+    else reload(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rev]);
   return { ...state, reload, setData: (d) => setState((s) => ({ ...s, data: typeof d === 'function' ? d(s.data) : d })) };
 }
 

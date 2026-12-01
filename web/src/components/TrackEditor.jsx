@@ -18,7 +18,7 @@ const asText = (v) => (v == null ? '' : Array.isArray(v) ? v.join('; ') : String
 
 /** Edit one song (all tabs) or many (details, custom tags, cover). */
 export function TrackEditor({ ids, onClose, onSaved, start }) {
-  const { pid, fields, settings, fail, toast, afterJob, jobs } = useApp();
+  const { pid, fields, settings, fail, toast, afterJob, jobs, task } = useApp();
   const [saving, setSaving] = useState(null); // the job saving (and moving) many songs
   const multi = ids.length > 1;
   // start: 'find' opens the online search, 'recognize' the Recognize tab.
@@ -34,6 +34,12 @@ export function TrackEditor({ ids, onClose, onSaved, start }) {
   const [group, setGroup] = useState('Main');
   const [coverOpen, setCoverOpen] = useState(false);
   const [coverV, setCoverV] = useState(0);
+  const [coverDims, setCoverDims] = useState(null);
+  const [coverBytes, setCoverBytes] = useState(0);
+  useEffect(() => {
+    if (tab !== 'cover' || multi || !rows?.[0]?.cover) return;
+    fetch(`/api/p/${pid}/tracks/${rows[0].id}/cover?v=${coverV}`).then((r) => r.blob()).then((b) => setCoverBytes(b.size)).catch(() => setCoverBytes(0));
+  }, [tab, coverV, rows, multi, pid]);
   const [finding, setFinding] = useState(false);
   const [filling, setFilling] = useState(start === 'find');
   const [replacing, setReplacing] = useState(false);
@@ -72,41 +78,39 @@ export function TrackEditor({ ids, onClose, onSaved, start }) {
 
   const dirty = Object.keys(edit).length || Object.keys(custom).length || noSplit !== undefined;
 
-  const save = async () => {
-    setBusy(true);
-    try {
+  // Saving carries on in the background (see Activity), so the window can close right away.
+  const save = () => {
+    const snap = { edit, custom, noSplit, organize };
+    const label = multi ? `Saving ${plural(ids.length, 'song')}` : `Saving ${t?.title || t?.filename || 'song'}`;
+    task(label, async () => {
       if (!multi) {
         const tags = {};
-        for (const [k, v] of Object.entries(edit)) {
+        for (const [k, v] of Object.entries(snap.edit)) {
           const f = fields.tags.find((x) => x.key === k);
           tags[k] = f?.list ? (v === '' ? [] : v.split(/\s*;\s*/).filter(Boolean)) : v;
         }
-        const r = await patch(`p/${pid}/tracks/${ids[0]}`, { tags, custom: Object.keys(custom).length ? custom : undefined, noSplit, organize });
+        const r = await patch(`p/${pid}/tracks/${ids[0]}`, { tags, custom: Object.keys(snap.custom).length ? snap.custom : undefined, noSplit: snap.noSplit, organize: snap.organize });
         toast(r.moved ? `Saved and moved to ${r.moved.to}` : 'Saved');
       } else {
         const ops = [
-          ...Object.entries(edit).map(([field, value]) => ({ type: 'set', field, value })),
-          ...Object.entries(custom).map(([name, value]) => ({ type: 'custom', name, value })),
-          ...(noSplit !== undefined ? [{ type: 'nosplit', value: noSplit }] : []),
-          ...(organize ? [{ type: 'organize' }] : []),
+          ...Object.entries(snap.edit).map(([field, value]) => ({ type: 'set', field, value })),
+          ...Object.entries(snap.custom).map(([name, value]) => ({ type: 'custom', name, value })),
+          ...(snap.noSplit !== undefined ? [{ type: 'nosplit', value: snap.noSplit }] : []),
+          ...(snap.organize ? [{ type: 'organize' }] : []),
         ];
         const r = await post(`p/${pid}/bulk`, { ids, op: ops[0], ops: ops.slice(1), apply: true, restorePoints: ids.length <= 500 });
         if (r.job) {
-          setSaving(r.job);
           const j = await afterJob(r.job);
-          setSaving(null);
-          toast(j.status === 'done' ? `Saved ${plural(ids.length, 'song')}${organize ? ' and moved them into place' : ''}` : j.error || 'Stopped', { kind: j.status === 'done' ? 'ok' : 'error' });
+          if (j.status !== 'done') throw new Error(j.error || 'Stopped');
+          toast(`Saved ${plural(ids.length, 'song')}${snap.organize ? ' and moved them into place' : ''}`);
         }
       }
-      setEdit({});
-      setCustom({});
-      setNoSplit(undefined);
       onSaved?.();
-      await loadAll();
-    } catch (e) {
-      fail(e);
-    }
-    setBusy(false);
+    }).catch(fail);
+    setEdit({});
+    setCustom({});
+    setNoSplit(undefined);
+    onClose();
   };
 
   const close = async () => {
@@ -152,6 +156,11 @@ export function TrackEditor({ ids, onClose, onSaved, start }) {
               <img src={`/api/p/${pid}/tracks/${t.id}/cover?v=${coverV}`} alt="" style={{ width: 64, height: 64, borderRadius: 8, objectFit: 'cover', background: 'var(--surface)' }} onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
               <div className="grow" style={{ minWidth: 0 }}>
                 <div className="mono faint ellipsis" style={{ fontSize: 12 }}>{t.path}</div>
+                {/^https?:\/\//.test(t.website || '') && (
+                  <a className="ellipsis" style={{ fontSize: 12.5, display: 'block' }} href={t.website} target="_blank" rel="noreferrer noopener">
+                    <ExternalLink size={12} style={{ verticalAlign: '-1px' }} /> Source: {t.website.replace(/^https?:\/\/(www\.)?/, '')}
+                  </a>
+                )}
                 <div className="faint" style={{ fontSize: 12.5 }}>{[t.ext?.toUpperCase(), t.bitrate && `${t.bitrate} kbps`, t.samplerate && `${t.samplerate / 1000} kHz`, fmtTime(t.duration), fmtSize(t.size)].filter(Boolean).join(' · ')}</div>
               </div>
             </div>
@@ -197,7 +206,7 @@ export function TrackEditor({ ids, onClose, onSaved, start }) {
                     style: changed ? { borderColor: 'var(--accent-line)' } : undefined,
                   };
                   return (
-                    <Field key={f.key} label={<>{f.label}{changed && <button className="btn small ghost" style={{ height: 20, marginLeft: 6 }} onClick={(e) => { e.preventDefault(); const n = { ...edit }; delete n[f.key]; setEdit(n); }}>undo</button>}</>} hint={f.list ? 'Several values: separate with ;' : multi ? 'Use {title}, {artist}, {track:2} … to build it from each song' : undefined} style={f.type === 'text' ? { gridColumn: '1 / -1' } : undefined}>
+                    <Field key={f.key} label={<>{f.label}{f.key === 'website' && !multi && /^https?:\/\//.test(val) && <a className="btn small ghost" style={{ height: 20, marginLeft: 6 }} href={val} target="_blank" rel="noreferrer noopener">open</a>}{changed && <button className="btn small ghost" style={{ height: 20, marginLeft: 6 }} onClick={(e) => { e.preventDefault(); const n = { ...edit }; delete n[f.key]; setEdit(n); }}>undo</button>}</>} hint={f.list ? 'Several values: separate with ;' : multi ? 'Use {title}, {artist}, {track:2} … to build it from each song' : undefined} style={f.type === 'text' ? { gridColumn: '1 / -1' } : undefined}>
                       {f.type === 'text' ? <textarea rows={f.key === 'lyrics' ? 6 : 3} {...props} /> : f.type === 'bool' ? (
                         <select className="select" value={val} onChange={props.onChange}><option value="">–</option><option value="true">Yes</option><option value="false">No</option></select>
                       ) : <input type={f.type === 'number' && !multi ? 'number' : 'text'} {...props} />}
@@ -232,7 +241,10 @@ export function TrackEditor({ ids, onClose, onSaved, start }) {
             <div className="col" style={{ gap: 14 }}>
               <div className="row wrap" style={{ gap: 16, alignItems: 'flex-start' }}>
                 {!multi && t && (
-                  <img src={`/api/p/${pid}/tracks/${t.id}/cover?v=${coverV}`} alt="" style={{ width: 260, height: 260, objectFit: 'cover', borderRadius: 12, background: 'var(--surface)' }} onError={(e) => (e.currentTarget.style.opacity = 0.2)} />
+                  <div className="col" style={{ gap: 6 }}>
+                    <img src={`/api/p/${pid}/tracks/${t.id}/cover?v=${coverV}`} alt="" style={{ width: 260, height: 260, objectFit: 'cover', borderRadius: 12, background: 'var(--surface)' }} onLoad={(e) => setCoverDims(`${e.currentTarget.naturalWidth} × ${e.currentTarget.naturalHeight} px`)} onError={(e) => { e.currentTarget.style.opacity = 0.2; setCoverDims(null); }} />
+                    {coverDims && <span className="faint" style={{ fontSize: 12.5 }}>{coverDims}{coverBytes ? `, ${fmtSize(coverBytes)}` : ''}</span>}
+                  </div>
                 )}
                 <div className="col">
                   <button className="btn primary" onClick={() => setCoverOpen(true)}><Image /> {multi ? `New cover for ${plural(ids.length, 'song')}` : 'Change the cover'}</button>

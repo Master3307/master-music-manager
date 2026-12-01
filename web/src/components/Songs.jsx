@@ -5,6 +5,7 @@ import { useApp, useLoad } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { get, post, patch } from '../lib/api.js';
 import { fmtTime, cx, copy } from '../lib/util.js';
+import { ArtistLinks, AlbumLink } from './Links.jsx';
 import { Cover, Menu, MenuItem, MenuSep, Modal, Field, Toggle, Segmented, Notice, CopyField, Spinner, useConfirm } from './ui.jsx';
 
 /** Actions for one or more songs (service or local shapes). */
@@ -26,6 +27,11 @@ export function SongMenu({ songs, menu, onClose, onEdit, pid: pidIn, extra }) {
           <MenuItem icon={ListPlus} onClick={() => p.addToQueue(songs, pid, { nextUp: true })}>Play next</MenuItem>
           <MenuItem icon={ListEnd} onClick={() => p.addToQueue(songs, pid)}>Add to the queue</MenuItem>
           <MenuItem icon={ListMusic} onClick={() => setDialog('playlist')}>Add to a playlist…</MenuItem>
+          {!many && caps.service && (
+            <MenuItem icon={RadioIcon} onClick={() => get(`p/${pid}/similar/${encodeURIComponent(remoteIds[0] || s.id)}`).then((l) => (l.length ? p.playList([s, ...l], 0, pid) : toast('Nothing similar found')), fail)}>
+              Start a song radio
+            </MenuItem>
+          )}
           <MenuSep />
           {!many && s.albumId && <MenuItem icon={Disc3} onClick={() => nav(`/album/${encodeURIComponent(s.albumId)}`)}>Go to the album</MenuItem>}
           {!many && (s.artistId || s.artist) && <MenuItem icon={User} onClick={() => nav(s.artistId ? `/artist/${encodeURIComponent(s.artistId)}` : `/library?q=${encodeURIComponent(`artist:"${s.artist}"`)}`)}>Go to the artist</MenuItem>}
@@ -244,10 +250,10 @@ export function SongList({ songs, pid: pidIn, showCover = true, showAlbum = true
             {showCover && <Cover pid={pid} id={s.coverArt} size={80} />}
             <span className="tt">
               <b>{s.title}</b>
-              <small>{s.artist}</small>
+              <small><ArtistLinks song={s} /></small>
             </span>
           </div>
-          {showAlbum && <div>{s.album}</div>}
+          {showAlbum && <div><AlbumLink song={s} /></div>}
           <div className="tabular" style={{ textAlign: 'right' }}>{fmtTime(s.duration)}</div>
           <div>
             <button className="btn icon small ghost" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ at: { x: r.right, y: r.bottom }, align: 'right', songs: [s], index: i }); }} aria-label="More">

@@ -3,11 +3,13 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Shuffle, Share2, Pencil, Folder, Radio as RadioIcon, Plus, Trash2, Heart, Play, ExternalLink, Disc3, Music2, Copy } from 'lucide-react';
 import { useApp, useLoad } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
-import { get, post, del } from '../lib/api.js';
+import { get, post, del, api } from '../lib/api.js';
+import { ImageEditor } from '../components/ImageEditor.jsx';
 import { coverUrl, fmtLong, plural, cx } from '../lib/util.js';
 import { Cover, Empty, Notice, Spinner, Stars, Modal, Field, Tabs, useConfirm } from '../components/ui.jsx';
 import { SongList, PlayAll, ShareDialog } from '../components/Songs.jsx';
 import { ExternalLinks } from './Artist.jsx';
+import { ArtistLinks } from '../components/Links.jsx';
 import { AlbumTile, GENRE_COLORS } from './Home.jsx';
 import { useMenus } from '../components/menus.jsx';
 
@@ -104,7 +106,7 @@ export function Album() {
           <div className="kind">{a.releaseTypes?.[0] || (songs.length < 4 ? 'Single' : 'Album')}</div>
           <h1>{a.name}</h1>
           <div className="facts">
-            {a.artistId ? <Link to={`/artist/${encodeURIComponent(a.artistId)}`}>{a.artist}</Link> : <b>{a.artist}</b>}
+            <b><ArtistLinks song={a} /></b>
             {a.year ? <span>{a.year}</span> : null}
             <span>{plural(songs.length, 'song')}, {fmtLong(total)}</span>
             {a.genres?.length ? <span>{a.genres.join(', ')}</span> : null}
@@ -302,6 +304,11 @@ export function Radio() {
     }
   };
   const [share, setShare] = useState(null);
+  const [pic, setPic] = useState(null);
+  const [imp, setImp] = useState(null);
+  const [v, setV] = useState(0); // bumps after a new picture so it shows right away
+  const stationSong = (r) => ({ id: `radio:${r.id}`, title: r.name, artist: 'Internet radio', radio: r.streamUrl, coverArt: `radio:${r.id}` });
+  const playing = p.current?.radio;
   const save = async () => {
     try {
       await post(`p/${pid}/radios`, edit);
@@ -321,6 +328,7 @@ export function Radio() {
         </div>
         {raw?.canSaveOnServer && <button className="btn" onClick={() => copyFrom('fromServer')}>Keep a copy here</button>}
         {raw?.canSaveOnServer && data?.some((x) => x.local) && <button className="btn" onClick={() => copyFrom('toServer')}>Put mine on the server</button>}
+        <button className="btn" onClick={() => setImp({ url: '', text: '' })}>From a playlist</button>
         <button className="btn primary" onClick={() => setEdit({ name: '', streamUrl: '', homepageUrl: '' })}><Plus /> Add a station</button>
       </div>
       {loading && <Spinner />}
@@ -335,7 +343,8 @@ export function Radio() {
             style={{ padding: '10px 14px' }}
             onContextMenu={(e) =>
               menus.custom(e, r.name, [
-                { label: 'Play', icon: Play, onClick: () => p.playList([{ id: `radio:${r.id}`, title: r.name, artist: 'Internet radio', radio: r.streamUrl }], 0, pid) },
+                { label: 'Play', icon: Play, onClick: () => p.playList([stationSong(r)], 0, pid) },
+                { label: 'Change the picture…', icon: Disc3, onClick: () => setPic(r) },
                 { label: 'Edit…', icon: Pencil, onClick: () => setEdit(r) },
                 { label: 'Share…', icon: Share2, onClick: () => setShare(r) },
                 r.homepageUrl && { label: 'Open the website', icon: ExternalLink, onClick: () => window.open(r.homepageUrl, '_blank', 'noopener') },
@@ -345,12 +354,16 @@ export function Radio() {
               ])
             }
           >
-            <button className="btn icon" onClick={() => p.playList([{ id: `radio:${r.id}`, title: r.name, artist: 'Internet radio', radio: r.streamUrl }], 0, pid)} aria-label={`Play ${r.name}`}><Play fill="currentColor" /></button>
+            <button className="station-cover" onClick={() => p.playList([stationSong(r)], 0, pid)} aria-label={`Play ${r.name}`}>
+              <Cover src={`/api/p/${pid}/image/radio/${encodeURIComponent(r.id)}?v=${v}`} icon={RadioIcon} size={96} />
+              <span className="over"><Play fill="currentColor" /></span>
+            </button>
             <div className="grow" style={{ minWidth: 0 }}>
               <b>{r.name}</b> {r.local && <span className="badge">in this app</span>}
-              <div className="faint mono ellipsis" style={{ fontSize: 12 }}>{r.streamUrl}</div>
+              {playing === r.streamUrl ? <div className="ellipsis" style={{ fontSize: 13, color: 'var(--accent)' }}>{p.playing ? 'Playing' : 'Paused'}{p.current?.radioInfo?.title ? `: ${p.current.radioInfo.title}` : ''}</div> : <div className="faint mono ellipsis" style={{ fontSize: 12 }}>{r.streamUrl}</div>}
             </div>
             {r.homepageUrl && <a className="btn icon ghost" href={r.homepageUrl} target="_blank" rel="noopener noreferrer" aria-label="Website"><ExternalLink /></a>}
+            <button className="btn icon ghost" onClick={() => setPic(r)} aria-label="Change the picture" title="Change the picture"><Disc3 /></button>
             <button className="btn icon ghost" onClick={() => setShare(r)} aria-label="Share"><Share2 /></button>
             <button className="btn icon ghost" onClick={() => setEdit(r)} aria-label="Edit"><Pencil /></button>
             <button className="btn icon ghost danger" onClick={async () => { if (await confirm({ title: `Remove ${r.name}?`, danger: true, confirm: 'Remove' })) del(`p/${pid}/radios/${r.id}`).then(reload, fail); }} aria-label="Remove"><Trash2 /></button>
@@ -363,6 +376,49 @@ export function Radio() {
           <Field label="Stream address"><input className="input mono" value={edit.streamUrl} onChange={(e) => setEdit({ ...edit, streamUrl: e.target.value })} placeholder="https://…/stream.mp3" /></Field>
           <Field label="Website (optional)"><input className="input mono" value={edit.homepageUrl || ''} onChange={(e) => setEdit({ ...edit, homepageUrl: e.target.value })} /></Field>
         </Modal>
+      )}
+      {imp && (
+        <Modal
+          title="Add stations from a playlist"
+          onClose={() => setImp(null)}
+          footer={
+            <>
+              <button className="btn ghost" onClick={() => setImp(null)}>Cancel</button>
+              <button
+                className="btn primary"
+                disabled={!imp.url && !imp.text.trim()}
+                onClick={async () => {
+                  try {
+                    const r = await post(`p/${pid}/radios/import`, imp);
+                    toast(r.added ? `${r.added} stations added${r.found > r.added ? ` (${r.found - r.added} were already here)` : ''}` : 'Those stations are already here');
+                    setImp(null);
+                    reload();
+                  } catch (e) {
+                    fail(e);
+                  }
+                }}
+              >
+                Add the stations
+              </button>
+            </>
+          }
+        >
+          <p className="muted" style={{ margin: 0 }}>Use an .m3u or .pls playlist of radio streams. Each entry becomes a station kept in this app.</p>
+          <Field label="Address of the playlist"><input className="input mono" value={imp.url} onChange={(e) => setImp({ ...imp, url: e.target.value })} placeholder="https://…/stations.m3u" autoFocus /></Field>
+          <Field label="…or paste its contents"><textarea className="textarea mono" rows={6} value={imp.text} onChange={(e) => setImp({ ...imp, text: e.target.value })} /></Field>
+        </Modal>
+      )}
+      {pic && (
+        <ImageEditor
+          title={`Picture of ${pic.name}`}
+          onClose={() => setPic(null)}
+          onSave={async (blob) => {
+            await api(`p/${pid}/image/radio/${encodeURIComponent(pic.id)}`, { method: 'PUT', body: blob, headers: { 'Content-Type': blob.type } });
+            toast('Picture saved');
+            setPic(null);
+            setV((x) => x + 1);
+          }}
+        />
       )}
       {share && <ShareDialog kind="radio" refData={{ name: share.name, streamUrl: share.streamUrl, homepageUrl: share.homepageUrl }} title={share.name} pid={pid} onClose={() => setShare(null)} />}
     </>

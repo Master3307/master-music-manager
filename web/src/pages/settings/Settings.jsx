@@ -16,6 +16,7 @@ import { Account, Instances, Plugin, Backup, Logs, System } from './More.jsx';
 import { ThemeStudio } from './Themes.jsx';
 import { useMenus } from '../../components/menus.jsx';
 import { CssEditor } from '../../components/CssEditor.jsx';
+import { useLayout, setLayout, resetLayout, HIDEABLE } from '../../lib/layout.js';
 
 const NAV = [
   ['general', 'General', Cog],
@@ -278,6 +279,7 @@ function Look() {
       <Section title="Your own themes" description="Themes are CSS. Make one, install one from a link or file, and share yours: shared themes update for everyone when you change them.">
         <ThemeStudio appearance={a} setA={setA} mode={mode} />
       </Section>
+      <LayoutSection />
       <Section title="Simple or full">
         <Toggle checked={a.simple} onChange={(v) => setA({ simple: v })} label="Simple player" description="Just listening: hides the library tools, statistics and sharing. Everything is still there when you turn it off." />
       </Section>
@@ -634,3 +636,22 @@ function Privacy() {
 }
 
 export { useMemo, CopyField, CopyIcon, ago, get };
+
+function LayoutSection() {
+  const l = useLayout();
+  const side = [{ value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }];
+  const toggle = (id) => setLayout({ hide: l.hide.includes(id) ? l.hide.filter((x) => x !== id) : [...l.hide, id] });
+  return (
+    <Section title="Layout" description="Where things sit, and what you don’t need to see. Kept on this device.">
+      <Field label="Menu on the"><Segmented value={l.nav} onChange={(v) => setLayout({ nav: v })} options={side} /></Field>
+      <Field label="Player on the"><Segmented value={l.deck} onChange={(v) => setLayout({ deck: v })} options={side} /></Field>
+      <div className="col" style={{ gap: 4 }}>
+        <span className="label">Show</span>
+        {HIDEABLE.map(([id, label]) => (
+          <Toggle key={id} checked={!l.hide.includes(id)} onChange={() => toggle(id)} label={label} />
+        ))}
+      </div>
+      <div><button className="btn" onClick={resetLayout}>Back to the standard layout</button></div>
+    </Section>
+  );
+}

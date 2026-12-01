@@ -420,14 +420,53 @@ export function Segmented({ options, value, onChange }) {
   );
 }
 
-/** Colours a log so errors and commands stand out. */
+/** Tidies a raw tool log (colour codes, progress redraws, wrapped usage dumps), then colours it. */
+function cleanLog(text) {
+  const lines = String(text)
+    .replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')
+    .split('\n')
+    .map((l) => l.split('\r').pop().replace(/\s+$/, ''));
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    // A tool printing its whole help text after a bad option: keep only the actual complaint.
+    if (/^usage: /.test(lines[i])) {
+      let j = i;
+      while (j < lines.length && !/^\S+: error: /.test(lines[j])) j++;
+      if (j < lines.length) {
+        out.push(lines[j]);
+        i = j;
+        continue;
+      }
+    }
+    if (!lines[i] && !out[out.length - 1]) continue; // no runs of blank lines
+    out.push(lines[i]);
+  }
+  return out;
+}
+
+const URL_RE = /(https?:\/\/[^\s<>"')\]]+)/g;
+const linkify = (l) =>
+  l.split(URL_RE).map((part, i) =>
+    i % 2 ? (
+      <a key={i} href={part} target="_blank" rel="noreferrer noopener">
+        {part}
+      </a>
+    ) : (
+      part
+    ),
+  );
+
 function colorize(text) {
-  return text.split('\n').map((l, i) => (
-    <span key={i} className={/^(✗|!|Error|ERROR|failed)/.test(l.trim()) ? 'err' : /^(✓|ok\b|\+ )/.test(l.trim()) ? 'ok' : l.startsWith('$ ') ? 'cmd' : undefined}>
-      {l}
-      {'\n'}
-    </span>
-  ));
+  return cleanLog(text).map((l, i) => {
+    const t = l.trim();
+    const kind = /^(✗|!|Error|ERROR|failed|\S+Error:|\S+: error:)/.test(t) || /Error: /.test(t) ? 'err' : /^(✓|ok\b|\+ )/.test(t) ? 'ok' : /^\$ /.test(t) ? 'cmd' : /^(Source|Trying|Found|Importing|Waiting)\b/.test(t) ? 'note' : undefined;
+    return (
+      <span key={i} className={kind}>
+        {linkify(l)}
+        {'\n'}
+      </span>
+    );
+  });
 }
 
 /** "Details": the full output of a job, collapsed until asked for. */
@@ -451,7 +490,7 @@ export function JobDetails({ jobId, defaultOpen = false, live }) {
       </summary>
       {open && (
         <>
-          <pre className="codeblock" ref={pre}>
+          <pre className="codeblock selectable" ref={pre}>
             {shown ? colorize(shown) : 'No output yet.'}
           </pre>
           <div className="row" style={{ marginTop: 6 }}>

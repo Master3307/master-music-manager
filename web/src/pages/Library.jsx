@@ -8,7 +8,7 @@ import {
 import { useApp } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { get, post, api } from '../lib/api.js';
-import { fmtTime, fmtSize, date, cx, store, plural, debounce } from '../lib/util.js';
+import { fmtTime, fmtSize, date, cx, store, plural } from '../lib/util.js';
 import { Cover, Empty, Menu, MenuItem, MenuSep, Modal, Notice, Spinner, Toggle, useConfirm } from '../components/ui.jsx';
 import { SongMenu, AddToPlaylist, ShareDialog } from '../components/Songs.jsx';
 import { ReplaceAudio } from '../components/ReplaceAudio.jsx';
@@ -17,12 +17,13 @@ import { ImageEditor } from '../components/ImageEditor.jsx';
 import { TransferDialog, RemoveDialog } from '../components/Transfer.jsx';
 import { MergeDialog, FillMissing } from '../components/Fixers.jsx';
 import { Merge, Wand2 } from 'lucide-react';
+import { ArtistLinks, AlbumLink } from '../components/Links.jsx';
 
 export const COLUMNS = {
   num: { label: '#', w: 52, align: 'right', get: (t, i) => i + 1, fixed: true },
   title: { label: 'Title', w: 320, sort: 'title' },
-  artist: { label: 'Artist', w: 200, sort: 'artist' },
-  album: { label: 'Album', w: 220, sort: 'album' },
+  artist: { label: 'Artist', w: 200, sort: 'artist', render: (t) => <ArtistLinks song={{ ...t, artists: t.artistLinks }} /> },
+  album: { label: 'Album', w: 220, sort: 'album', render: (t) => <AlbumLink song={t} /> },
   albumartist: { label: 'Album artist', w: 180, sort: 'albumartist' },
   year: { label: 'Year', w: 70, sort: 'year', align: 'right' },
   track: { label: 'Track', w: 64, sort: 'track', align: 'right' },
@@ -83,8 +84,8 @@ export default function Library() {
   const p = usePlayer();
   const confirm = useConfirm();
   const [params, setParams] = useSearchParams();
-  const [q, setQ] = useState(params.get('q') || '');
-  const [query, setQuery] = useState(params.get('q') || '');
+  // The search box at the top of the app is the filter here: the address holds it.
+  const query = params.get('q') || '';
   const [sort, setSort] = useState(() => store.get('lib.sort', [{ key: 'albumartist' }, { key: 'album' }, { key: 'disc' }, { key: 'track' }]));
   const [cols, setCols] = useState(() => store.get('lib.cols', DEFAULT_COLS));
   const [widths, setWidths] = useState(() => store.get('lib.widths', {}));
@@ -147,7 +148,7 @@ export default function Library() {
   }, [params, rows, setParams]);
 
   // Refresh when jobs that change files finish.
-  const { jobs } = useApp();
+  const { jobs, rev } = useApp();
   const doneCount = Object.values(jobs).filter((j) => j.status === 'done' && ['bulk', 'scan', 'import', 'organize', 'edit', 'transfer', 'duplicates'].includes(j.kind)).length;
   const first = useRef(true);
   useEffect(() => {
@@ -157,23 +158,27 @@ export default function Library() {
     }
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doneCount]);
+  }, [doneCount, rev]);
 
-  const applyQuery = useMemo(
-    () =>
-      debounce((v) => {
-        setQuery(v);
-        setParams((x) => {
-          if (v) x.set('q', v);
-          else x.delete('q');
-          return x;
-        }, { replace: true });
-      }, 250),
-    [setParams],
-  );
+  const applyQuery = (v) =>
+    setParams((x) => {
+      if (v) x.set('q', v);
+      else x.delete('q');
+      return x;
+    }, { replace: true });
+  // "> command" typed in the top search box.
+  const cmdParam = params.get('cmd');
+  useEffect(() => {
+    if (!cmdParam) return;
+    setCmd(cmdParam);
+    setCmdOpen(true);
+    setParams((x) => { x.delete('cmd'); return x; }, { replace: true });
+  }, [cmdParam, setParams]);
 
   const virt = useVirtualizer({ count: rows.length, getScrollElement: () => scroller.current, estimateSize: () => (document.documentElement.dataset.density === 'compact' ? 40 : 52), overscan: 12 });
-  const grid = cols.map((c) => `${widths[c] || COLUMNS[c].w}px`).join(' ');
+  const grid = ['40px', ...cols.map((c) => `${widths[c] || COLUMNS[c].w}px`)].join(' ');
+  const allOn = rows.length > 0 && sel.size === rows.length;
+  const toggleOne = (id) => setSel((x) => { const n = new Set(x); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const selected = useMemo(() => rows.filter((r) => sel.has(r.id)), [rows, sel]);
 
   const toggleSort = (key, e) => {
@@ -250,21 +255,7 @@ export default function Library() {
   return (
     <div className="col" style={{ gap: 12, height: '100%' }}>
       <div className="row wrap" style={{ gap: 8 }}>
-        <div className="searchbar" style={{ maxWidth: 'none' }}>
-          <Search />
-          <input
-            className="input mono"
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-              applyQuery(e.target.value);
-            }}
-            placeholder='Filter: artist:"daft punk" year>2000 -has:cover   (? for help)'
-            aria-label="Filter"
-            spellCheck={false}
-            onKeyDown={(e) => e.key === '?' && !q && (e.preventDefault(), setHelp(true))}
-          />
-        </div>
+        <div className="grow faint" style={{ fontSize: 13 }}>{query ? <>Filtering by <span className="mono">{query}</span> <button className="btn small ghost" onClick={() => applyQuery('')}><X /> Clear</button></> : 'Type in the search box above to filter. Tags work too: artist:"daft punk" year>2000'}</div>
         <button className="btn icon" onClick={() => setHelp(true)} aria-label="How filtering works" title="How filtering works"><HelpCircle /></button>
         <button className={cx('btn', cmdOpen && 'on')} onClick={() => setCmdOpen(!cmdOpen)} title="Command line (>)"><Terminal /> Command</button>
         <button className="btn icon" onClick={(e) => setColMenu({ x: e.currentTarget.getBoundingClientRect().right, y: e.currentTarget.getBoundingClientRect().bottom + 4 })} aria-label="Columns" title="Columns"><Columns3 /></button>
@@ -273,7 +264,7 @@ export default function Library() {
       <div className="chips">
         <button className="chip" style={{ borderColor: 'var(--accent-line)', color: 'var(--accent)' }} onClick={() => setDialog('fill')}><Wand2 /> Fill in missing details</button>
         {QUICK.filter((c) => !c.needsService || caps.service).map((c) => (
-          <button key={c.label} className={cx('chip', query.includes(c.q) && 'active')} onClick={() => { const v = query.includes(c.q) ? query.replace(c.q, '').trim() : `${query} ${c.q}`.trim(); setQ(v); applyQuery(v); }}>
+          <button key={c.label} className={cx('chip', query.includes(c.q) && 'active')} onClick={() => { const v = query.includes(c.q) ? query.replace(c.q, '').trim() : `${query} ${c.q}`.trim(); applyQuery(v); }}>
             <c.icon /> {c.label}
           </button>
         ))}
@@ -298,6 +289,9 @@ export default function Library() {
       <div ref={scroller} className="ttable" style={{ flex: 1, minHeight: 300, overflow: 'auto', margin: '0 -10px', padding: '0 10px' }}>
         <div style={{ minWidth: 'max-content' }}>
           <div className="thead" style={{ gridTemplateColumns: grid }}>
+            <div className="c-check" onClick={(e) => e.stopPropagation()}>
+              <input type="checkbox" className="check" checked={allOn} ref={(el) => el && (el.indeterminate = sel.size > 0 && !allOn)} onChange={() => setSel(allOn ? new Set() : new Set(rows.map((r) => r.id)))} aria-label="Select all songs" />
+            </div>
             {cols.map((c) => {
               const col = COLUMNS[c];
               const s = sort.find((x) => x.key === col.sort);
@@ -344,6 +338,9 @@ export default function Library() {
                     setMenu({ at: { x: e.clientX, y: e.clientY }, list });
                   }}
                 >
+                  <div className="c-check" onClick={(e) => e.stopPropagation()}>
+                    <input type="checkbox" className="check" checked={sel.has(t.id)} onChange={() => { toggleOne(t.id); setAnchor(t.id); }} aria-label={`Select ${t.title || t.filename}`} />
+                  </div>
                   {cols.map((c) => {
                     if (c === 'num')
                       return (
@@ -358,7 +355,7 @@ export default function Library() {
                           <Cover pid={pid} id={t.cover ? `l:${t.id}` : null} size={80} />
                           <span className="tt">
                             <b>{t.title || <span className="faint">{t.filename}</span>}</b>
-                            <small>{t.artist || <span className="faint">Unknown artist</span>}</small>
+                            <small>{t.artist ? <ArtistLinks song={{ ...t, artists: t.artistLinks }} /> : <span className="faint">Unknown artist</span>}</small>
                           </span>
                         </div>
                       );
@@ -366,7 +363,7 @@ export default function Library() {
                     const val = col.get ? col.get(t, v.index) : t[c];
                     return (
                       <div key={c} style={{ textAlign: col.align }} className={col.align === 'right' ? 'tabular' : undefined} title={typeof val === 'string' ? val : undefined}>
-                        {Array.isArray(val) ? val.join(', ') : val}
+                        {col.render ? col.render(t) : Array.isArray(val) ? val.join(', ') : val}
                       </div>
                     );
                   })}

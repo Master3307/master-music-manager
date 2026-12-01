@@ -45,8 +45,36 @@ export function applyAppearance(a) {
   store.set('mode', a.mode);
   // The app's own colour wins over the light/dark defaults in index.html (both tags).
   for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.setAttribute('content', cssVars['--bg'] || '#14131c');
-  setStyle('mmm-theme-css', custom?.css || '');
+  setStyle('mmm-theme-css', feishinCompat(custom?.css || ''));
   setStyle('mmm-global-css', a.globalCss || '');
+}
+
+// Themes written for Feishin use its colour variables and its class names. Map the colours
+// and the parts that exist here (buttons, fields, menus, cards …); the rest is simply unused.
+const FEISHIN_COLORS = ':root{--theme-colors-primary:var(--accent);--theme-colors-foreground:var(--text);--theme-colors-background:var(--bg);--theme-colors-background-alternate:var(--bg-2);--theme-colors-surface:var(--surface);--theme-colors-surface-foreground:var(--text-2);--theme-colors-state-info:#5aa9ff;--theme-colors-state-warning:var(--warn);--theme-colors-state-error:var(--danger);--theme-colors-state-success:var(--ok);--theme-colors-white:#fff;--theme-colors-black:#000;}\n';
+const FEISHIN_CLASSES = [
+  [/\.fs-default-layout-module-layout\b/g, '.app'],
+  [/\.fs-(?:left-sidebar-module-container|collapsed-sidebar-module-sidebar-container)\b/g, '.rail'],
+  [/\.fs-right-sidebar-module-right-sidebar-container\b|\.fs-full-screen-player-queue-module-grid-container\b/g, '.deck'],
+  [/\.fs-(?:modal-module-content|dialog-module-root)\b/g, '.modal'],
+  [/\.fs-(?:context-menu-module-content|dropdown-menu-module-menu-dropdown|popover-module-dropdown|select-module-dropdown)\b/g, '.popover'],
+  [/\.fs-button-module-root\b/g, '.btn'],
+  [/\.fs-(?:text-input|number-input|color-input|multi-select|select)-module-input\b/g, '.input'],
+  [/\.fs-textarea-module-input\b/g, '.textarea'],
+  [/\.fs-(?:item-card|poster-card)-module-image-container\b/g, '.tile .cover'],
+  [/\.fs-(?:item-card|poster-card)-module-image\b|\.fs-image-module-image\b/g, '.cover img'],
+  [/\.fs-play-button-module-play-button\b/g, '.play-fab'],
+  [/\.fs-(?:pill-module-root|multi-select-module-pill)\b/g, '.badge'],
+  [/\.fs-library-header-module-title\b/g, '.page-title'],
+  [/\.fs-item-table-list-column-module-container\b/g, '.trow'],
+  [/\.fs-filter-bar-module-filter-bar\b|\.fs-page-header-module-container\b/g, '.page-head'],
+  [/\.fs-segmented-control-module-root\b/g, '.btn-group'],
+  [/\.mantine-Slider-bar\b/g, '.range'],
+];
+export const isFeishinTheme = (css) => /--theme-colors-|\.fs-[a-z-]+-module-/.test(css || '');
+export function feishinCompat(css) {
+  if (!isFeishinTheme(css)) return css;
+  return FEISHIN_CLASSES.reduce((c, [re, to]) => c.replace(re, to), FEISHIN_COLORS + css);
 }
 
 function setStyle(id, css) {
@@ -75,7 +103,7 @@ body{margin:0;background:var(--bg);color:var(--text);height:100vh;display:grid;g
 .c{width:18px;height:18px;border-radius:4px;background:linear-gradient(135deg,var(--accent),var(--surface-2))}.t{flex:1}.t b{display:block;font-weight:600}.t s{color:var(--text-2);text-decoration:none;font-size:10px}
 .d{background:var(--bg-2);border-left:1px solid var(--line);padding:6px;display:flex;flex-direction:column;gap:5px;align-items:center}.art{width:40px;height:40px;border-radius:7px;background:linear-gradient(135deg,var(--accent),var(--surface))}.p{width:18px;height:18px;border-radius:50%;background:var(--accent)}
 .btn{display:inline-block;padding:3px 8px;border-radius:99px;background:var(--accent);color:var(--accent-ink);font-weight:600;font-size:10px}
-</style><style>${css}</style><style>${globalCss}</style></head><body>
+</style><style>${feishinCompat(css)}</style><style>${globalCss}</style></head><body>
 <div class="r"><i class="a"></i><i></i><i></i><i></i></div>
 <div class="m app"><div class="h">Library</div>
 <div class="row s"><span class="c"></span><span class="t"><b>Selected song</b><s>Artist</s></span></div>

@@ -116,9 +116,9 @@ export default function Smart() {
   const save = async () => {
     setBusy(true);
     try {
-      const res = await post(`p/${pid}/smart`, { name: cur.name, comment: cur.comment, path: cur.path, rules: { ...group, sort: r.sort || undefined, order: r.order || undefined, limit: r.limit ? Number(r.limit) : undefined } });
-      toast(`Saved as ${res.path}. ${caps.service ? 'The server picks it up with its next scan (asked for one).' : ''}`);
-      setCur({ ...cur, path: res.path });
+      const res = await post(`p/${pid}/smart`, { name: cur.name, comment: cur.comment, path: cur.path, nativeId: cur.nativeId, rules: { ...group, sort: r.sort || undefined, order: r.order || undefined, limit: r.limit ? Number(r.limit) : undefined } });
+      toast(res.nativeId ? 'Saved in Navidrome' : `Saved as ${res.path}. ${caps.service ? 'The server picks it up with its next scan (asked for one).' : ''}`);
+      setCur({ ...cur, path: res.path || null });
       list.reload();
     } catch (e) {
       fail(e);
@@ -181,11 +181,11 @@ export default function Smart() {
           <b style={{ marginTop: 14 }}>In your library</b>
           {list.loading && <Spinner />}
           {(list.data || []).map((s) => (
-            <div key={s.path} className="row panel" style={{ padding: '8px 10px' }}>
-              <button className="grow menu-item" style={{ padding: 4 }} onClick={() => setCur({ name: s.rules?.name || s.path.split('/').pop().replace(/\.nsp$/, ''), comment: s.rules?.comment || '', path: s.path, rules: { all: s.rules?.all, any: s.rules?.any, sort: s.rules?.sort, order: s.rules?.order, limit: s.rules?.limit || '' } })}>
-                <span className="ellipsis">{s.rules?.name || s.path}</span>
+            <div key={s.path || s.nativeId} className="row panel" style={{ padding: '8px 10px' }}>
+              <button className="grow menu-item" style={{ padding: 4 }} onClick={() => setCur({ name: s.rules?.name || (s.path || '').split('/').pop().replace(/\.nsp$/, ''), comment: s.rules?.comment || '', path: s.path, nativeId: s.nativeId, rules: { all: s.rules?.all, any: s.rules?.any, sort: s.rules?.sort, order: s.rules?.order, limit: s.rules?.limit || '' } })}>
+                <span className="ellipsis">{s.rules?.name || s.path}</span>{s.native && <span className="badge" style={{ marginLeft: 6 }}>in Navidrome</span>}
               </button>
-              <button className="btn icon small ghost" aria-label="Delete" onClick={async () => { if (await confirm({ title: 'Delete this smart playlist?', danger: true, confirm: 'Delete' })) del(`p/${pid}/smart`, { path: s.path }).then(list.reload, fail); }}><Trash2 /></button>
+              <button className="btn icon small ghost" aria-label="Delete" onClick={async () => { if (await confirm({ title: 'Delete this smart playlist?', danger: true, confirm: 'Delete' })) del(`p/${pid}/smart`, s.native ? { nativeId: s.nativeId } : { path: s.path }).then(list.reload, fail); }}><Trash2 /></button>
             </div>
           ))}
           {list.data && !list.data.length && <p className="faint" style={{ fontSize: 13 }}>None yet.</p>}
