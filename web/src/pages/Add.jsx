@@ -284,6 +284,8 @@ export default function Add() {
   );
 }
 
+const SYSTEM_TOOLS = new Set(['ffmpeg', 'fpcalc']); // come from the system's packages
+
 /** The helper programs, whether each is installed, and (for admins) whether a newer version exists. */
 function ToolsSection({ tools, privacy, onJob }) {
   const { fail, jobs, afterJob } = useApp();
@@ -330,12 +332,14 @@ function ToolsSection({ tools, privacy, onJob }) {
                 <span className={cx('dot', t.path ? 'ok' : 'off')} />
                 <div className="grow" style={{ minWidth: 0 }}>
                   <b>{label[name] || name}</b> {u?.outdated && <span className="badge warn">update available</span>}{u && !u.outdated && !u.error && u.installed && <span className="badge ok">up to date</span>}
+                  {t.about && <div className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>{t.about}</div>}
                   <div className="faint ellipsis" style={{ fontSize: 12 }}>
-                    {t.path ? [t.version || 'installed', u?.outdated && `newest is ${u.latest}`, u?.error, t.path].filter(Boolean).join(' · ') : t.install}
-                    {t.path && name === 'ffmpeg' && ' · updated with your system’s packages'}
+                    {t.path ? [t.version || 'installed', u?.system ? (u.system.update ? `your system offers ${u.system.candidate}` : 'newest your system has') : u?.outdated && `newest is ${u.latest}`, u?.upstreamNewer && !u.system?.update && `upstream has ${u.latest}`, u?.error, t.path].filter(Boolean).join(' · ') : t.install}
+                    {t.path && SYSTEM_TOOLS.has(name) && !u?.system && ' · updated with your system’s packages'}
                   </div>
+                  {u?.system?.update && <div className="row" style={{ gap: 8, marginTop: 4 }}><code className="mono" style={{ fontSize: 12 }}>{u.system.command}</code><button className="btn small ghost" onClick={() => navigator.clipboard?.writeText(u.system.command)}>Copy</button></div>}
                 </div>
-                {name !== 'ffmpeg' && (t.path ? u?.outdated : true) && (
+                {(t.path ? u?.outdated && !SYSTEM_TOOLS.has(name) : name !== 'ffmpeg') && (
                   <button className={cx('btn small', u?.outdated && 'primary')} disabled={privacy || busy} onClick={() => run(name, t)}>
                     {busy ? <Spinner size={13} /> : null} {t.path ? 'Update' : 'Install'}
                   </button>

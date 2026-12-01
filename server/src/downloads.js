@@ -66,11 +66,11 @@ export async function tools() {
   const d = settings.get('downloads');
   const [spot, ytdlp, ffmpeg, fpcalc] = await Promise.all([which(d.spotdlBin), which(d.ytdlpBin), which('ffmpeg'), which('fpcalc')]);
   return {
-    spotdl: { path: spot, version: spot ? await version(spot) : null, install: 'pipx install spotdl   (or: python3 -m pip install --user spotdl)' },
-    ytdlp: { path: ytdlp, version: ytdlp ? await version(ytdlp) : null, install: 'Installs the official single-file yt-dlp into the app folder' },
-    ffmpeg: { path: ffmpeg, version: ffmpeg ? (await version('ffmpeg', ['-version'], { first: true }))?.match(/version (\S+)/)?.[1] || 'yes' : null, install: 'sudo apt install ffmpeg' },
-    shazamio: { path: fs.existsSync(path.join(PATHS.data, 'venv-shazam/bin/python')) ? path.join(PATHS.data, 'venv-shazam') : null, version: null, install: 'Unofficial Shazam for recognizing songs (optional, may break)' },
-    fpcalc: { path: fpcalc, version: fpcalc ? (await version('fpcalc', ['-version']))?.match(/\d+(\.\d+)+/)?.[0] || 'yes' : null, install: 'sudo apt install libchromaprint-tools (needed to recognize songs)' },
+    spotdl: { about: 'Downloads songs from Spotify links: it finds them on YouTube and tags them with Spotify’s details.', path: spot, version: spot ? await version(spot) : null, install: 'pipx install spotdl   (or: python3 -m pip install --user spotdl)' },
+    ytdlp: { about: 'Downloads audio and video from YouTube, SoundCloud, Bandcamp and about 1800 other sites. Sites change often, so keep it updated.', path: ytdlp, version: ytdlp ? await version(ytdlp) : null, install: 'Installs the official single-file yt-dlp into the app folder' },
+    ffmpeg: { about: 'Converts, trims, tags and measures audio and video. Almost everything here (importing, the audio editor, covers, playing MIDI) uses it.', path: ffmpeg, version: ffmpeg ? (await version('ffmpeg', ['-version'], { first: true }))?.match(/version (\S+)/)?.[1] || 'yes' : null, install: 'sudo apt install ffmpeg' },
+    shazamio: { about: 'Optional. Recognizes a song by listening to it (an unofficial Shazam client; it can break when Shazam changes).', path: fs.existsSync(path.join(PATHS.data, 'venv-shazam/bin/python')) ? path.join(PATHS.data, 'venv-shazam') : null, version: null, install: 'Unofficial Shazam for recognizing songs (optional, may break)' },
+    fpcalc: { about: 'Chromaprint: makes a sound fingerprint of a song, so it can be recognized (AcoustID) and duplicates found by sound.', path: fpcalc, version: fpcalc ? (await version('fpcalc', ['-version']))?.match(/\d+(\.\d+)+/)?.[0] || 'yes' : null, install: 'sudo apt install libchromaprint-tools (needed to recognize songs)' },
   };
 }
 
@@ -385,6 +385,16 @@ const newer = (a, b) => {
 };
 const fetchJson = async (url) => (await fetch(url, { headers: { Accept: 'application/json', 'User-Agent': 'MasterMusicManager' }, signal: AbortSignal.timeout(12000) })).json();
 let updateCache = null;
+const sh = (cmd, args) => new Promise((r) => execFile(cmd, args, { timeout: 20000 }, (e, out) => r(e ? '' : String(out))));
+/** What the system's package manager has for a package (apt: Debian, Ubuntu, Proxmox), as of its last package-list refresh. */
+async function systemPackage(pkg) {
+  const out = await sh('apt-cache', ['policy', pkg]);
+  const installed = out.match(/Installed:\s*(\S+)/)?.[1];
+  const candidate = out.match(/Candidate:\s*(\S+)/)?.[1];
+  if (!installed || installed === '(none)' || !candidate || candidate === '(none)') return null;
+  return { installed, candidate, update: candidate !== installed, command: `sudo apt install --only-upgrade ${pkg}` };
+}
+const highest = (list) => list.reduce((a, b) => (!a || newer(b, a) ? b : a), null);
 
 /** Installed against latest for the tools this app can update itself. FFmpeg and Chromaprint come from the system's package manager. */
 export async function toolUpdates({ refresh = false } = {}) {
@@ -395,6 +405,19 @@ export async function toolUpdates({ refresh = false } = {}) {
   const checks = {
     ytdlp: { installed: versionOf(t.ytdlp.version), latest: async () => versionOf((await fetchJson('https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest')).tag_name), url: 'https://github.com/yt-dlp/yt-dlp/releases' },
     spotdl: { installed: versionOf(t.spotdl.version), latest: async () => versionOf((await fetchJson('https://pypi.org/pypi/spotdl/json')).info?.version), url: 'https://pypi.org/project/spotdl/' },
+    // These come from the system's packages, so the app can't update them itself: it says what the system offers and what upstream has.
+    ffmpeg: {
+      installed: versionOf(t.ffmpeg.version),
+      latest: async () => highest((await fetchJson('https://api.github.com/repos/FFmpeg/FFmpeg/tags?per_page=100')).map((x) => x.name.match(/^n(\d+\.\d+(?:\.\d+)?)$/)?.[1]).filter(Boolean)),
+      url: 'https://ffmpeg.org/download.html',
+      pkg: 'ffmpeg',
+    },
+    fpcalc: {
+      installed: versionOf(t.fpcalc.version),
+      latest: async () => versionOf((await fetchJson('https://api.github.com/repos/acoustid/chromaprint/releases/latest')).tag_name),
+      url: 'https://github.com/acoustid/chromaprint/releases',
+      pkg: 'libchromaprint-tools',
+    },
     shazamio: {
       installed: fs.existsSync(venvPy) ? versionOf(await new Promise((r) => execFile(venvPy, ['-m', 'pip', 'show', 'shazamio'], { timeout: 20000 }, (e, out) => r(e ? '' : out.match(/Version:\s*(\S+)/)?.[1])))) : null,
       latest: async () => versionOf((await fetchJson('https://pypi.org/pypi/shazamio/json')).info?.version),
@@ -407,7 +430,10 @@ export async function toolUpdates({ refresh = false } = {}) {
       if (!c.installed && !(name === 'shazamio' ? t.shazamio.path : t[name].path)) return; // not installed: nothing to update
       try {
         const latest = await c.latest();
-        out[name] = { installed: c.installed, latest, outdated: Boolean(c.installed && latest && newer(latest, c.installed)), url: c.url };
+        const system = c.pkg ? await systemPackage(c.pkg) : null;
+        // For system packages "outdated" means: your system already offers a newer one (a command away), not just that upstream moved on.
+        const outdated = c.pkg ? Boolean(system?.update) : Boolean(c.installed && latest && newer(latest, c.installed));
+        out[name] = { installed: c.installed, latest, outdated, url: c.url, ...(c.pkg ? { system, upstreamNewer: Boolean(c.installed && latest && newer(latest, c.installed)) } : {}) };
       } catch (e) {
         out[name] = { installed: c.installed, error: 'Couldn’t reach the version server', url: c.url };
       }
