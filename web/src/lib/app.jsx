@@ -321,7 +321,9 @@ export function useJob(id) {
     const tick = async () => {
       if (j && Date.now() - seen.current.at < 2500) return; // live updates are arriving
       try {
-        putJob(await get(`jobs/${id}`, { tail: 1 }));
+        const r = await get(`jobs/${id}`, { tail: 1 });
+        if (r?.id) putJob(r);
+        else setGone(true); // an answer without a job in it: it no longer exists
       } catch (e) {
         if (/404|not found/i.test(e.message)) setGone(true);
       }

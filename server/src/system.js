@@ -294,7 +294,11 @@ export function register(app) {
 
   // ---- jobs ----
   app.get('/api/jobs', requireUser, json((req) => jobs.list({ limit: Math.min(Number(req.query.limit) || 100, 500), kind: req.query.kind })));
-  app.get('/api/jobs/:id', requireUser, json((req) => ({ ...jobs.get(req.params.id), log: jobs.readLog(req.params.id, { tail: Number(req.query.tail) || 400_000 }) })));
+  app.get('/api/jobs/:id', requireUser, json((req) => {
+    const j = jobs.get(req.params.id);
+    if (!j) throw httpError(404, 'That job is gone (finished and cleared, or from before a reset)');
+    return { ...j, log: jobs.readLog(req.params.id, { tail: Number(req.query.tail) || 400_000 }) };
+  }));
   app.get('/api/jobs/:id/log', requireUser, (req, res) => res.type('text/plain').attachment(`job-${req.params.id}.log`).send(jobs.readLog(req.params.id)));
   app.post('/api/jobs/:id/cancel', requireUser, json((req) => ({ ok: jobs.cancel(req.params.id) })));
   // Clearing the activity list: everyone's finished jobs for an admin, only your own for anybody else.
