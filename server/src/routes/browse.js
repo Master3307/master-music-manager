@@ -12,6 +12,7 @@ import * as settings from '../settings.js';
 import * as lib from '../library/index.js';
 import { getProfile, canUse, forProfile, svc, status, features } from '../services/index.js';
 import { requireUser } from '../auth.js';
+import { isOwner, isAdmin, canSee, canEdit, visibilityOf } from '../lib/playlistAccess.js';
 import { httpError, json, str, bool, shuffled } from '../lib/http.js';
 import { sha256, uuid } from '../lib/crypto.js';
 import * as tags from '../library/tags.js';
@@ -33,6 +34,12 @@ function prof(req) {
   return p;
 }
 const hasService = (p) => Boolean(p.url && p.kind !== 'local');
+
+function playlistRow(req) {
+  const pl = db.prepare('SELECT * FROM local_playlists WHERE id = ?').get(req.params.id.slice(3));
+  if (!pl || !canSee(req.user, pl)) throw httpError(404, 'No such playlist'); // a private one is not even said to exist
+  return pl;
+}
 async function serviceUp(p) {
   if (!hasService(p)) return false;
   return (await status(p)).online;
@@ -320,7 +327,7 @@ export function register(app) {
     requireUser,
     json(async (req) => {
       const p = prof(req);
-      const { stations, error } = await loadStations(p);
+      const { stations, error } = await loadStations(p, req.user, { everyone: req.query.all === '1' && isAdmin(req.user) });
       return { stations, error, canSaveOnServer: hasService(p) && p.kind !== 'jellyfin' };
     }),
   );
@@ -344,7 +351,7 @@ export function register(app) {
       if (!settings.online()) throw httpError(403, 'Privacy mode is on: logos are looked up online');
       const p = prof(req);
       const force = bool(req.body.force);
-      const { stations } = await loadStations(p);
+      const { stations } = await loadStations(p, req.user);
       const todo = stations.filter((x) => force || !x.hasPicture);
       if (!todo.length) return { job: null, total: 0 };
       const job = jobs.start(
@@ -402,11 +409,18 @@ export function register(app) {
       if (!str(b.name, 200) || !/^https?:\/\//.test(b.streamUrl || '')) throw httpError(400, 'Give the station a name and a stream address (http…)');
       // What the directory knows about it (format, bit rate, genre) is kept until the station has been heard for real.
       if (b.hint && typeof b.hint === 'object' && !infoFor([str(b.streamUrl, 1000)]).size) saveInfo(str(b.streamUrl, 1000), { format: formatName(str(b.hint.format, 20)), kbps: Math.round(Number(b.hint.kbps)) || null, genre: str(b.hint.genre, 100) || null });
-      if (String(b.id || '').startsWith('lr-') || b.local || !hasService(p) || p.kind === 'jellyfin') {
-        if (b.id) db.prepare('UPDATE local_radios SET name = ?, stream_url = ?, homepage_url = ? WHERE id = ?').run(str(b.name, 200), str(b.streamUrl, 1000), str(b.homepageUrl, 1000) || null, String(b.id).slice(3));
-        else {
+      // Only admins keep stations on the music server or share them; everybody else's are private and their own.
+      const adminOnly = !isAdmin(req.user);
+      if (adminOnly && !req.user?.id) throw httpError(403, 'Log in to keep stations');
+      if (String(b.id || '').startsWith('lr-') || b.local || adminOnly || !hasService(p) || p.kind === 'jellyfin') {
+        if (b.id) {
+          const row = db.prepare('SELECT * FROM local_radios WHERE id = ?').get(String(b.id).slice(3));
+          if (!row || !canSee(req.user, row)) throw httpError(404, 'No such station');
+          if (!canEdit(req.user, row)) throw httpError(403, 'This station is not yours');
+          db.prepare('UPDATE local_radios SET name = ?, stream_url = ?, homepage_url = ?, visibility = ? WHERE id = ?').run(str(b.name, 200), str(b.streamUrl, 1000), str(b.homepageUrl, 1000) || null, adminOnly ? row.visibility : b.visibility ? visibilityOf(b.visibility) : row.visibility, row.id);
+        } else {
           const id = uuid();
-          db.prepare('INSERT INTO local_radios (id, profile_id, name, stream_url, homepage_url, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(id, p.id, str(b.name, 200), str(b.streamUrl, 1000), str(b.homepageUrl, 1000) || null, now());
+          db.prepare('INSERT INTO local_radios (id, profile_id, name, stream_url, homepage_url, created_at, owner_id, visibility) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(id, p.id, str(b.name, 200), str(b.streamUrl, 1000), str(b.homepageUrl, 1000) || null, now(), req.user.id ?? null, adminOnly ? 'private' : b.visibility === 'private' ? 'private' : 'public');
           return { ok: true, id: `lr-${id}` };
         }
         return { ok: true, id: b.id };
@@ -420,7 +434,12 @@ export function register(app) {
     requireUser,
     json(async (req) => {
       const p = prof(req);
-      if (req.params.id.startsWith('lr-')) db.prepare('DELETE FROM local_radios WHERE id = ?').run(req.params.id.slice(3));
+      if (req.params.id.startsWith('lr-')) {
+        const row = db.prepare('SELECT * FROM local_radios WHERE id = ?').get(req.params.id.slice(3));
+        if (!row || !canSee(req.user, row)) throw httpError(404, 'No such station');
+        if (!canEdit(req.user, row)) throw httpError(403, 'This station is not yours');
+        db.prepare('DELETE FROM local_radios WHERE id = ?').run(row.id);
+      } else if (!isAdmin(req.user)) throw httpError(403, 'Only admins change the music server’s stations');
       else await svc(() => forProfile(p).deleteRadio(req.params.id));
       return { ok: true };
     }),
@@ -520,7 +539,7 @@ export function register(app) {
     requireUser,
     json(async (req) => {
       const p = prof(req);
-      const local = localPlaylists(p);
+      const local = localPlaylists(p, req.user, { all: req.query.all === '1' && isAdmin(req.user) });
       if (!hasService(p)) return local;
       try {
         const remote = await forProfile(p).playlists();
@@ -531,7 +550,9 @@ export function register(app) {
             smart = new Map((native || []).filter((x) => x.rules).map((x) => [x.id, { rules: x.rules, path: x.path, sync: x.sync }]));
           } catch {}
         }
-        return [...remote.map((x) => ({ ...x, smart: smart.get(x.id) || null })), ...local];
+        // A music server login shared by everybody here would show everybody's playlists: only the public ones (and the admin's own view) get through.
+        const shared = !p.owner_id && req.user?.role !== 'admin';
+        return [...remote.filter((x) => !shared || x.public).map((x) => ({ ...x, smart: smart.get(x.id) || null })), ...local];
       } catch (e) {
         if (e.offline) return local.length ? local : Promise.reject(httpError(503, e.message, { offline: true }));
         throw e;
@@ -544,10 +565,9 @@ export function register(app) {
     json(async (req) => {
       const p = prof(req);
       if (req.params.id.startsWith('lp:')) {
-        const pl = db.prepare('SELECT * FROM local_playlists WHERE id = ?').get(req.params.id.slice(3));
-        if (!pl) throw httpError(404, 'No such playlist');
+        const pl = playlistRow(req);
         const songs = JSON.parse(pl.track_ids).map((id) => lib.byId(p.id, id)).filter(Boolean).map(localSong);
-        return { id: req.params.id, name: pl.name, comment: pl.comment, songs, songCount: songs.length, duration: songs.reduce((a, s) => a + (s.duration || 0), 0), local: true };
+        return { id: req.params.id, name: pl.name, comment: pl.comment, visibility: pl.visibility, mine: isOwner(req.user, pl), editable: canEdit(req.user, pl), songs, songCount: songs.length, duration: songs.reduce((a, s) => a + (s.duration || 0), 0), local: true };
       }
       return svc(() => forProfile(p).playlist(req.params.id)).then((pl) => withLocal(p, pl));
     }),
@@ -561,7 +581,7 @@ export function register(app) {
       const ids = req.body.songIds || [];
       if (!hasService(p) || req.body.local || (req.user.role !== 'admin' && !p.owner_id)) {
         const id = uuid();
-        db.prepare('INSERT INTO local_playlists (id, profile_id, name, comment, track_ids, owner_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(id, p.id, name, str(req.body.comment, 2000), JSON.stringify(ids.map((x) => Number(String(x).replace(/^l:/, '')))), req.user.id, now(), now());
+        db.prepare('INSERT INTO local_playlists (id, profile_id, name, comment, track_ids, owner_id, created_at, updated_at, visibility) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(id, p.id, name, str(req.body.comment, 2000), JSON.stringify(ids.map((x) => Number(String(x).replace(/^l:/, '')))), req.user.id, now(), now(), visibilityOf(req.body.visibility));
         return { id: `lp:${id}`, name };
       }
       const remoteIds = toRemote(p, ids);
@@ -575,13 +595,13 @@ export function register(app) {
       const p = prof(req);
       const b = req.body;
       if (req.params.id.startsWith('lp:')) {
-        const pl = db.prepare('SELECT * FROM local_playlists WHERE id = ?').get(req.params.id.slice(3));
-        if (!pl) throw httpError(404, 'No such playlist');
+        const pl = playlistRow(req);
+        if (!canEdit(req.user, pl)) throw httpError(403, 'This playlist is not yours');
         let ids = JSON.parse(pl.track_ids);
         if (b.songIds) ids = b.songIds.map((x) => Number(String(x).replace(/^l:/, '')));
         if (b.add) ids.push(...b.add.map((x) => Number(String(x).replace(/^l:/, ''))));
         if (b.removeIndexes) ids = ids.filter((_, i) => !b.removeIndexes.includes(i));
-        db.prepare('UPDATE local_playlists SET name = COALESCE(?, name), comment = COALESCE(?, comment), track_ids = ?, updated_at = ? WHERE id = ?').run(b.name ?? null, b.comment ?? null, JSON.stringify(ids), now(), pl.id);
+        db.prepare('UPDATE local_playlists SET name = COALESCE(?, name), comment = COALESCE(?, comment), visibility = COALESCE(?, visibility), track_ids = ?, updated_at = ? WHERE id = ?').run(b.name ?? null, b.comment ?? null, b.visibility ? visibilityOf(b.visibility) : null, JSON.stringify(ids), now(), pl.id);
         return { ok: true };
       }
       const s = forProfile(p);
@@ -598,12 +618,30 @@ export function register(app) {
     json(async (req) => {
       const p = prof(req);
       if (req.params.id.startsWith('lp:')) {
-        db.prepare('DELETE FROM local_playlists WHERE id = ?').run(req.params.id.slice(3));
+        const pl = playlistRow(req);
+        if (!canEdit(req.user, pl)) throw httpError(403, 'This playlist is not yours');
+        db.prepare('DELETE FROM local_playlists WHERE id = ?').run(pl.id);
+        db.prepare('DELETE FROM playlist_follows WHERE playlist_id = ?').run(pl.id);
         return { ok: true };
       }
       return svc(() => forProfile(p).deletePlaylist(req.params.id).then(() => ({ ok: true })));
     }),
   );
+
+  // Save a public playlist to your own library (and take it out again). The playlist itself stays where it is.
+  app.post('/api/p/:pid/playlists/:id/follow', requireUser, json((req) => {
+    prof(req);
+    if (!req.user?.id) throw httpError(403, 'Log in to save playlists to your library');
+    const pl = playlistRow(req);
+    if (pl.visibility !== 'public') throw httpError(403, 'Only public playlists can be saved');
+    if (!isOwner(req.user, pl)) db.prepare('INSERT OR IGNORE INTO playlist_follows (user_id, playlist_id, created_at) VALUES (?, ?, ?)').run(req.user.id, pl.id, now());
+    return { ok: true };
+  }));
+  app.delete('/api/p/:pid/playlists/:id/follow', requireUser, json((req) => {
+    prof(req);
+    db.prepare('DELETE FROM playlist_follows WHERE user_id = ? AND playlist_id = ?').run(req.user?.id ?? '', req.params.id.slice(3));
+    return { ok: true };
+  }));
 
   // ---- smart playlists (Navidrome .nsp files) ----
   app.get('/api/smart/fields', requireUser, json(() => SMART_FIELDS));
@@ -816,9 +854,12 @@ export function register(app) {
 
 
 /** Every station of a library (the server's, then those kept here) and whether it has a picture. */
-async function loadStations(p) {
+async function loadStations(p, user, { everyone = false } = {}) {
   const hasOwn = (id) => Boolean(customFileFor(p, 'radio', id).find());
-  const local = db.prepare('SELECT * FROM local_radios WHERE profile_id = ? OR profile_id IS NULL ORDER BY name').all(p.id).map((r) => ({ id: `lr-${r.id}`, name: r.name, streamUrl: r.stream_url, homepageUrl: r.homepage_url, local: true }));
+  // Public stations are everybody's; a private one is its owner's (an admin can look at everybody's on purpose).
+  const local = db.prepare('SELECT r.*, u.display_name AS owner_name, u.username AS owner_username FROM local_radios r LEFT JOIN users u ON u.id = r.owner_id WHERE r.profile_id = ? OR r.profile_id IS NULL ORDER BY r.name').all(p.id)
+    .filter((r) => canSee(user, r) && (everyone || r.visibility !== 'private' || isOwner(user, r) || (isAdmin(user) && !r.owner_id)))
+    .map((r) => ({ id: `lr-${r.id}`, name: r.name, streamUrl: r.stream_url, homepageUrl: r.homepage_url, local: true, visibility: r.visibility, section: isOwner(user, r) || (!r.owner_id && isAdmin(user)) ? 'mine' : r.visibility === 'public' ? 'public' : 'other', owner: isOwner(user, r) ? null : r.owner_name || r.owner_username || null, editable: canEdit(user, r) }));
   let remote = [];
   let error = null;
   if (hasService(p) && p.kind !== 'jellyfin') {
@@ -878,14 +919,18 @@ function setAnn(p, req, track, patch) {
 }
 const isLocalId = (id) => String(id).startsWith('l:') || /^\d+$/.test(String(id));
 
-function localPlaylists(p) {
+/** The local playlists this person may see. `section`: mine · saved (public ones from others they added) · public (others', to discover) · other (an admin looking at everybody's). */
+function localPlaylists(p, user, { all = false } = {}) {
   return db
-    .prepare('SELECT * FROM local_playlists WHERE profile_id = ? ORDER BY name')
-    .all(p.id)
+    .prepare('SELECT pl.*, u.display_name AS owner_name, u.username AS owner_username, (f.user_id IS NOT NULL) AS saved FROM local_playlists pl LEFT JOIN users u ON u.id = pl.owner_id LEFT JOIN playlist_follows f ON f.playlist_id = pl.id AND f.user_id = ? WHERE pl.profile_id = ? ORDER BY pl.name')
+    .all(user?.id ?? '', p.id)
+    .filter((x) => canSee(user, x) && (all || x.visibility === 'public' || isOwner(user, x) || (isAdmin(user) && !x.owner_id)))
     .map((x) => {
       const ids = JSON.parse(x.track_ids);
       const first = ids.map((id) => lib.byId(p.id, id)).find((t) => t?.cover);
-      return { id: `lp:${x.id}`, name: x.name, comment: x.comment, songCount: ids.length, coverArt: first ? `l:${first.id}` : null, local: true, changed: x.updated_at };
+      const mine = isOwner(user, x) || (!x.owner_id && isAdmin(user));
+      const section = mine ? 'mine' : x.saved && x.visibility === 'public' ? 'saved' : x.visibility === 'public' ? 'public' : 'other';
+      return { id: `lp:${x.id}`, name: x.name, comment: x.comment, songCount: ids.length, coverArt: first ? `l:${first.id}` : null, local: true, changed: x.updated_at, visibility: x.visibility, section, owner: mine ? null : x.owner_name || x.owner_username || null, editable: canEdit(user, x) };
     });
 }
 

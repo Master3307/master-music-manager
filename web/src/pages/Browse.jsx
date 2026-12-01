@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorPage, codeOf } from '../components/ErrorPage.jsx';
-import { Shuffle, Share2, Pencil, Folder, Radio as RadioIcon, Plus, Trash2, Heart, Play, ExternalLink, Disc3, Music2, Copy, Search, Wand2, History } from 'lucide-react';
+import { Shuffle, Share2, Pencil, Folder, Radio as RadioIcon, Plus, Trash2, Heart, Play, ExternalLink, Disc3, Music2, Copy, Search, Wand2, History, Lock } from 'lucide-react';
 import { useCanonicalPath } from '../lib/useLinks.js';
 import { useApp, useLoad } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
@@ -9,7 +9,7 @@ import { get, post, del, api } from '../lib/api.js';
 import { ImageEditor } from '../components/ImageEditor.jsx';
 import { coverUrl, fmtLong, plural, cx, isEnter, shuffled } from '../lib/util.js';
 import { StationType } from '../components/StationType.jsx';
-import { Cover, Empty, Notice, Spinner, Stars, Modal, Field, Tabs, useConfirm, Loading } from '../components/ui.jsx';
+import { Cover, Empty, Notice, Spinner, Stars, Modal, Field, Tabs, useConfirm, Loading, HeroBg } from '../components/ui.jsx';
 import { SongList, PlayAll, ShareDialog } from '../components/Songs.jsx';
 import { ExternalLinks } from './Artist.jsx';
 import { ArtistLinks } from '../components/Links.jsx';
@@ -106,7 +106,7 @@ export function Album() {
   return (
     <>
       <header className="hero">
-        <div className="hero-bg" style={{ backgroundImage: a.coverArt ? `url(${coverUrl(pid, a.coverArt, 300)})` : undefined }} />
+        <HeroBg src={a.coverArt ? coverUrl(pid, a.coverArt, 300) : null} />
         <Cover pid={pid} id={a.coverArt} size={600} />
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="kind">{a.releaseTypes?.[0] || (songs.length < 4 ? 'Single' : 'Album')}</div>
@@ -298,12 +298,16 @@ export function Favorites() {
 }
 
 export function Radio() {
-  const { pid, fail, toast, afterJob, has } = useApp();
+  const { pid, fail, toast, afterJob, has, me, isAdmin } = useApp();
   const menus = useMenus();
   const p = usePlayer();
   const confirm = useConfirm();
-  const { data: raw, loading, error, reload } = useLoad(() => get(`p/${pid}/radios`), [pid]);
-  const data = raw?.stations;
+  const [everyone, setEveryone] = useState(false); // an admin can look at every account's private stations
+  const canAdd = Boolean(me?.perms?.includes('personal')); // a visitor can listen, but keeps no stations
+  const { data: raw, loading, error, reload } = useLoad(() => get(`p/${pid}/radios`, everyone ? { all: 1 } : undefined), [pid, everyone]);
+  const all = raw?.stations;
+  const data = all?.filter((r) => r.section !== 'other');
+  const others = (all || []).filter((r) => r.section === 'other');
   const [edit, setEdit] = useState(null);
   const { caps, profiles } = useApp();
   const copyFrom = async (direction) => {
@@ -403,8 +407,8 @@ export function Radio() {
         })()}
         {has('radio-directory') && <Link className="btn" to="/radio/browse"><Search /> Browse stations</Link>}
         {has('radio-capture') && <Link className="btn" to="/radio/history"><History /> What was played</Link>}
-        <button className="btn" onClick={() => setImp({ url: '', text: '' })}>From a playlist</button>
-        <button className="btn primary" onClick={() => setEdit({ name: '', streamUrl: '', homepageUrl: '' })}><Plus /> Add a station</button>
+        {isAdmin && <button className="btn" onClick={() => setImp({ url: '', text: '' })}>From a playlist</button>}
+        {canAdd && <button className="btn primary" onClick={() => setEdit({ name: '', streamUrl: '', homepageUrl: '', visibility: isAdmin ? 'public' : 'private' })}><Plus /> Add a station</button>}
       </div>
       {error && <Notice kind="danger">{error.message}</Notice>}
       {raw?.error && <Notice kind="warn">The server’s stations can’t be loaded: {raw.error}</Notice>}
@@ -419,12 +423,12 @@ export function Radio() {
             onContextMenu={(e) =>
               menus.custom(e, r.name, [
                 { label: 'Play', icon: Play, onClick: () => p.playList([stationSong(r)], 0, pid) },
-                { label: 'Edit…', icon: Pencil, onClick: () => setEdit(r) },
+                r.editable !== false && { label: 'Edit…', icon: Pencil, onClick: () => setEdit(r) },
                 has('shares') && { label: 'Share…', icon: Share2, onClick: () => setShare(r) },
                 r.homepageUrl && { label: 'Open the website', icon: ExternalLink, onClick: () => window.open(r.homepageUrl, '_blank', 'noopener') },
                 { label: 'Copy the stream address', icon: Copy, onClick: () => navigator.clipboard.writeText(r.streamUrl).then(() => toast('Copied')) },
-                'sep',
-                { label: 'Remove', icon: Trash2, danger: true, onClick: async () => { if (await confirm({ title: `Remove ${r.name}?`, danger: true, confirm: 'Remove' })) del(`p/${pid}/radios/${r.id}`).then(reload, fail); } },
+                r.editable !== false && 'sep',
+                r.editable !== false && { label: 'Remove', icon: Trash2, danger: true, onClick: async () => { if (await confirm({ title: `Remove ${r.name}?`, danger: true, confirm: 'Remove' })) del(`p/${pid}/radios/${r.id}`).then(reload, fail); } },
               ])
             }
           >
@@ -433,17 +437,23 @@ export function Radio() {
               <span className="over"><Play fill="currentColor" /></span>
             </button>
             <div className="grow" style={{ minWidth: 0 }}>
-              <b>{r.name}</b> {r.local && <span className="badge">in this app</span>} <StationType info={playing === r.streamUrl && p.current?.radioInfo?.format ? p.current.radioInfo : r.info} />
+              <b>{r.name}</b> {r.local && <span className="badge">{r.visibility === 'private' ? <><Lock size={11} /> only you</> : r.owner ? `by ${r.owner}` : 'in this app'}</span>} <StationType info={playing === r.streamUrl && p.current?.radioInfo?.format ? p.current.radioInfo : r.info} />
               {playing === r.streamUrl ? <div className="ellipsis" style={{ fontSize: 13, color: 'var(--accent)' }}>{p.playing ? 'Playing' : 'Paused'}{p.current?.radioInfo?.title ? `: ${p.current.radioInfo.title}` : ''}</div> : <div className="faint mono ellipsis" style={{ fontSize: 12 }}>{r.streamUrl}</div>}
             </div>
             {r.homepageUrl && <a className="btn icon ghost" href={r.homepageUrl} target="_blank" rel="noopener noreferrer" aria-label="Website"><ExternalLink /></a>}
             {playing === r.streamUrl && has('radio-capture') && <button className="btn small" onClick={() => window.dispatchEvent(new CustomEvent('mmm:capture'))} title="Keep a song from this station"><Disc3 /> Capture</button>}
             {has('shares') && <button className="btn icon ghost" onClick={() => setShare(r)} aria-label="Share"><Share2 /></button>}
-            <button className="btn icon ghost" onClick={() => setEdit(r)} aria-label="Edit" title="Edit, change the picture"><Pencil /></button>
-            <button className="btn icon ghost danger" onClick={async () => { if (await confirm({ title: `Remove ${r.name}?`, danger: true, confirm: 'Remove' })) del(`p/${pid}/radios/${r.id}`).then(reload, fail); }} aria-label="Remove"><Trash2 /></button>
+            {r.editable !== false && <button className="btn icon ghost" onClick={() => setEdit(r)} aria-label="Edit" title="Edit, change the picture"><Pencil /></button>}
+            {r.editable !== false && <button className="btn icon ghost danger" onClick={async () => { if (await confirm({ title: `Remove ${r.name}?`, danger: true, confirm: 'Remove' })) del(`p/${pid}/radios/${r.id}`).then(reload, fail); }} aria-label="Remove"><Trash2 /></button>}
           </div>
         ))}
       </div>
+      {isAdmin && (
+        <section className="section">
+          <button className="btn small ghost" onClick={() => setEveryone((v) => !v)} aria-expanded={everyone}>{everyone ? 'Hide' : 'Show'} every account’s private stations</button>
+          {everyone && <div className="group" style={{ marginTop: 10 }}>{others.map((r) => <div key={r.id} className="row" style={{ padding: '10px 16px' }}><div className="grow"><b>{r.name}</b> <span className="badge"><Lock size={11} /> {r.owner || 'someone'}</span><div className="faint mono ellipsis" style={{ fontSize: 12 }}>{r.streamUrl}</div></div></div>)}{!others.length && <p className="faint" style={{ padding: '10px 16px', margin: 0 }}>Nobody else has a private station.</p>}</div>}
+        </section>
+      )}
       {edit && (
         <Modal
           title={edit.id ? 'Edit station' : 'Add a station'}
@@ -467,6 +477,7 @@ export function Radio() {
                 {logoNote && <small className="faint">{logoNote}</small>}
               </div>}
               <Field label="Stream address"><input className="input mono" value={edit.streamUrl} onChange={(e) => setEdit({ ...edit, streamUrl: e.target.value })} placeholder="https://…/stream.mp3" /></Field>
+              {edit.local !== false && (isAdmin ? <div className="field"><span className="label">Who can see it</span><Segmented value={edit.visibility || 'public'} onChange={(v) => setEdit({ ...edit, visibility: v })} options={[{ value: 'private', label: 'Only me' }, { value: 'public', label: 'Everybody' }]} /></div> : <p className="faint" style={{ margin: 0, fontSize: 12.5 }}>Stations you add are private: only you can see them.</p>)}
               <Field label="Website (optional)"><input className="input mono" value={edit.homepageUrl || ''} onChange={(e) => setEdit({ ...edit, homepageUrl: e.target.value })} /></Field>
             </div>
           </div>

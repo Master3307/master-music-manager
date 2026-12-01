@@ -10,6 +10,7 @@ import * as settings from './settings.js';
 import * as lib from './library/index.js';
 import { getProfile, canUse, forProfile, visibleProfiles } from './services/index.js';
 import { requireUser } from './auth.js';
+import { canSee } from './lib/playlistAccess.js';
 import { httpError, json, str, bool, limiter } from './lib/http.js';
 import { shortId, hashPassword, verifyPassword, sha256, safeEqual } from './lib/crypto.js';
 import * as tags from './library/tags.js';
@@ -144,7 +145,7 @@ function out(s, req) {
 }
 
 /** Resolve what is shared into a fixed list of items (a snapshot, like Navidrome). */
-async function resolve(p, kind, refIn) {
+async function resolve(p, kind, refIn, user) {
   if (kind === 'theme') {
     const t = (settings.get('appearance').customThemes || []).find((x) => x.id === refIn.themeId);
     if (!t) throw httpError(404, 'No such theme');
@@ -188,6 +189,7 @@ async function resolve(p, kind, refIn) {
   } else if (kind === 'playlist') {
     if (String(refIn.id).startsWith('lp:')) {
       const pl = db.prepare('SELECT * FROM local_playlists WHERE id = ?').get(refIn.id.slice(3));
+      if (!pl || (user && !canSee(user, pl))) throw httpError(404, 'No such playlist');
       JSON.parse(pl.track_ids).map((id) => lib.byId(p.id, id)).filter(Boolean).forEach(pushLocal);
       title = title || pl.name;
     } else {
@@ -241,7 +243,7 @@ export function register(app) {
       const p = getProfile(req.body.profileId);
       if (!canUse(req.user, p)) throw httpError(403, 'Not yours');
       const kind = str(req.body.kind, 20);
-      const snap = await resolve(p, kind, req.body.ref || {});
+      const snap = await resolve(p, kind, req.body.ref || {}, req.user);
       const d = settings.get('shares');
       const visibility = ['public', 'key', 'private'].includes(req.body.visibility) ? req.body.visibility : d.defaultVisibility;
       let keyHash = null;

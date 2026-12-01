@@ -155,6 +155,10 @@ CREATE TABLE IF NOT EXISTS scrobbles (
 );
 CREATE INDEX IF NOT EXISTS scrobbles_ts ON scrobbles(ts);
 
+CREATE TABLE IF NOT EXISTS playlist_follows ( -- a public playlist somebody saved to their own library (Spotify-style: the playlist itself is not copied)
+  user_id TEXT NOT NULL, playlist_id TEXT NOT NULL, created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, playlist_id)
+);
 CREATE TABLE IF NOT EXISTS local_playlists (
   id TEXT PRIMARY KEY,
   profile_id TEXT,
@@ -225,6 +229,7 @@ for (const [table, col, def] of [
   ['users', 'perms', "TEXT NOT NULL DEFAULT '[]'"],
   ['scrobbles', 'user_id', 'TEXT'], // whose listen it is (the app account, not the music server's login)
   ['users', 'custom_avatar', 'TEXT'], // own picture, a small WebP data URL (so backups carry it)
+  ['local_playlists', 'visibility', "TEXT NOT NULL DEFAULT 'public'"], // 'public': everybody who may use the library sees it; 'private': only its owner. (Playlists from before were public.)
 ]) {
   if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
 }
@@ -261,6 +266,14 @@ CREATE TABLE IF NOT EXISTS local_radios (
   created_at INTEGER NOT NULL
 );
 `);
+
+// Added later than the tables above, so they come after the last CREATE TABLE (a new database has no local_radios before this point).
+for (const [table, col, def] of [
+  ['local_radios', 'owner_id', 'TEXT'], // who added the station (null: from before accounts, or by the system)
+  ['local_radios', 'visibility', "TEXT NOT NULL DEFAULT 'public'"], // like playlists: 'private' is only the owner's; stations from before were public
+]) {
+  if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+}
 
 export const now = () => Date.now();
 

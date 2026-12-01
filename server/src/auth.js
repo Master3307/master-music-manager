@@ -86,6 +86,7 @@ const RULES = [
   [/^GET$/, /^\/api\/p\/[^/]+\//, L],
   [/^POST$/, /^\/api\/p\/[^/]+\/(star|rate|scrobble|queue)$/, 'personal'],
   [/^(POST|PATCH|DELETE)$/, /^\/api\/p\/[^/]+\/playlists/, 'personal'],
+  [/^(POST|DELETE)$/, /^\/api\/p\/[^/]+\/radios(\/(?!logo|logos|import|copy|capture)[^/]+)?$/, 'personal'], // own stations (private ones); a visitor has no 'personal' and cannot add any. The rest of the station tools stay admin-only.
   [/^(PUT|DELETE)$/, /^\/api\/p\/[^/]+\/image\/playlist\//, 'personal'],
   [/^POST$/, /^\/api\/p\/[^/]+\/smart\/preview$/, L],
   [/^GET$/, /^\/api\/shares$/, 'personal'],

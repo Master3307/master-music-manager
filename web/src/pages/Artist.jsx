@@ -7,7 +7,7 @@ import { useApp, useLoad } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { get, post, put, api } from '../lib/api.js';
 import { coverUrl, plural, cx, shuffled } from '../lib/util.js';
-import { Cover, Notice, Stars, Modal, Field, Empty, Loading } from '../components/ui.jsx';
+import { Cover, Notice, Stars, Modal, Field, Empty, Loading, HeroBg } from '../components/ui.jsx';
 import { SongList, ShareDialog } from '../components/Songs.jsx';
 import { ImageEditor } from '../components/ImageEditor.jsx';
 import { AlbumTile } from './Home.jsx';
@@ -104,7 +104,7 @@ export default function Artist() {
   return (
     <>
       <header className="hero">
-        <div className="hero-bg" style={{ backgroundImage: `url(${picture})` }} />
+        <HeroBg src={picture} />
         <div style={{ position: 'relative' }}>
           <Cover src={picture} round style={{ width: 220 }} />
           <button className="btn icon small" style={{ position: 'absolute', right: 10, bottom: 10 }} onClick={() => setImg(true)} aria-label="Change the picture" title="Change the picture (GIFs stay animated)">

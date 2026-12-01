@@ -7,7 +7,7 @@ import { useApp, useLoad } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { get, post, patch, del, api } from '../lib/api.js';
 import { fmtLong, plural, ago, isEnter, shuffled } from '../lib/util.js';
-import { Cover, Empty, Notice, Modal, Field, Toggle, Segmented, useConfirm, Loading } from '../components/ui.jsx';
+import { Cover, Empty, Notice, Modal, Field, Toggle, Segmented, useConfirm, Loading, HeroBg } from '../components/ui.jsx';
 import { SongList, PlayAll, ShareDialog } from '../components/Songs.jsx';
 import { ImageEditor } from '../components/ImageEditor.jsx';
 import { SmartEditor } from './Smart.jsx';
@@ -17,15 +17,17 @@ import { useMenus } from '../components/menus.jsx';
 export const playlistCover = (pid, pl, v = 0) => `/api/p/${pid}/image/playlist/${encodeURIComponent(pl.id)}?cover=${encodeURIComponent(pl.coverArt || '')}&v=${v}`;
 
 export function Playlists() {
-  const { pid, caps, fail, toast } = useApp();
+  const { pid, caps, fail, toast, isAdmin, me } = useApp();
   const menus = useMenus();
   const nav = useNavigate();
-  const { data, loading, error, reload } = useLoad(() => get(`p/${pid}/playlists`), [pid]);
+  const [everyone, setEveryone] = useState(false); // an admin can look at every account's playlists
+  const { data, loading, error, reload } = useLoad(() => get(`p/${pid}/playlists`, everyone ? { all: 1 } : undefined), [pid, everyone]);
+  const canSave = Boolean(me?.user);
   const [create, setCreate] = useState(null);
   const [smartEdit, setSmartEdit] = useState(null);
   const make = async () => {
     try {
-      const pl = await post(`p/${pid}/playlists`, { name: create.name, local: create.local });
+      const pl = await post(`p/${pid}/playlists`, { name: create.name, local: create.local, visibility: create.visibility });
       toast('Playlist made');
       setCreate(null);
       nav(`/playlist/${encodeURIComponent(pl.id)}`);
@@ -33,7 +35,11 @@ export function Playlists() {
       fail(e);
     }
   };
-  const normal = (data || []).filter((p) => !p.smart);
+  const own = (data || []).filter((p) => !p.smart && (!p.section || p.section === 'mine' || p.section === 'saved'));
+  const discover = (data || []).filter((p) => !p.smart && p.section === 'public');
+  const others = (data || []).filter((p) => !p.smart && p.section === 'other');
+  const normal = own;
+  const save = async (pl, on) => { try { await (on ? post : del)(`p/${pid}/playlists/${encodeURIComponent(pl.id)}/follow`); toast(on ? 'Added to your library' : 'Removed from your library'); reload(); } catch (e) { fail(e); } };
   const [view, setView] = useState(() => localStorage.getItem('mmm.plView') || 'grid');
   const setV = (v) => { setView(v); localStorage.setItem('mmm.plView', v); };
   const smart = (data || []).filter((p) => p.smart);
@@ -46,7 +52,7 @@ export function Playlists() {
         </div>
         {caps.smart && <button className="btn" onClick={() => setSmartEdit({})}><Wand2 /> Smart playlist</button>}
         <Segmented value={view} onChange={setV} options={[{ value: 'grid', label: 'Covers' }, { value: 'list', label: 'List' }]} />
-        <button className="btn primary" onClick={() => setCreate({ name: '', local: !caps.service })}><Plus /> New playlist</button>
+        <button className="btn primary" onClick={() => setCreate({ name: '', local: !caps.service, visibility: 'private' })}><Plus /> New playlist</button>
       </div>
       {caps.offline && <Notice kind="warn">The server is offline; only playlists kept in Master Music Manager show.</Notice>}
       {loading && !data && <Loading kind="grid" rows={6} />}
@@ -69,10 +75,44 @@ export function Playlists() {
           <Link key={pl.id} className="tile" to={`/playlist/${encodeURIComponent(pl.id)}`} onContextMenu={(e) => menus.playlist(e, pl, { onChanged: reload })}>
             <Cover src={playlistCover(pid, pl)} icon={ListMusic} />
             <span className="t ellipsis">{pl.name}</span>
-            <span className="s">{plural(pl.songCount || 0, 'song')}{pl.local ? ' · in this app' : pl.owner ? ` · ${pl.owner}` : ''}</span>
+            <span className="s">{pl.local && pl.visibility && (pl.visibility === 'public' ? <Globe size={11} aria-label="Public" /> : <Lock size={11} aria-label="Private" />)} {plural(pl.songCount || 0, 'song')}{pl.section === 'saved' ? ` · from ${pl.owner || 'someone'}` : pl.local ? ' · in this app' : pl.owner ? ` · ${pl.owner}` : ''}</span>
           </Link>
         ))}
       </div>}
+      {view === 'grid' && (discover.length > 0 || (isAdmin && everyone)) && (
+        <section className="section">
+          <div className="section-head"><h2>Public playlists</h2><small className="faint">From other people. Add one to keep it in your library.</small></div>
+          <div className="grid">
+            {discover.map((pl) => (
+              <div key={pl.id} className="tile" style={{ position: 'relative' }}>
+                <Link to={`/playlist/${encodeURIComponent(pl.id)}`} style={{ display: 'contents' }}>
+                  <Cover src={playlistCover(pid, pl)} icon={ListMusic} />
+                  <span className="t ellipsis">{pl.name}</span>
+                  <span className="s"><Globe size={11} /> {plural(pl.songCount || 0, 'song')}{pl.owner ? ` · ${pl.owner}` : ''}</span>
+                </Link>
+                {canSave && <button className="btn small" style={{ marginTop: 6 }} onClick={() => save(pl, true)}><Plus /> Add to library</button>}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+      {isAdmin && (
+        <section className="section">
+          <button className="btn small ghost" onClick={() => setEveryone((v) => !v)} aria-expanded={everyone}>{everyone ? 'Hide' : 'Show'} every account’s playlists</button>
+          {everyone && (
+            <div className="grid" style={{ marginTop: 12 }}>
+              {others.map((pl) => (
+                <Link key={pl.id} className="tile" to={`/playlist/${encodeURIComponent(pl.id)}`}>
+                  <Cover src={playlistCover(pid, pl)} icon={ListMusic} />
+                  <span className="t ellipsis">{pl.name}</span>
+                  <span className="s"><Lock size={11} /> {plural(pl.songCount || 0, 'song')}{pl.owner ? ` · ${pl.owner}` : ''}</span>
+                </Link>
+              ))}
+              {!others.length && <p className="faint">Nobody else has a private playlist.</p>}
+            </div>
+          )}
+        </section>
+      )}
       {view === 'grid' && smart.length > 0 && (
         <section className="section">
           <div className="section-head"><h2>Smart playlists</h2></div>
@@ -92,6 +132,7 @@ export function Playlists() {
       {create && (
         <Modal title="New playlist" onClose={() => setCreate(null)} footer={<><button className="btn ghost" onClick={() => setCreate(null)}>Cancel</button><button className="btn primary" onClick={make} disabled={!create.name}>Create</button></>}>
           <Field label="Name"><input className="input" value={create.name} onChange={(e) => setCreate({ ...create, name: e.target.value })} autoFocus onKeyDown={(e) => isEnter(e) && create.name && make()} /></Field>
+          {(create.local || !caps.service) && <div className="field"><span className="label">Who can see it</span><Segmented value={create.visibility} onChange={(v) => setCreate({ ...create, visibility: v })} options={[{ value: 'private', label: 'Only me' }, { value: 'public', label: 'Everybody' }]} /><span className="faint" style={{ fontSize: 12.5 }}>{create.visibility === 'public' ? 'Visitors and other accounts can see and play it, and save it to their library.' : 'Only you (and an admin) can see it.'}</span></div>}
           {caps.service && <Toggle checked={create.local} onChange={(v) => setCreate({ ...create, local: v })} label="Keep it only in Master Music Manager" description={`Off: it’s made on ${caps.kindLabel} and shows in every app.`} />}
         </Modal>
       )}
@@ -101,7 +142,7 @@ export function Playlists() {
 
 export function Playlist() {
   const { id } = useParams();
-  const { pid, caps, fail, toast, has } = useApp();
+  const { pid, caps, fail, toast, has, me } = useApp();
   const nav = useNavigate();
   const p = usePlayer();
   const confirm = useConfirm();
@@ -118,7 +159,7 @@ export function Playlist() {
   const [v, setV] = useState(0);
   // ?edit=1 (from a right-click menu) opens the editor once the playlist is there.
   useEffect(() => {
-    if (pl && params.get('edit') === '1' && !edit && !pl.smart) setEditState({ name: pl.name, comment: pl.comment || '', public: Boolean(pl.public) });
+    if (pl && params.get('edit') === '1' && !edit && !pl.smart) setEditState({ name: pl.name, comment: pl.comment || '', public: Boolean(pl.public), visibility: pl.visibility });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pl?.id]);
   useCanonicalPath(pl?.name);
@@ -126,7 +167,7 @@ export function Playlist() {
   if (error) return <ErrorPage compact code={codeOf(error, true)} message={[400, 404, 422].includes(error.status) ? 'That playlist doesn’t exist, or it isn’t yours to open.' : undefined} error={error.status >= 500 ? error : undefined} />;
   if (!pl) return null;
   const songs = pl.songs || [];
-  const readonly = pl.readonly || pl.smart;
+  const readonly = pl.readonly || pl.smart || pl.editable === false;
   const total = songs.reduce((a, s) => a + (s.duration || 0), 0);
 
   const reorder = async (from, to) => {
@@ -160,7 +201,7 @@ export function Playlist() {
   return (
     <>
       <header className="hero">
-        <div className="hero-bg" style={{ backgroundImage: `url(${playlistCover(pid, pl, v)})` }} />
+        <HeroBg src={playlistCover(pid, pl, v)} />
         <div style={{ position: 'relative' }}>
           <Cover src={playlistCover(pid, pl, v)} icon={ListMusic} style={{ width: 220 }} />
           <button className="btn icon small" style={{ position: 'absolute', right: 10, bottom: 10 }} onClick={() => setImg(true)} aria-label="Change the cover" title="Change the cover (GIFs stay animated)"><ImagePlus /></button>
@@ -173,7 +214,7 @@ export function Playlist() {
             {pl.owner && <b>{pl.owner}</b>}
             <span>{plural(songs.length, 'song')}, {fmtLong(total)}</span>
             {pl.changed && <span>· changed {ago(pl.changed)}</span>}
-            {pl.public !== undefined && <span className="badge">{pl.public ? <><Globe size={11} /> Public</> : <><Lock size={11} /> Private</>}</span>}
+            {(pl.visibility ?? (pl.public === undefined ? undefined : pl.public ? 'public' : 'private')) && <span className="badge">{(pl.visibility ?? (pl.public ? 'public' : 'private')) === 'public' ? <><Globe size={11} /> Public</> : <><Lock size={11} /> Private</>}</span>}
             {pl.local && <span className="badge">In this app only</span>}
           </div>
           <div className="hero-actions">
@@ -181,10 +222,11 @@ export function Playlist() {
             <button className="btn icon" onClick={() => p.playList(shuffled(songs), 0, pid)} aria-label="Shuffle"><Shuffle /></button>
             {has('shares') && <button className="btn icon" onClick={() => setShare(true)} aria-label="Share"><Share2 /></button>}
             {pl.smart && <button className="btn" onClick={() => setRules(true)}><Pencil /> Edit rules</button>}
-            {!readonly && <button className="btn" onClick={() => setEdit({ name: pl.name, comment: pl.comment || '', public: Boolean(pl.public) })}><Pencil /> Edit</button>}
+            {!readonly && <button className="btn" onClick={() => setEdit({ name: pl.name, comment: pl.comment || '', public: Boolean(pl.public), visibility: pl.visibility })}><Pencil /> Edit</button>}
+            {pl.local && pl.mine === false && pl.visibility === 'public' && me?.user && <button className="btn primary" onClick={async () => { try { await post(`p/${pid}/playlists/${encodeURIComponent(pl.id)}/follow`); toast('Added to your library'); } catch (e) { fail(e); } }}><Plus /> Add to library</button>}
             <button className="btn icon" onClick={exportM3u} aria-label="Export as M3U8" title="Export as M3U8"><Download /></button>
             <span className="spacer" />
-            {!pl.smart && (
+            {!pl.smart && pl.editable !== false && (
               <button
                 className="btn ghost danger"
                 onClick={async () => {
@@ -220,6 +262,7 @@ export function Playlist() {
         >
           <Field label="Name"><input className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
           <Field label="Description"><textarea className="textarea" rows={3} value={edit.comment} onChange={(e) => setEdit({ ...edit, comment: e.target.value })} /></Field>
+          {pl.local && <div className="field"><span className="label">Who can see it</span><Segmented value={edit.visibility || 'private'} onChange={(v) => setEdit({ ...edit, visibility: v })} options={[{ value: 'private', label: 'Only me' }, { value: 'public', label: 'Everybody' }]} /></div>}
           {!pl.local && caps.kind !== 'jellyfin' && <Toggle checked={edit.public} onChange={(x) => setEdit({ ...edit, public: x })} label="Public" description="Other people on the server can see it." />}
         </Modal>
       )}

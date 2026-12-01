@@ -708,3 +708,36 @@ function JobFetcher({ id }) {
   useJob(id);
   return null;
 }
+
+const clearCache = new Map();
+/** The soft blurred picture behind a page header. A cover with see-through parts (a transparent PNG or GIF) would make a muddy mess of it, so it is left out then. */
+export function HeroBg({ src }) {
+  const [clear, setClear] = useState(() => clearCache.get(src));
+  useEffect(() => {
+    if (!src || clearCache.has(src)) return undefined;
+    let dead = false;
+    const img = new Image();
+    img.onload = () => {
+      let r = false;
+      try {
+        const c = document.createElement('canvas');
+        c.width = 24;
+        c.height = 24;
+        const x = c.getContext('2d', { willReadFrequently: true });
+        x.drawImage(img, 0, 0, 24, 24);
+        const d = x.getImageData(0, 0, 24, 24).data;
+        let t = 0;
+        for (let i = 3; i < d.length; i += 4) if (d[i] < 230) t++;
+        r = t > 24 * 24 * 0.03; // more than a few percent see-through
+      } catch {
+        r = false;
+      }
+      clearCache.set(src, r);
+      if (!dead) setClear(r);
+    };
+    img.src = src;
+    return () => { dead = true; };
+  }, [src]);
+  if (!src || clear) return null;
+  return <div className="hero-bg" style={{ backgroundImage: `url(${src})` }} />;
+}

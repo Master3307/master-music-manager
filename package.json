@@ -1,6 +1,6 @@
 {
   "name": "@master3307/master-music-manager",
-  "version": "1.7.4",
+  "version": "1.8.0",
   "description": "A cheat tool for your music library: Navidrome, Jellyfin and OpenSubsonic manager, tag editor, downloader and player.",
   "license": "Apache-2.0",
   "author": "MrKoby07 (https://home.master3307.org)",
