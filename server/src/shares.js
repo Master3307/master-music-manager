@@ -13,6 +13,7 @@ import { requireUser } from './auth.js';
 import { httpError, json, str, bool, limiter } from './lib/http.js';
 import { shortId, hashPassword, verifyPassword, sha256, safeEqual } from './lib/crypto.js';
 import * as tags from './library/tags.js';
+import * as midi from './midi.js';
 import { ZipArchive } from 'archiver';
 import { REPO_URL, AUTHOR_URL } from './config.js';
 
@@ -381,7 +382,7 @@ async function sendItem(p, item, req, res, { download }) {
     const abs = lib.absPath(p, t.path);
     if (fs.existsSync(abs)) {
       if (download) res.attachment(path.basename(abs));
-      return res.sendFile(abs, { acceptRanges: true });
+      return res.sendFile(download ? abs : await midi.playable(abs), { acceptRanges: true });
     }
   }
   if (item.remote && p.url) {

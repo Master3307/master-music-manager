@@ -27,6 +27,7 @@ export function capsOf(profile) {
     playlists: true,
     favorites: hasService && f.favorites,
     ratings: hasService ? f.ratings : hasFolder,
+    ratedSort: hasService ? Boolean(f.ratings) && profile.kind !== 'jellyfin' : hasFolder, // "highest rated" lists (Jellyfin's likes are not stars)
     radio: hasService && f.radio,
     shares: true,
     serviceShares: hasService && f.shares,

@@ -21,6 +21,7 @@ import { db, now, audit, tx } from './db.js';
 import * as settings from './settings.js';
 import * as jobs from './jobs.js';
 import * as lib from './library/index.js';
+import * as midi from './midi.js';
 import { PATHS, PORT, VERSION } from './config.js';
 import { token, sha256, seal, unseal, uuid, safeEqual } from './lib/crypto.js';
 import { httpError, json, str, bool } from './lib/http.js';
@@ -149,7 +150,7 @@ export async function streamFromPeers(audioHash, req, res) {
     const n = nodeRow(r.node_id);
     if (!n || !modesOf(n).stream) continue;
     try {
-      const resp = await call(n, `/api/fed/stream/${audioHash}`, { raw: true, headers: req.get('range') ? { Range: req.get('range') } : {}, timeout: 8000 });
+      const resp = await call(n, `/api/fed/stream/${audioHash}?play=1`, { raw: true, headers: req.get('range') ? { Range: req.get('range') } : {}, timeout: 8000 });
       res.status(resp.status);
       for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges']) if (resp.headers.get(h)) res.set(h, resp.headers.get(h));
       res.set('X-MMM-Source', `node:${n.name}`);
@@ -394,13 +395,19 @@ export function register(app) {
     if (!modesOf(req.node).serve) throw httpError(403, 'This instance does not share its songs with you');
     return { tracks: localCatalog({ offset: Number(req.query.offset) || 0, limit: Math.min(Number(req.query.limit) || 2000, 5000) }) };
   }));
-  app.get('/api/fed/stream/:hash', nodeAuth, (req, res) => {
+  // ?play=1: for listening (a MIDI file is sent as its rendered audio); without it the original file, for syncing.
+  app.get('/api/fed/stream/:hash', nodeAuth, async (req, res, next) => {
     if (!modesOf(req.node).serve) return res.status(403).end();
     const t = db.prepare('SELECT * FROM tracks WHERE audio_hash = ?').get(String(req.params.hash));
     if (!t) return res.status(404).end();
     const p = getProfile(t.profile_id);
     if (!p?.local_path) return res.status(404).end();
-    res.sendFile(lib.absPath(p, t.path), { acceptRanges: true });
+    try {
+      const abs = lib.absPath(p, t.path);
+      res.sendFile(req.query.play ? await midi.playable(abs) : abs, { acceptRanges: true });
+    } catch (e) {
+      next(e);
+    }
   });
   app.post('/api/fed/state', nodeAuth, json((req) => {
     // We are this node's host: keep its state, merge its listens.

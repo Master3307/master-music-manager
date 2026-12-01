@@ -7,6 +7,7 @@ import { PATHS } from '../config.js';
 import * as lib from '../library/index.js';
 import * as dupes from '../library/duplicates.js';
 import * as exporter from '../library/export.js';
+import * as midi from '../midi.js';
 import * as ff from '../media/ffmpeg.js';
 import * as jobs from '../jobs.js';
 import { profileOf, selection } from '../library/routes.js';
@@ -184,7 +185,7 @@ export function register(app) {
       if (!t) throw httpError(404, 'Track not found');
       const key = sha256(JSON.stringify([t.path, t.mtime, req.body.ops]));
       const out = path.join(PATHS.cache, `preview-${key}.mp3`);
-      if (!fs.existsSync(out)) await ff.renderEdit(lib.absPath(p, t.path), out, req.body.ops || [], { preview: true });
+      if (!fs.existsSync(out)) await ff.renderEdit(await midi.playable(lib.absPath(p, t.path)), out, req.body.ops || [], { preview: true });
       const wave = await ff.waveform(out, 1200);
       return { url: `/api/editor/preview/${key}`, waveform: wave };
     }),
@@ -204,6 +205,7 @@ export function register(app) {
       const p = profileOf(req);
       const t = lib.byId(p.id, req.params.id);
       if (!t) throw httpError(404, 'Track not found');
+      if (midi.isMidi(t.path)) throw httpError(400, 'A MIDI file has no audio to change. Use the MIDI editor (notes, instruments, tempo) instead.');
       const url = str(req.body.url, 2000).trim();
       const upload = req.body.uploadId ? take(String(req.body.uploadId), req.user.id) : null;
       if (!url && !upload) throw httpError(400, 'Pick a file or paste a link');
@@ -283,6 +285,7 @@ export function register(app) {
       const p = profileOf(req);
       const t = lib.byId(p.id, req.params.id);
       if (!t) throw httpError(404, 'Track not found');
+      if (midi.isMidi(t.path)) throw httpError(400, 'A MIDI file has no audio to change. Use the MIDI editor (notes, instruments, tempo) instead.');
       const ops = req.body.ops || [];
       if (!ops.length) throw httpError(400, 'No changes to apply');
       const asCopy = req.body.mode === 'copy';

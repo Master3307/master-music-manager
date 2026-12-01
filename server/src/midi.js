@@ -1,5 +1,5 @@
 // MIDI files as first-class songs. A .mid has no sound of its own, so it is played by rendering it with FluidSynth
-// and a soundfont; the rendered FLAC is cached and is what the player streams and what song recognition listens to.
+// and a soundfont; the rendered audio is cached and is what the player streams and what song recognition listens to.
 // Tags live inside the file (track name, copyright and "mmm:key=value" text events), so they survive moves and copies.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -292,7 +292,7 @@ const release = () => (waiting.length ? waiting.shift()() : running--);
 
 /** Keep the render cache bounded: nothing older than 30 days, and no more than 2 GB (oldest go first). */
 export function pruneCache(maxBytes = 2 * 1024 ** 3, maxAgeMs = 30 * 86400e3) {
-  const files = fs.readdirSync(CACHE).filter((n) => n.endsWith('.flac') && !n.endsWith('.part.flac')).map((n) => ({ f: path.join(CACHE, n), ...fs.statSync(path.join(CACHE, n)) })).sort((a, b) => a.atimeMs - b.atimeMs);
+  const files = fs.readdirSync(CACHE).filter((n) => n.endsWith('.m4a') && !n.endsWith('.part.m4a')).map((n) => ({ f: path.join(CACHE, n), ...fs.statSync(path.join(CACHE, n)) })).sort((a, b) => a.atimeMs - b.atimeMs);
   let total = files.reduce((n, x) => n + x.size, 0);
   for (const x of files) if (total > maxBytes || Date.now() - x.atimeMs > maxAgeMs) {
     fs.rmSync(x.f, { force: true });
@@ -300,13 +300,13 @@ export function pruneCache(maxBytes = 2 * 1024 ** 3, maxAgeMs = 30 * 86400e3) {
   }
 }
 
-/** The rendered audio of a MIDI file for a soundfont: a cached FLAC. */
+/** The rendered audio of a MIDI file for a soundfont: a cached AAC file (about a fifth the size of FLAC and playable in every browser). */
 export async function render(file, sfId) {
   const sf = soundfont(sfId);
   if (!sf) throw httpError(424, 'There is no soundfont. Install one (for example fluid-soundfont) or ask an admin to upload one in Settings → MIDI.');
   const st = fs.statSync(file);
   const key = crypto.createHash('sha256').update(`${file}|${st.size}|${st.mtimeMs}|${sf.id}|${sf.size}`).digest('hex').slice(0, 32);
-  const out = path.join(CACHE, `${key}.flac`);
+  const out = path.join(CACHE, `${key}.m4a`);
   if (fs.existsSync(out)) {
     fs.utimesSync(out, new Date(), fs.statSync(out).mtime); // "last used", for the pruning
     return out;
@@ -317,8 +317,8 @@ export async function render(file, sfId) {
     const tmp = `${out}.${process.pid}.wav`;
     try {
       await exec('fluidsynth', ['-ni', '-q', '-g', '0.8', '-r', '44100', '-F', tmp, sf.path, file], { timeout: 180000 });
-      await exec('ffmpeg', ['-v', 'error', '-y', '-i', tmp, '-c:a', 'flac', `${out}.part.flac`], { timeout: 120000 });
-      fs.renameSync(`${out}.part.flac`, out);
+      await exec('ffmpeg', ['-v', 'error', '-y', '-i', tmp, '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', `${out}.part.m4a`], { timeout: 180000 });
+      fs.renameSync(`${out}.part.m4a`, out);
       try {
         pruneCache();
       } catch {}

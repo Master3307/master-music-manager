@@ -64,14 +64,14 @@ test('lyrics and comments are kept in the file; a cover is refused', () => {
 test('the render cache drops what is over the size limit, oldest first, and what is too old', () => {
   const dir = `${process.env.MMM_DATA_DIR}/cache/midi`;
   const mk = (name, daysAgo) => {
-    fs.writeFileSync(`${dir}/${name}.flac`, Buffer.alloc(1000));
+    fs.writeFileSync(`${dir}/${name}.m4a`, Buffer.alloc(1000));
     const t = new Date(Date.now() - daysAgo * 86400e3);
-    fs.utimesSync(`${dir}/${name}.flac`, t, t);
+    fs.utimesSync(`${dir}/${name}.m4a`, t, t);
   };
   mk('old', 40);
   mk('a', 3);
   mk('b', 2);
   mk('c', 1);
   midi.pruneCache(2500);
-  assert.deepEqual(fs.readdirSync(dir).filter((n) => n.endsWith('.flac')).sort(), ['b.flac', 'c.flac']);
+  assert.deepEqual(fs.readdirSync(dir).filter((n) => n.endsWith('.m4a')).sort(), ['b.m4a', 'c.m4a']);
 });

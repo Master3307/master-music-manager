@@ -23,6 +23,7 @@ const SORTS = [
   ['frequent', 'Most played'],
   ['byYear', 'Year'],
   ['starred', 'Favorites'],
+  ['highest', 'Highest rated'],
   ['random', 'Random'],
 ];
 
@@ -62,7 +63,7 @@ export function Albums() {
           {genre && <p className="page-sub"><Link to="/albums">All albums</Link></p>}
         </div>
         <select className="select" style={{ width: 200 }} value={type} onChange={(e) => setParams({ type: e.target.value, ...(genre ? { genre } : {}) })} aria-label="Sort">
-          {SORTS.filter(([v]) => caps.service || !['recent', 'frequent', 'starred'].includes(v)).map(([v, l]) => (
+          {SORTS.filter(([v]) => caps.service || !['recent', 'frequent', 'starred'].includes(v)).filter(([v]) => v !== 'highest' || caps.ratedSort).map(([v, l]) => (
             <option key={v} value={v}>{l}</option>
           ))}
         </select>
@@ -172,11 +173,15 @@ export function sanitize(html) {
 }
 
 export function Artists() {
-  const { pid } = useApp();
+  const { pid, caps } = useApp();
   const menus = useMenus();
   const { data, loading, error } = useLoad(() => get(`p/${pid}/artists`), [pid]);
   const [filter, setFilter] = useState('');
-  const list = useMemo(() => (data || []).filter((a) => !filter || a.name.toLowerCase().includes(filter.toLowerCase())), [data, filter]);
+  const [by, setBy] = useState('name');
+  const list = useMemo(() => {
+    const l = (data || []).filter((a) => !filter || a.name.toLowerCase().includes(filter.toLowerCase()));
+    return by === 'rating' ? l.filter((a) => a.rating > 0).sort((a, b) => b.rating - a.rating || a.name.localeCompare(b.name)) : l;
+  }, [data, filter, by]);
   return (
     <>
       <div className="page-head">
@@ -185,6 +190,7 @@ export function Artists() {
           {data && <p className="page-sub">{plural(data.length, 'artist')}</p>}
         </div>
         <input className="input" style={{ width: 240 }} placeholder="Filter artists" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        {caps.ratedSort && <select className="select" style={{ width: 170 }} value={by} onChange={(e) => setBy(e.target.value)} aria-label="Order"><option value="name">A–Z</option><option value="rating">Highest rated</option></select>}
       </div>
       {loading && !data && <Loading kind="grid" />}
       {error && <Notice kind="danger">{error.message}</Notice>}
@@ -193,7 +199,7 @@ export function Artists() {
           <Link key={a.id} className="tile" to={`/artist/${encodeURIComponent(a.id)}`} style={{ alignItems: 'center', textAlign: 'center' }} onContextMenu={(e) => menus.artist(e, a)}>
             <Cover pid={pid} id={a.coverArt} round style={{ width: '100%' }} icon={Music2} />
             <span className="t ellipsis" style={{ maxWidth: '100%' }}>{a.name}</span>
-            <span className="s">{[a.albumCount ? plural(a.albumCount, 'album') : '', a.songCount ? plural(a.songCount, 'song') : ''].filter(Boolean).join(', ')}</span>
+            <span className="s">{[a.rating > 0 && `★ ${a.rating}`, a.albumCount ? plural(a.albumCount, 'album') : '', a.songCount ? plural(a.songCount, 'song') : ''].filter(Boolean).join(', ')}</span>
           </Link>
         ))}
       </div>

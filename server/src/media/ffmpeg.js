@@ -5,6 +5,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { PATHS } from '../config.js';
 import { sha256 } from '../lib/crypto.js';
+import * as midi from '../midi.js';
 
 export function run(cmd, args, { input, onData, signal, maxBuffer = 64 * 1024 * 1024, binary = false } = {}) {
   return new Promise((resolve, reject) => {
@@ -38,6 +39,10 @@ export function run(cmd, args, { input, onData, signal, maxBuffer = 64 * 1024 * 
 }
 
 export async function probe(file) {
+  if (midi.isMidi(file)) {
+    const a = midi.analyse(fs.readFileSync(file)); // FFmpeg cannot read MIDI
+    return { duration: a.duration, format: 'midi', bitrate: null, tags: {}, audio: { codec: 'midi', sampleRate: null, channels: null, bitrate: null, bits: null }, gif: false, video: undefined, hasCover: false };
+  }
   const { stdout } = await run('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', file]);
   const j = JSON.parse(stdout);
   const streams = j.streams || [];
@@ -103,6 +108,7 @@ export function plan(info, settings) {
   const codec = info.audio?.codec;
   const ext = settings.ext;
   if (!codec) return { action: 'reject', reason: 'No audio stream in this file' };
+  if (codec === 'midi') return { action: 'keep', reason: 'MIDI files are kept as they are' };
   if (target === 'original') {
     if (info.video) return { action: 'convert', format: codec === 'aac' ? 'm4a' : codec === 'opus' ? 'opus' : 'mp3', reason: 'Video files keep only their sound' };
     return { action: 'keep', reason: 'Keeping the original format (setting)' };
@@ -186,6 +192,7 @@ export async function animatedCover(input, outDir, { seconds = 8, size = 720, st
 
 /** Peaks for drawing a waveform: [min, max] pairs in -1..1. Cached. */
 export async function waveform(file, buckets = 1200) {
+  file = await midi.playable(file); // the sound of a MIDI file is its render
   const st = fs.statSync(file);
   const key = sha256(`${file}:${st.size}:${st.mtimeMs}:${buckets}`);
   const cacheFile = path.join(PATHS.cache, `wave-${key}.json`);

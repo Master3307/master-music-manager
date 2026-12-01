@@ -129,9 +129,11 @@ export function register(app) {
       const p = prof(req);
       const q = { type: str(req.query.type, 40) || 'alphabeticalByName', size: Math.min(Number(req.query.size) || 60, 500), offset: Number(req.query.offset) || 0, genre: req.query.genre, fromYear: req.query.fromYear, toYear: req.query.toYear };
       if (await serviceUp(p)) return svc(() => forProfile(p).albums(q));
-      let list = localAlbums(p);
+      const stars = ratingsOf(p, req, 'la:');
+      let list = localAlbums(p).map((a) => ({ ...a, rating: stars.get(a.id) || 0 }));
       if (q.genre) list = list.filter((a) => a.genre === q.genre);
-      const by = { newest: (a, b) => b.created - a.created, alphabeticalByArtist: (a, b) => String(a.artist).localeCompare(String(b.artist)), byYear: (a, b) => (b.year || 0) - (a.year || 0), random: () => Math.random() - 0.5 }[q.type] || ((a, b) => String(a.name).localeCompare(String(b.name)));
+      if (q.type === 'highest') list = list.filter((a) => a.rating > 0); // only what you rated, best first
+      const by = { highest: (a, b) => b.rating - a.rating || String(a.name).localeCompare(String(b.name)), newest: (a, b) => b.created - a.created, alphabeticalByArtist: (a, b) => String(a.artist).localeCompare(String(b.artist)), byYear: (a, b) => (b.year || 0) - (a.year || 0), random: () => Math.random() - 0.5 }[q.type] || ((a, b) => String(a.name).localeCompare(String(b.name)));
       return list.sort(by).slice(q.offset, q.offset + q.size);
     }),
   );
@@ -172,7 +174,8 @@ export function register(app) {
           if (!a.coverArt && t.cover) a.coverArt = `l:${t.id}`;
         }
       }
-      return [...map.values()].map((a) => ({ ...a, albumCount: a.albumCount.size })).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+      const stars = ratingsOf(p, req, 'lr:');
+      return [...map.values()].map((a) => ({ ...a, albumCount: a.albumCount.size, rating: stars.get(a.id) || 0 })).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
     }),
   );
 
@@ -853,6 +856,10 @@ async function storePicture(p, kind, id, buf, type) {
 }
 
 // Favorites, ratings and play counts for folder libraries (kept per person).
+/** This person's ratings of local albums ('la:') or artists ('lr:'): Map(id → stars). */
+function ratingsOf(p, req, prefix) {
+  return new Map(db.prepare('SELECT track_path, rating FROM local_annotations WHERE profile_id = ? AND user_key = ? AND rating > 0 AND track_path LIKE ?').all(p.id, userKey(req), `${prefix}%`).map((r) => [r.track_path, r.rating]));
+}
 const userKey = (req) => (req.user && !req.user.anonymous ? req.user.id : '');
 function ann(p, req, track) {
   return db.prepare('SELECT * FROM local_annotations WHERE profile_id = ? AND user_key = ? AND track_path = ?').get(p.id, userKey(req), track.path) || {};

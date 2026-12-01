@@ -91,7 +91,7 @@ export function AlbumTile({ a, pid }) {
         <Play size={20} fill="currentColor" />
       </button>
       <span className="t ellipsis">{a.name}</span>
-      <span className="s ellipsis">{[a.artist, a.year].filter(Boolean).join(', ')}</span>
+      <span className="s ellipsis">{[a.artist, a.year, a.rating > 0 && `★ ${a.rating}`].filter(Boolean).join(', ')}</span>
     </div>
   );
 }
