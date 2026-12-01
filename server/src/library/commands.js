@@ -5,6 +5,7 @@ import * as settings from '../settings.js';
 import { FIELD } from './tags.js';
 import { render, splitArtists, joinArtists, targetPath, safePart } from './naming.js';
 import * as managed from '../managed.js';
+import { cleanTitle, tidyTags } from '../lib/names.js';
 
 const TEXT_FIELDS = Object.values(FIELD)
   .filter((f) => !f.type || f.type === 'text')
@@ -22,6 +23,7 @@ export const HELP = [
   { cmd: 'prefix|suffix <field> "text"', example: 'suffix title " (Remastered)"', text: 'Add text before or after.' },
   { cmd: 'number <field> [from N] [per album|all]', example: 'number track per album', text: 'Number tracks in the current order.' },
   { cmd: 'tag <NAME> = <value>', example: 'tag LANGUAGE = jpn', text: 'Set a custom tag (empty value removes it).' },
+  { cmd: 'tidy', example: 'tidy', text: 'Clean up titles and albums: video ids (“[Ekc5ngKgJ2s].f251”), “[Monstercat Release]”-style tags and a repeated “Artist - ” at the start of the title.' },
   { cmd: 'watermark on|off', example: 'watermark on', text: 'Mark songs as managed by Master Music Manager: one MANAGED_BY tag with a link, how the song came in and when it was edited. “off” takes it away again. Runs on the selection, or on everything when nothing is selected. “on” also keeps marking new and edited songs; “off” stops that.' },
   { cmd: 'parse "<pattern>" [from filename|title|folder]', example: 'parse "{track} - {artist} - {title}"', text: 'Read tags out of the file name (or another field).' },
   { cmd: 'separators', example: 'separators', text: 'Apply the artist separator setting.' },
@@ -95,6 +97,9 @@ export function parseCommand(input) {
         op = { type: 'set', field, value };
         break;
       }
+      case 'tidy':
+        op = { type: 'tidy' };
+        break;
       case 'watermark':
       case 'mark':
       case 'managed': {
@@ -279,6 +284,16 @@ export function plan(tracks, ops) {
         case 'set':
           setTag(op.field, /\{/.test(op.value) ? render(op.value, v, lib) : op.value);
           break;
+        case 'tidy': {
+          const before = v.title || '';
+          const patch = tidyTags({ title: before, artist: v.artist }, 'upload');
+          if (patch.title) setTag('title', patch.title);
+          if (patch.artist) setTag('artist', patch.artist);
+          // A single is filed under its own title: when the album was only that old title, it follows the new one.
+          const album = String(v.album || '').trim() === before.trim() && patch.title ? patch.title : cleanTitle(v.album || '');
+          if (album !== (v.album || '')) setTag('album', album);
+          break;
+        }
         case 'managed': {
           // Per song: where it came from stays in the line, so each one gets its own text.
           const val = op.on ? (managed.isOurs(v.custom?.[managed.TAG]) ? v.custom[managed.TAG] : managed.forExisting(v.added)) : null;

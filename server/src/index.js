@@ -50,12 +50,12 @@ app.set('trust proxy', TRUST_PROXY);
 const CSP = (share) =>
   [
     "default-src 'self'",
-    share ? "script-src 'self' 'unsafe-inline'" : "script-src 'self'",
+    share ? "script-src 'self' 'unsafe-inline'" : "script-src 'self' https://static.cloudflareinsights.com", // the beacon Cloudflare adds in front of a proxied site
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "img-src 'self' data: blob: https:",
     "media-src 'self' blob: https:",
     "font-src 'self' data: https://fonts.gstatic.com",
-    "connect-src 'self' ws: wss:",
+    "connect-src 'self' ws: wss: https://cloudflareinsights.com",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

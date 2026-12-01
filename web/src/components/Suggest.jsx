@@ -12,7 +12,7 @@ const FILTERS = [
 ];
 const COMMANDS = [
   ['help', 'everything a command can do'], ['replace artist " & " " / "', 'swap text in a tag'], ['set genre = Phonk where artist:kordhell', 'set a tag for some songs'],
-  ['watermark on', 'mark songs as managed (a MANAGED_BY tag)'], ['watermark off', 'take the mark off again'], ['case title title', 'Capitalize Each Word'], ['parse "{track} - {title}"', 'tags from file names'], ['organize', 'move files into their folders'],
+  ['tidy', 'clean up titles and albums (video ids, release tags)'], ['watermark on', 'mark songs as managed (a MANAGED_BY tag)'], ['watermark off', 'take the mark off again'], ['case title title', 'Capitalize Each Word'], ['parse "{track} - {title}"', 'tags from file names'], ['organize', 'move files into their folders'],
 ];
 const MAX_RECENT = 6;
 const recents = () => store.get('recentSearches', []);

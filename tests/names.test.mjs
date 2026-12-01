@@ -34,3 +34,9 @@ test('file names from yt-dlp playlists give the artist and the song', () => {
   assert.deepEqual([h.artist, h.title], ['Porter Robinson', 'Shelter']);
   assert.deepEqual([guessFromName('01 Intro.mp3').track, guessFromName('01 Intro.mp3').title], [1, 'Intro']);
 });
+
+test('video ids with their format number are taken out, real bracketed words are not', () => {
+  assert.equal(cleanTitle('Seduce [Ekc5ngKgJ2s].f251'), 'Seduce');
+  assert.equal(cleanTitle('Hype [74YirAP2TsQ].f251'), 'Hype');
+  assert.equal(cleanTitle('Fire [Chapter 8]'), 'Fire [Chapter 8]');
+});

@@ -3,7 +3,8 @@
 
 // Brackets that only say what kind of upload it is.
 const JUNK = /\s*[[(]\s*(?:official[^)\]]*|lyrics?[^)\]]*|(?:music|lyric|audio|visuali[sz]er|hd|hq|4k|mv|m\/v|explicit|clean|premiere|free (?:download|dl)|out now)(?:\s+(?:video|audio))?|[\w&'.+ -]{0,40}?\b(?:release|records|recordings))\s*[)\]]/gi;
-const VIDEO_ID = /\s*\[[\w-]{11}\]\s*$/; // yt-dlp puts the video id on the end of file names
+// yt-dlp puts the video id on the end of file names, sometimes with its format number after it ("[Ekc5ngKgJ2s].f251").
+const VIDEO_ID = /\s*\[[\w-]{11}\](?:\.f\d{2,4})?\s*$/;
 const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
 
 /** A title without the id and the "upload kind" brackets. */

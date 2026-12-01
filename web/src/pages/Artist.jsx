@@ -71,6 +71,10 @@ export default function Artist() {
     setRating(a?.rating || 0);
     setStarred(Boolean(a?.starred));
   }, [a]);
+  // Every hook runs on every render, before any early return (React error #310 otherwise).
+  const own = info.data?.about || a?.info?.biography;
+  // Nothing written yet: suggest a short bio from Wikipedia. It becomes the artist's own once kept.
+  const bio = useLoad(() => (a && !own && pid ? get(`p/${pid}/artist-bio`, { name: a.name }) : null), [a?.name, own, pid]);
   useCanonicalPath(a?.name);
   if (loading && !a) return <Loading kind="page" />;
   if (error) return <ErrorPage compact code={codeOf(error, true)} message={[400, 404, 422].includes(error.status) ? 'That artist isn’t in this library.' : undefined} error={error.status >= 500 ? error : undefined} />;
@@ -78,9 +82,6 @@ export default function Artist() {
   const isLocal = String(a.id).startsWith('lr:');
   const songCount = (a.albums || []).reduce((x, al) => x + (al.songCount || 0), 0) || info.data?.localTracks;
   const picture = `/api/p/${pid}/image/artist/${encodeURIComponent(a.id)}?cover=${encodeURIComponent(a.coverArt || '')}&v=${imgVersion}`;
-  const own = info.data?.about || a.info?.biography;
-  // Nothing written yet: suggest a short bio from Wikipedia. It becomes the artist's own once kept.
-  const bio = useLoad(() => (a && !own && pid ? get(`p/${pid}/artist-bio`, { name: a.name }) : null), [a?.name, own, pid]);
   const about = own || bio.data?.about;
   const suggested = !own && Boolean(bio.data?.about);
   const startRadio = async () => {
