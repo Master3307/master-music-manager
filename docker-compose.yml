@@ -1,0 +1,12 @@
+# docker compose up -d   →   http://localhost:4545
+services:
+  mmm:
+    image: ghcr.io/master3307/master-music-manager:latest
+    restart: unless-stopped
+    ports: ['4545:4545']
+    # user: '1000:1000'      # run as the owner of your music folder if it is not uid 1000
+    volumes:
+      - mmm-data:/data       # settings, accounts, covers, cache
+      - /path/to/music:/music   # your music: the app tags and organizes files, so not read-only
+volumes:
+  mmm-data:

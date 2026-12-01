@@ -1,0 +1,12 @@
+node_modules
+web/dist
+.git
+.github
+data
+.data
+plugin
+docs
+brand
+*.mp3
+*.log
+.env

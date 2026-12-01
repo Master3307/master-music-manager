@@ -40,6 +40,27 @@ Needs Node 22+ and FFmpeg. Optional: spotDL (Spotify links), yt-dlp (YouTube and
 
 **Updating:** Settings → System & updates → Update, or `mmm update`, or run the installer again.
 
+## Packages
+
+Each release is also published on GitHub Packages:
+
+**Container** (the whole app with FFmpeg, FluidSynth and the helpers; `amd64` and `arm64`; no login needed to pull):
+
+```bash
+docker run -d --name mmm -p 4545:4545 -v mmm-data:/data -v /path/to/music:/music ghcr.io/master3307/master-music-manager
+```
+
+or `docker compose up -d` with the [`docker-compose.yml`](docker-compose.yml) in this repo. Tags: `1.6.1`, `1.6`, `latest`. Open `http://localhost:4545`, and add `/music` as a library. The data in `/data` is yours to back up; to update, pull the new image (the in-app update button says so). If your music folder isn’t owned by uid 1000, add `--user <uid>:<gid>`.
+
+**npm** (`@master3307/master-music-manager`; the app and the `mmm` command; Node 22+ and FFmpeg needed). GitHub Packages asks for a token with `read:packages` even for public packages:
+
+```bash
+echo "@master3307:registry=https://npm.pkg.github.com" >> ~/.npmrc
+echo "//npm.pkg.github.com/:_authToken=<token>" >> ~/.npmrc
+npx @master3307/master-music-manager        # starts the server
+npm i -g @master3307/master-music-manager   # also gives you `mmm`
+```
+
 ## What it does
 
 **Listen**

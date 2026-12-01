@@ -62,6 +62,7 @@ async function downloadRelease(ctx) {
 
 function runUpdate(ctx) {
   return (async () => {
+    if (process.env.MMM_DOCKER) throw new Error('This copy runs in a container, so it is updated by pulling the new image: docker compose pull && docker compose up -d');
     if (isGit()) {
       const status = await ctx.run('git', ['-C', ROOT, 'status', '--porcelain'], { quiet: true });
       if (status.stdout.trim()) {
