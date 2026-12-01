@@ -1,0 +1,27 @@
+{
+  "name": "Master Music Manager",
+  "slug": "master-music-manager",
+  "categories": [13],
+  "date_created": "2026-12-01",
+  "type": "ct",
+  "updateable": true,
+  "privileged": false,
+  "interface_port": 4545,
+  "documentation": "https://github.com/Master3307/master-music-manager#readme",
+  "website": "https://github.com/Master3307/master-music-manager",
+  "logo": "https://raw.githubusercontent.com/Master3307/master-music-manager/master/brand/icon-512.png",
+  "config_path": "/var/lib/master-music-manager",
+  "description": "Manage, tag, play and share your music library. Works with Navidrome, Jellyfin, OpenSubsonic servers and plain folders; features you don't want can be taken out in Settings.",
+  "install_methods": [
+    {
+      "type": "default",
+      "script": "ct/master-music-manager.sh",
+      "resources": { "cpu": 2, "ram": 2048, "hdd": 8, "os": "debian", "version": "13" }
+    }
+  ],
+  "default_credentials": { "username": null, "password": null },
+  "notes": [
+    { "text": "The first visit asks you to create the admin account. Point it at your music folder (mount it into the container, for example at /srv/music).", "type": "info" },
+    { "text": "In-app updates defer to the Proxmox update command (type update in the container).", "type": "info" }
+  ]
+}
