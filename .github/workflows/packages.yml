@@ -77,11 +77,7 @@ jobs:
           if npm view "@master3307/master-music-manager@$V" version >/dev/null 2>&1; then echo "$V is already published"; else npm publish; fi
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Point the npm "latest" tag at the highest version (an old version published later must not take it)
-        run: |
-          PKG=@master3307/master-music-manager
-          HIGH=$(npm view "$PKG" versions --json | node -p "JSON.parse(require('fs').readFileSync(0)).filter((v) => /^\\d+\\.\\d+\\.\\d+\\$/.test(v)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop()")
-          npm dist-tag add "$PKG@$HIGH" latest
-          npm view "$PKG" dist-tags
+      - name: Show the npm package's versions and tags (GitHub's npm registry has no dist-tag command: the version published last is "latest")
+        run: npm view @master3307/master-music-manager versions dist-tags --json
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
