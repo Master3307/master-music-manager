@@ -16,6 +16,7 @@ import { StationType } from './StationType.jsx';
 import { SeekBar, ControlRow } from './PlayerControls.jsx';
 import { usePlayerUi, useSidebar, setSidebar, setPlayerUi, MIN_SIDE, MAX_SIDE, DEFAULT as PLAYER_DEFAULT } from '../lib/playerUi.js';
 import { useLayout } from '../lib/layout.js';
+import { useBackToClose, swipeDownToClose } from '../lib/useBack.js';
 
 export function Transport({ compact }) {
   const p = usePlayer();
@@ -424,14 +425,17 @@ export function Deck({ onClose, compact }) {
   const full = () => window.dispatchEvent(new CustomEvent('mmm:fullplayer'));
   const cur = p.current;
   // On a phone the player covers the screen: a bar with a close button that is always there, and a swipe down to leave.
-  const swipe = useRef(null);
+  const phone = typeof matchMedia !== 'undefined' && matchMedia('(max-width: 820px)').matches;
+  useBackToClose(phone && !compact, onClose);
   return (
-    <aside className={cx('deck', compact && 'compact')} aria-label={compact ? 'Queue and lyrics' : 'Player'} onTouchStart={(e) => { swipe.current = e.target.closest('.deck-bar, .deck-art') ? e.touches[0].clientY : null; }} onTouchEnd={(e) => { if (swipe.current != null && e.changedTouches[0].clientY - swipe.current > 90) onClose(); swipe.current = null; }}>
+    <aside className={cx('deck', compact && 'compact')} aria-label={compact ? 'Queue and lyrics' : 'Player'} {...swipeDownToClose(onClose, '.deck-bar, .deck-art, .deck-meta')}>
       <ResizeHandle />
       {!compact && (<>
       <div className="deck-bar">
         <button className="btn icon ghost" onClick={onClose} aria-label="Close the player"><ChevronDown /></button>
+        <span className="deck-grab" aria-hidden="true" />
         <b className="grow">Now playing</b>
+        {cur && <button className="btn icon ghost" onClick={full} aria-label="Big player"><Maximize2 /></button>}
         <button className="btn icon ghost" onClick={() => setExtras(true)} aria-label="Player extras"><SlidersHorizontal /></button>
       </div>
       <div className="deck-top">
@@ -487,6 +491,7 @@ export function Capsule({ onOpen }) {
   const p = usePlayer();
   const menus = useMenus();
   const bar = useRef(null);
+  const up = useRef(null);
   const [drag, setDrag] = useState(null); // 0..1 while dragging the progress bar
   const cur = p.current;
   useEffect(() => {
@@ -501,10 +506,11 @@ export function Capsule({ onOpen }) {
   };
   const shown = drag ?? (d ? p.time / d : 0);
   return (
-    <div className="capsule" role="region" aria-label="Now playing" onContextMenu={(e) => menus.nowPlaying(e, { onFull: onOpen })}>
-      <Cover pid={cur.pid} id={cur.coverArt} size={120} round />
-      {/* A single click doesn't open anything by accident; double-click or the button does. */}
-      <div className="meta" onDoubleClick={onOpen} title="Double-click for the big player">
+    <div className="capsule" role="region" aria-label="Now playing" onContextMenu={(e) => menus.nowPlaying(e, { onFull: onOpen })}
+      onTouchStart={(e) => { up.current = e.target.closest('.btn, .prog') ? null : e.touches[0].clientY; }} onTouchEnd={(e) => { if (up.current != null && up.current - e.changedTouches[0].clientY > 40) onOpen(); up.current = null; }}>
+      <button className="capsule-open" onClick={onOpen} aria-label="Open the player"><Cover pid={cur.pid} id={cur.coverArt} size={120} round /></button>
+      {/* One tap on the song opens the player (the buttons beside it just do their job); a swipe up works too. */}
+      <div className="meta" onClick={onOpen}>
         <b>{cur.title}</b>
         <small>{cur.artist}</small>
       </div>
@@ -551,6 +557,8 @@ export function FullPlayer({ onClose }) {
   const { settings } = useApp();
   const together = settings?.player?.mergeLyricsViz === true;
   const [side, setSide] = useState('lyrics');
+  const phone = typeof matchMedia !== 'undefined' && matchMedia('(max-width: 820px)').matches;
+  useBackToClose(phone, onClose);
   useEffect(() => {
     const k = (e) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', k);
@@ -559,9 +567,9 @@ export function FullPlayer({ onClose }) {
   if (!cur) return null;
   // A portal: the deck has a backdrop blur, which would trap position: fixed inside it.
   return createPortal(
-    <div className="fullplayer" role="dialog" aria-label="Now playing">
+    <div className="fullplayer" role="dialog" aria-label="Now playing" {...swipeDownToClose(onClose, '.bigcover, .fullplayer-close, .fullplayer-top')}>
       <div className="bgfx" style={{ backgroundImage: `url(${coverUrl(cur.pid, cur.coverArt, 300)})` }} />
-      <button className="btn icon fullplayer-close" onClick={onClose} aria-label="Close"><Minimize2 /></button>
+      <button className="btn icon fullplayer-close" onClick={onClose} aria-label="Close the big player">{phone ? <ChevronDown /> : <Minimize2 />}</button>
       <div className="col" style={{ justifyContent: 'center', gap: 22, minHeight: 0 }}>
         <div className="bigcover"><CanvasCover pid={cur.pid} localId={cur.localId} coverArt={cur.coverArt} /></div>
         <div style={{ width: 'min(560px, 100%)', alignSelf: 'center' }}>
