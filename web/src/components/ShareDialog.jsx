@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Share2, Globe, Lock, EyeOff, Check, Copy, ExternalLink, TriangleAlert, Download, ChevronDown } from 'lucide-react';
+import { Share2, Globe, Lock, EyeOff, Check, Copy, ExternalLink, TriangleAlert, Download, ChevronDown, MessageCircle, Send, Cloud, AtSign, Hash, Users, Mail, Smartphone, Tv, Bluetooth } from 'lucide-react';
 import { useApp } from '../lib/app.jsx';
 import { post } from '../lib/api.js';
 import { copy, cx } from '../lib/util.js';
@@ -99,6 +99,7 @@ export function ShareDialog({ kind, refData, title, subtitle, coverArt, count, p
             <a className="btn" href={made.url} target="_blank" rel="noopener noreferrer"><ExternalLink /> Open</a>
             {canShare && <button className="btn" onClick={() => navigator.share({ title: made.title || title, url: made.url }).catch(() => {})}><Share2 /> Send…</button>}
           </div>
+          <ShareTargets url={made.url} title={made.title || title} subtitle={subtitle} />
           {made.key && (
             <div className="share-key">
               <small>The key people need (shown only now)</small>
@@ -164,6 +165,33 @@ export function ShareDialog({ kind, refData, title, subtitle, coverArt, count, p
       )}
       {f.visibility !== 'public' && <p className="faint" style={{ margin: 0, fontSize: 12.5 }}>Link previews (Discord, WhatsApp …) only show the title and cover for public shares.</p>}
     </Modal>
+  );
+}
+
+/** Where to send the link: chat apps and social sites (they open their own share page), mail and text, a TV, and the phone's own sheet for nearby devices and Bluetooth. */
+function ShareTargets({ url, title, subtitle }) {
+  const text = [title, subtitle].filter(Boolean).join(' · ');
+  const enc = encodeURIComponent;
+  const open = (href) => window.open(href, '_blank', 'noopener,noreferrer');
+  const nativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  const canTv = typeof window !== 'undefined' && 'PresentationRequest' in window;
+  const tv = async () => { try { await new window.PresentationRequest([url]).start(); } catch { /* cancelled, or no screen found */ } };
+  const targets = [
+    ['WhatsApp', MessageCircle, () => open(`https://wa.me/?text=${enc(`${text} ${url}`)}`)],
+    ['Telegram', Send, () => open(`https://t.me/share/url?url=${enc(url)}&text=${enc(text)}`)],
+    ['Bluesky', Cloud, () => open(`https://bsky.app/intent/compose?text=${enc(`${text} ${url}`)}`)],
+    ['X', AtSign, () => open(`https://twitter.com/intent/tweet?text=${enc(text)}&url=${enc(url)}`)],
+    ['Reddit', Hash, () => open(`https://www.reddit.com/submit?url=${enc(url)}&title=${enc(text)}`)],
+    ['Facebook', Users, () => open(`https://www.facebook.com/sharer/sharer.php?u=${enc(url)}`)],
+    ['Email', Mail, () => { location.href = `mailto:?subject=${enc(title || 'Music')}&body=${enc(`${text}\n${url}`)}`; }],
+    ['Text message', Smartphone, () => { location.href = `sms:?&body=${enc(`${text} ${url}`)}`; }],
+  ];
+  return (
+    <div className="share-targets" aria-label="Send the link to">
+      {targets.map(([name, I, go]) => <button key={name} type="button" className="share-target" onClick={go}><I /><span>{name}</span></button>)}
+      <button type="button" className="share-target" onClick={tv} disabled={!canTv} title={canTv ? 'Show it on a TV or cast display near you' : 'This browser cannot cast to a screen. Open the link on the TV, or scan the code.'}><Tv /><span>TV{canTv ? '' : ' (soon)'}</span></button>
+      <button type="button" className="share-target" onClick={() => navigator.share({ title, text, url }).catch(() => {})} disabled={!nativeShare} title={nativeShare ? 'Your device’s own sharing: nearby devices, Bluetooth, AirDrop, other apps' : 'Available on phones and some computers'}><Bluetooth /><span>Nearby{nativeShare ? '' : ' (soon)'}</span></button>
+    </div>
   );
 }
 

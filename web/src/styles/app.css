@@ -1309,3 +1309,11 @@ body.resizing { cursor: col-resize; user-select: none; }
 
 /* connected to another device */
 .connected-bar { display: flex; align-items: center; gap: 10px; margin: 8px 12px 0; padding: 8px 12px; border-radius: var(--radius-s); background: color-mix(in oklab, var(--accent) 16%, var(--surface)); border: 1px solid color-mix(in oklab, var(--accent) 40%, var(--line)); font-size: 13.5px; }
+
+/* share: where to send it */
+.share-targets { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; width: 100%; }
+.share-target { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface); color: var(--text-2); font-size: 12px; cursor: pointer; }
+.share-target svg { width: 20px; height: 20px; }
+.share-target:hover:not(:disabled) { background: var(--surface-2, var(--surface)); color: var(--text); border-color: var(--accent); }
+.share-target:disabled { opacity: .45; cursor: not-allowed; }
+@media (max-width: 480px) { .share-targets { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
