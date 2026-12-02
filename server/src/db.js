@@ -155,6 +155,10 @@ CREATE TABLE IF NOT EXISTS scrobbles (
 );
 CREATE INDEX IF NOT EXISTS scrobbles_ts ON scrobbles(ts);
 
+CREATE TABLE IF NOT EXISTS playlist_extras ( -- songs a music server's playlist cannot hold (MIDI files, files it has not read): kept here and shown in the playlist anyway
+  profile_id TEXT NOT NULL, playlist_id TEXT NOT NULL, track_path TEXT NOT NULL, pos INTEGER NOT NULL, added_at INTEGER NOT NULL,
+  PRIMARY KEY (profile_id, playlist_id, track_path)
+);
 CREATE TABLE IF NOT EXISTS playlist_follows ( -- a public playlist somebody saved to their own library (Spotify-style: the playlist itself is not copied)
   user_id TEXT NOT NULL, playlist_id TEXT NOT NULL, created_at INTEGER NOT NULL,
   PRIMARY KEY (user_id, playlist_id)

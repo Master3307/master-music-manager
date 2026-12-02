@@ -75,7 +75,7 @@ export function Playlists() {
           <Link key={pl.id} className="tile" to={`/playlist/${encodeURIComponent(pl.id)}`} onContextMenu={(e) => menus.playlist(e, pl, { onChanged: reload })}>
             <Cover src={playlistCover(pid, pl)} icon={ListMusic} />
             <span className="t ellipsis">{pl.name}</span>
-            <span className="s">{pl.local && pl.visibility && (pl.visibility === 'public' ? <Globe size={11} aria-label="Public" /> : <Lock size={11} aria-label="Private" />)} {plural(pl.songCount || 0, 'song')}{pl.section === 'saved' ? ` · from ${pl.owner || 'someone'}` : pl.local ? ' · in this app' : pl.owner ? ` · ${pl.owner}` : ''}</span>
+            <span className="s">{pl.visibility && (pl.visibility === 'public' ? <Globe size={11} aria-label="Public" /> : <Lock size={11} aria-label="Private" />)} {plural(pl.songCount || 0, 'song')}{pl.section === 'saved' ? ` · from ${pl.owner || 'someone'}` : pl.local ? ' · in this app' : pl.owner ? ` · ${pl.owner}` : ''}</span>
           </Link>
         ))}
       </div>}
@@ -132,7 +132,7 @@ export function Playlists() {
       {create && (
         <Modal title="New playlist" onClose={() => setCreate(null)} footer={<><button className="btn ghost" onClick={() => setCreate(null)}>Cancel</button><button className="btn primary" onClick={make} disabled={!create.name}>Create</button></>}>
           <Field label="Name"><input className="input" value={create.name} onChange={(e) => setCreate({ ...create, name: e.target.value })} autoFocus onKeyDown={(e) => isEnter(e) && create.name && make()} /></Field>
-          {(create.local || !caps.service) && <div className="field"><span className="label">Who can see it</span><Segmented value={create.visibility} onChange={(v) => setCreate({ ...create, visibility: v })} options={[{ value: 'private', label: 'Only me' }, { value: 'public', label: 'Everybody' }]} /><span className="faint" style={{ fontSize: 12.5 }}>{create.visibility === 'public' ? 'Visitors and other accounts can see and play it, and save it to their library.' : 'Only you (and an admin) can see it.'}</span></div>}
+          {<div className="field"><span className="label">Who can see it</span><Segmented value={create.visibility} onChange={(v) => setCreate({ ...create, visibility: v })} options={[{ value: 'private', label: 'Only me' }, { value: 'public', label: 'Everybody' }]} /><span className="faint" style={{ fontSize: 12.5 }}>{create.visibility === 'public' ? 'Visitors and other accounts can see and play it, and save it to their library.' : 'Only you (and an admin) can see it.'}{caps.service && !create.local ? ` On ${caps.kindLabel} this is the playlist’s own public setting.` : ''}</span></div>}
           {caps.service && <Toggle checked={create.local} onChange={(v) => setCreate({ ...create, local: v })} label="Keep it only in Master Music Manager" description={`Off: it’s made on ${caps.kindLabel} and shows in every app.`} />}
         </Modal>
       )}
@@ -262,8 +262,7 @@ export function Playlist() {
         >
           <Field label="Name"><input className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
           <Field label="Description"><textarea className="textarea" rows={3} value={edit.comment} onChange={(e) => setEdit({ ...edit, comment: e.target.value })} /></Field>
-          {pl.local && <div className="field"><span className="label">Who can see it</span><Segmented value={edit.visibility || 'private'} onChange={(v) => setEdit({ ...edit, visibility: v })} options={[{ value: 'private', label: 'Only me' }, { value: 'public', label: 'Everybody' }]} /></div>}
-          {!pl.local && caps.kind !== 'jellyfin' && <Toggle checked={edit.public} onChange={(x) => setEdit({ ...edit, public: x })} label="Public" description="Other people on the server can see it." />}
+          {pl.visibility && caps.kind !== 'jellyfin' && <div className="field"><span className="label">Who can see it</span><Segmented value={edit.visibility || 'private'} onChange={(v) => setEdit({ ...edit, visibility: v })} options={[{ value: 'private', label: 'Only me' }, { value: 'public', label: 'Everybody' }]} /></div>}
         </Modal>
       )}
       {share && <ShareDialog kind="playlist" refData={{ id: pl.id }} title={pl.name} coverArt={pl.coverArt} count={songs.length} pid={pid} onClose={() => setShare(false)} />}

@@ -552,7 +552,7 @@ export function register(app) {
         }
         // A music server login shared by everybody here would show everybody's playlists: only the public ones (and the admin's own view) get through.
         const shared = !p.owner_id && req.user?.role !== 'admin';
-        return [...remote.filter((x) => !shared || x.public).map((x) => ({ ...x, smart: smart.get(x.id) || null })), ...local];
+        return [...remote.filter((x) => !shared || x.public).map((x) => ({ ...x, smart: smart.get(x.id) || null, visibility: x.public ? 'public' : 'private', section: x.owner && p.username && x.owner !== p.username ? 'public' : 'mine' })), ...local];
       } catch (e) {
         if (e.offline) return local.length ? local : Promise.reject(httpError(503, e.message, { offline: true }));
         throw e;
@@ -569,7 +569,7 @@ export function register(app) {
         const songs = JSON.parse(pl.track_ids).map((id) => lib.byId(p.id, id)).filter(Boolean).map(localSong);
         return { id: req.params.id, name: pl.name, comment: pl.comment, visibility: pl.visibility, mine: isOwner(req.user, pl), editable: canEdit(req.user, pl), songs, songCount: songs.length, duration: songs.reduce((a, s) => a + (s.duration || 0), 0), local: true };
       }
-      return svc(() => forProfile(p).playlist(req.params.id)).then((pl) => withLocal(p, pl));
+      return svc(() => forProfile(p).playlist(req.params.id)).then((pl) => withLocal(p, withExtras(p, { ...pl, visibility: pl.public ? 'public' : 'private', editable: !pl.owner || !p.username || pl.owner === p.username || isAdmin(req.user) })));
     }),
   );
   app.post(
@@ -585,7 +585,13 @@ export function register(app) {
         return { id: `lp:${id}`, name };
       }
       const remoteIds = toRemote(p, ids);
-      return svc(() => forProfile(p).createPlaylist(name, remoteIds));
+      const extras = ids.map((x) => localOnly(p, x)).filter(Boolean);
+      return svc(async () => {
+        const made = await forProfile(p).createPlaylist(name, remoteIds);
+        if (req.body.visibility === 'public') await forProfile(p).updatePlaylist(made.id, { public: true }); // the server's own public flag is the visibility
+        if (extras.length) addExtras(p, made.id, extras, remoteIds.length);
+        return made;
+      });
     }),
   );
   app.patch(
@@ -606,8 +612,29 @@ export function register(app) {
       }
       const s = forProfile(p);
       return svc(async () => {
-        if (b.songIds) await s.replacePlaylist(req.params.id, toRemote(p, b.songIds));
-        await s.updatePlaylist(req.params.id, { name: b.name, comment: b.comment, public: b.public, add: toRemote(p, b.add || []), removeIndexes: b.removeIndexes || [] });
+        const id = req.params.id;
+        const extras = extraRows(p, id);
+        if (b.songIds) {
+          // The new order: the server gets its own songs in that order, our extras keep their places in it.
+          const ids = b.songIds;
+          const mine = ids.map((x, i) => [localOnly(p, x), i]).filter(([t]) => t);
+          db.prepare('DELETE FROM playlist_extras WHERE profile_id = ? AND playlist_id = ?').run(p.id, id);
+          for (const [t, i] of mine) addExtras(p, id, [t], i);
+          await s.replacePlaylist(id, toRemote(p, ids.filter((x) => !localOnly(p, x))));
+        }
+        const newExtras = (b.add || []).map((x) => localOnly(p, x)).filter(Boolean);
+        let remoteRemove = b.removeIndexes || [];
+        if (remoteRemove.length && extras.length) {
+          // Indexes count the whole list: the ones that are our extras are removed here, the others are shifted to the server's numbering.
+          const at = new Set(extras.map((e) => e.pos));
+          const gone = new Set(remoteRemove);
+          for (const e of extras) if (gone.has(e.pos)) db.prepare('DELETE FROM playlist_extras WHERE profile_id = ? AND playlist_id = ? AND track_path = ?').run(p.id, id, e.track_path);
+          remoteRemove = remoteRemove.filter((i) => !at.has(i)).map((i) => i - extras.filter((e) => e.pos < i).length);
+          for (const e of extras) if (!gone.has(e.pos)) db.prepare('UPDATE playlist_extras SET pos = ? WHERE profile_id = ? AND playlist_id = ? AND track_path = ?').run(e.pos - [...gone].filter((i) => i < e.pos).length, p.id, id, e.track_path);
+        }
+        const isPublic = b.visibility ? b.visibility === 'public' : b.public; // the server's public flag is the visibility
+        await s.updatePlaylist(id, { name: b.name, comment: b.comment, public: isPublic, add: toRemote(p, (b.add || []).filter((x) => !localOnly(p, x))), removeIndexes: remoteRemove });
+        if (newExtras.length) addExtras(p, id, newExtras, (await s.playlist(id)).songCount + extras.length);
         return { ok: true };
       });
     }),
@@ -624,6 +651,7 @@ export function register(app) {
         db.prepare('DELETE FROM playlist_follows WHERE playlist_id = ?').run(pl.id);
         return { ok: true };
       }
+      db.prepare('DELETE FROM playlist_extras WHERE profile_id = ? AND playlist_id = ?').run(p.id, req.params.id);
       return svc(() => forProfile(p).deletePlaylist(req.params.id).then(() => ({ ok: true })));
     }),
   );
@@ -949,6 +977,30 @@ function toRemote(p, ids) {
       return s;
     })
     .filter(Boolean);
+}
+
+/** Songs of ours the music server cannot put in a playlist (MIDI files, files it has not read yet): they are kept next to the playlist here. */
+const localOnly = (p, id) => {
+  const s = String(id);
+  const t = s.startsWith('l:') ? lib.byId(p.id, s.slice(2)) : null;
+  return t && !t.remoteId ? t : null;
+};
+const extraRows = (p, plId) => db.prepare('SELECT * FROM playlist_extras WHERE profile_id = ? AND playlist_id = ? ORDER BY pos, added_at').all(p.id, plId);
+/** The playlist as the person sees it: the server's songs with our extras put back where they were placed. */
+function withExtras(p, pl) {
+  const rows = extraRows(p, pl.id);
+  if (!rows.length || !pl.songs) return pl;
+  const byPath = new Map(lib.all(p.id).map((t) => [t.path, t]));
+  const songs = pl.songs.slice();
+  for (const r of rows) {
+    const t = byPath.get(r.track_path);
+    if (t) songs.splice(Math.min(r.pos, songs.length), 0, localSong(t));
+  }
+  return { ...pl, songs, songCount: songs.length, duration: songs.reduce((a, x) => a + (x.duration || 0), 0) };
+}
+function addExtras(p, plId, tracks, startAt) {
+  const ins = db.prepare('INSERT OR IGNORE INTO playlist_extras (profile_id, playlist_id, track_path, pos, added_at) VALUES (?, ?, ?, ?, ?)');
+  tracks.forEach((t, i) => ins.run(p.id, plId, t.path, startAt + i, now()));
 }
 
 async function pipeResponse(r, req, res) {
