@@ -313,7 +313,8 @@ export function register(app) {
   // The same events over a WebSocket: browsers don't count an open WebSocket
   // as "the page is still loading" (they do for EventSource). index.js hands
   // upgrade requests to the app, so login and roles apply as for any route.
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
+  // 256 KB: the biggest thing a window sends is the queue it is playing (playback sync). A bigger frame is refused, never fatal.
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
   app.get('/api/ws', requireUser, (req, res) => {
     if (!req.wsHead) return res.status(426).json({ error: 'Use a WebSocket here' });
     // Only our own pages may open it (no cross-site WebSocket hijacking).
@@ -329,16 +330,35 @@ export function register(app) {
       send('hello', { at: Date.now() }); // proves to the browser that messages get through
       // The demo's visitor has the admin role so every page shows, but must never see the server's log or other people's jobs.
       const admin = req.user?.role === 'admin' && process.env.MMM_DEMO !== '1';
-      const mine = (id) => admin || (req.user?.id && jobs.get(id)?.user_id === req.user.id);
+      // Whose a job is never changes: ask the database once per job, not once per progress or log line.
+      const owners = new Map();
+      const mine = (id) => {
+        if (admin) return true;
+        if (!req.user?.id) return false;
+        let yes = owners.get(id);
+        if (yes === undefined) {
+          yes = jobs.get(id)?.user_id === req.user.id;
+          if (owners.size > 2000) owners.clear();
+          owners.set(id, yes);
+        }
+        return yes;
+      };
       // Admins see every job and the app log; an account only its own jobs; a visitor nothing.
       const offJobs = jobs.subscribe((e) => {
         if (e.type === 'job' ? mine(e.job?.id) : e.type === 'log' ? mine(e.id) : e.type === 'changed' ? Boolean(req.user) : admin) send(e.type, e);
       });
       const offLog = log.subscribe((e) => admin && e.level !== 'debug' && send('applog', e));
+      // A connection that errors (a frame that is too big, a broken socket) is closed by the library: it must never take the server down.
+      ws.on('error', () => {});
+      // Nobody needs hundreds of messages in a few seconds: a flood is closed.
+      let sent = 0;
+      const window = setInterval(() => { sent = 0; }, 10_000);
+      ws.on('message', () => { if (++sent > 400) ws.close(1008, 'Too many messages'); });
       playsync.attach(ws, req.user);
       const ping = setInterval(() => ws.readyState === 1 && ws.ping(), 25_000);
       ws.on('close', () => {
         clearInterval(ping);
+        clearInterval(window);
         offJobs();
         offLog();
       });

@@ -12,7 +12,7 @@ import * as settings from '../settings.js';
 import * as lib from '../library/index.js';
 import { getProfile, canUse, forProfile, svc, status, features } from '../services/index.js';
 import { requireUser } from '../auth.js';
-import { isOwner, isAdmin, canSee, canEdit, visibilityOf } from '../lib/playlistAccess.js';
+import { isOwner, isAdmin, canSee, canEdit, visibilityOf, canUseServerPlaylist } from '../lib/playlistAccess.js';
 import { httpError, json, str, bool, shuffled } from '../lib/http.js';
 import { sha256, uuid } from '../lib/crypto.js';
 import * as tags from '../library/tags.js';
@@ -551,8 +551,7 @@ export function register(app) {
           } catch {}
         }
         // A music server login shared by everybody here would show everybody's playlists: only the public ones (and the admin's own view) get through.
-        const shared = !p.owner_id && req.user?.role !== 'admin';
-        return [...remote.filter((x) => !shared || x.public).map((x) => ({ ...x, smart: smart.get(x.id) || null, visibility: x.public ? 'public' : 'private', section: x.owner && p.username && x.owner !== p.username ? 'public' : 'mine' })), ...local];
+        return [...remote.filter((x) => canUseServerPlaylist(p, req.user, x)).map((x) => ({ ...x, smart: smart.get(x.id) || null, visibility: x.public ? 'public' : 'private', section: x.owner && p.username && x.owner !== p.username ? 'public' : 'mine' })), ...local];
       } catch (e) {
         if (e.offline) return local.length ? local : Promise.reject(httpError(503, e.message, { offline: true }));
         throw e;
@@ -569,7 +568,7 @@ export function register(app) {
         const songs = JSON.parse(pl.track_ids).map((id) => lib.byId(p.id, id)).filter(Boolean).map(localSong);
         return { id: req.params.id, name: pl.name, comment: pl.comment, visibility: pl.visibility, mine: isOwner(req.user, pl), editable: canEdit(req.user, pl), songs, songCount: songs.length, duration: songs.reduce((a, s) => a + (s.duration || 0), 0), local: true };
       }
-      return svc(() => forProfile(p).playlist(req.params.id)).then((pl) => withLocal(p, withExtras(p, { ...pl, visibility: pl.public ? 'public' : 'private', editable: !pl.owner || !p.username || pl.owner === p.username || isAdmin(req.user) })));
+      return svc(() => forProfile(p).playlist(req.params.id)).then((pl) => { if (!canUseServerPlaylist(p, req.user, pl)) throw httpError(404, 'No such playlist'); return pl; }).then((pl) => withLocal(p, withExtras(p, { ...pl, visibility: pl.public ? 'public' : 'private', editable: !pl.owner || !p.username || pl.owner === p.username || isAdmin(req.user) })));
     }),
   );
   app.post(
@@ -610,6 +609,7 @@ export function register(app) {
         db.prepare('UPDATE local_playlists SET name = COALESCE(?, name), comment = COALESCE(?, comment), visibility = COALESCE(?, visibility), track_ids = ?, updated_at = ? WHERE id = ?').run(b.name ?? null, b.comment ?? null, b.visibility ? visibilityOf(b.visibility) : null, JSON.stringify(ids), now(), pl.id);
         return { ok: true };
       }
+      if (!p.owner_id && !isAdmin(req.user)) throw httpError(403, 'Only admins change the music server’s playlists');
       const s = forProfile(p);
       return svc(async () => {
         const id = req.params.id;
@@ -651,6 +651,7 @@ export function register(app) {
         db.prepare('DELETE FROM playlist_follows WHERE playlist_id = ?').run(pl.id);
         return { ok: true };
       }
+      if (!p.owner_id && !isAdmin(req.user)) throw httpError(403, 'Only admins change the music server’s playlists');
       db.prepare('DELETE FROM playlist_extras WHERE profile_id = ? AND playlist_id = ?').run(p.id, req.params.id);
       return svc(() => forProfile(p).deletePlaylist(req.params.id).then(() => ({ ok: true })));
     }),

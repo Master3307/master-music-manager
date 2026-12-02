@@ -5,3 +5,8 @@ export const isOwner = (user, pl) => Boolean(user?.id) && pl.owner_id === user.i
 export const canSee = (user, pl) => pl.visibility !== 'private' || isOwner(user, pl) || isAdmin(user);
 export const canEdit = (user, pl) => isOwner(user, pl) || isAdmin(user);
 export const visibilityOf = (v) => (v === 'public' ? 'public' : 'private');
+/**
+ * A playlist on the music server (Navidrome …). When every account here uses one shared login, the server cannot tell people apart, so an
+ * account that is not an admin may only use the public ones. With a login of your own, everything the server shows you is yours to use.
+ */
+export const canUseServerPlaylist = (profile, user, pl) => isAdmin(user) || Boolean(profile.owner_id) || Boolean(pl?.public);

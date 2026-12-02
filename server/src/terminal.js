@@ -82,6 +82,7 @@ export function register(app) {
     wss.handleUpgrade(req, req.socket, req.wsHead, (ws) => {
       const send = (msg) => ws.readyState === 1 && ws.send(JSON.stringify(msg));
       let child = null;
+      ws.on('error', () => {}); // a bad frame or a broken socket closes this connection, never the server
       send({ t: 'hello' });
       const ping = setInterval(() => ws.readyState === 1 && ws.ping(), 20_000);
       const stop = () => {
