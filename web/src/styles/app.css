@@ -1453,5 +1453,5 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 
 /* the settings side list scrolls by itself, so a long list never needs the whole page to move */
 @media (min-width: 821px) {
-  .settings-nav { top: 8px; max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; padding-right: 4px; }
+  .settings-nav { top: 8px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; padding-right: 4px; }
 }

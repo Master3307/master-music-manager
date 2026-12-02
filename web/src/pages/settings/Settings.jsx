@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router';
 import {
   Settings as Cog, Palette, Library, FolderTree, FileAudio, Download, Play, Share2, Shield, User, Network, Puzzle, Archive, ScrollText, RefreshCw, Plus, Trash2, Pencil, Wifi, WifiOff,
@@ -193,8 +193,29 @@ export default function Settings() {
   dirty.current = d.dirty;
   useEffect(() => () => dirty.current && toast('Your unsaved settings are kept. Open Settings to save or revert them.'), []);
   useFindHighlight();
-  // The side list has its own scroll position, kept when you switch pages; it only moves to show the page you are on.
   const navRef = useRef(null);
+  // The side list is as tall as the room that is left for it: the area the app gives the page (not the browser window, which the top bar and
+  // the player also use), minus how far down it starts. It follows the page as it scrolls, so it never runs out of sight.
+  useLayoutEffect(() => {
+    const c = document.querySelector('.content');
+    const nav = navRef.current;
+    const box = document.querySelector('.settings');
+    if (!c || !nav || !box || matchMedia('(max-width: 820px)').matches) return undefined;
+    let raf = 0;
+    const fit = () => {
+      raf = 0;
+      const natural = box.getBoundingClientRect().top - c.getBoundingClientRect().top + c.scrollTop; // where the list starts when the page is at the top
+      const room = c.clientHeight - Math.max(8, natural - c.scrollTop) - 8;
+      nav.style.maxHeight = `${Math.max(160, Math.floor(room))}px`;
+    };
+    const later = () => { if (!raf) raf = requestAnimationFrame(fit); };
+    fit();
+    c.addEventListener('scroll', later, { passive: true });
+    const ro = new ResizeObserver(later);
+    ro.observe(c);
+    return () => { c.removeEventListener('scroll', later); ro.disconnect(); cancelAnimationFrame(raf); nav.style.maxHeight = ''; };
+  }, []);
+  // The side list has its own scroll position, kept when you switch pages; it only moves to show the page you are on.
   const here = location.pathname.split('/')[2] || '';
   useEffect(() => {
     const nav = navRef.current;
