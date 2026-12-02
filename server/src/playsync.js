@@ -9,7 +9,8 @@ const hubOf = (key) => {
   if (!hubs.has(key)) hubs.set(key, { devices: new Map(), active: null, state: null, savedAt: 0 });
   return hubs.get(key);
 };
-export const accountKey = (user) => (user?.id || (user?.anonymous && !user.guest ? 'anon' : null));
+// In the public demo everybody is the same account, so nothing may be shared or resumed between windows: no key, no sync.
+export const accountKey = (user) => (process.env.MMM_DEMO === '1' ? null : user?.id || (user?.anonymous && !user.guest ? 'anon' : null));
 
 export const saved = (key) => {
   const row = db.prepare('SELECT state, updated_at FROM play_state WHERE user_id = ?').get(key);

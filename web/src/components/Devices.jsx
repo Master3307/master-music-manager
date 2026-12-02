@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Speaker, MonitorSmartphone, Check, Pencil, Volume2, Unplug } from 'lucide-react';
 import { usePlayer } from '../lib/player.jsx';
+import { useApp } from '../lib/app.jsx';
 import { useSync, DEVICE_ID, defaultDeviceName, setDeviceName, labelled } from '../lib/sync.js';
 import { playHere, playOn } from '../lib/playerSync.js';
 import { Menu, MenuItem, MenuSep } from './ui.jsx';
@@ -18,6 +19,7 @@ function useOutputs(open) {
 
 /** Pick where the music plays: one of your open windows (a phone, a laptop, another tab) or a sound output of this one. */
 export function DevicesButton({ className }) {
+  const { me } = useApp();
   const p = usePlayer();
   const sync = useSync();
   const [at, setAt] = useState(null);
@@ -25,7 +27,7 @@ export function DevicesButton({ className }) {
   const outputs = useOutputs(Boolean(at));
   const others = labelled(sync.devices).filter((d) => d.id !== DEVICE_ID);
   const remote = Boolean(p.remote);
-  if (!sync.connected) return null;
+  if (!sync.connected || me?.demo) return null; // the demo's windows are never connected to each other
   const rename = () => { const n = window.prompt('Name this device', defaultDeviceName()); if (n !== null) setDeviceName(n.trim()); };
   return (
     <>
