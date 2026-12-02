@@ -1,0 +1,135 @@
+name: Bug report
+description: Something does not work the way it should.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. A good report is the fastest way to a fix.
+
+        **Please do not post** passwords, API keys, tokens, setup codes, share links that carry a key, or the private addresses of your servers. Blank them out (for example `https://••••`) before you paste logs or screenshots.
+        For a **security problem**, do not open an issue: use the "Report a vulnerability" link on the issue chooser page instead.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you start
+      options:
+        - label: I searched the open and closed issues, and this has not been reported yet.
+          required: true
+        - label: I tried the newest version (Settings → System & updates → Check now), or I say below why I could not.
+          required: true
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: A short description in your own words. Include the exact error message if there is one.
+      placeholder: "When I … the page … instead of …"
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest set of steps that makes it happen, starting from a normal page.
+      placeholder: |
+        1. Open …
+        2. Click …
+        3. See …
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect instead?
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Settings → System & updates, or run `mmm status`.
+      placeholder: "1.9.4"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install it?
+      options:
+        - One-line installer (curl … | bash)
+        - Docker or Docker Compose
+        - npm package
+        - Proxmox helper script / LXC container
+        - From source (git clone)
+        - The public demo site
+        - Other (say so below)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where does it happen?
+      options:
+        - Player (bar, sidebar, full screen, queue, lyrics)
+        - Library, tags, covers or the editors
+        - Add / import / downloads
+        - Playlists or radio
+        - Sharing and share pages
+        - Home, stats or settings pages
+        - Several devices (playback sync, remote control)
+        - Install, update or the mmm command
+        - Navidrome plugin
+        - Accounts, login or permissions
+        - Something else
+    validations:
+      required: true
+
+  - type: dropdown
+    id: server
+    attributes:
+      label: Music server
+      description: What the library is connected to, if anything.
+      options:
+        - Folder only (no server)
+        - Navidrome
+        - Jellyfin
+        - Another OpenSubsonic server
+        - Not sure
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Browser, device and system
+      description: Only if it is about the web app. For example "Firefox 140 on Linux", "Safari on iPhone", "Chrome on Android".
+      placeholder: "Firefox 140 on Linux"
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and console output
+      description: |
+        Settings → Logs, or `mmm logs`. For a problem in the page, also the browser console (F12 → Console).
+        Remove anything private first. Only paste what is around the problem, not the whole file.
+      render: shell
+
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshots or a short recording
+      description: Drag files into this box. A picture of the problem often says more than words.
+
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: What you already tried, when it started, whether it happens every time.

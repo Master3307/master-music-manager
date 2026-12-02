@@ -1,0 +1,106 @@
+name: Feature request
+description: Suggest something new, or a better way to do something.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are welcome. The more clearly you describe **what you are trying to do**, the better the answer can be, even when it ends up different from your suggestion.
+
+        This form is for ideas. If something is broken, use the bug report. If you only have a question, the README and `docs/` folder answer most of them.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you start
+      options:
+        - label: I searched the open and closed issues, and nobody has asked for this yet.
+          required: true
+        - label: I checked the README, `docs/` and Settings, and it is not already possible.
+          required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The situation or problem, not the solution. Who is it for, and what gets in the way today?
+      placeholder: "When I … I can't …, so I have to …"
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: What would you like to happen?
+      description: Describe it the way you would use it. Sketches, examples and similar apps all help.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What have you tried or considered instead?
+      description: Workarounds, other tools, or other ways it could work.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part is it about?
+      options:
+        - Player (bar, sidebar, full screen, queue, lyrics)
+        - Library, tags, covers or the editors
+        - Add / import / downloads
+        - Playlists or radio
+        - Sharing and share pages
+        - Home, stats or settings pages
+        - Several devices (playback sync, remote control)
+        - Install, update or the mmm command
+        - Navidrome, Jellyfin or OpenSubsonic support
+        - Accounts, login or permissions
+        - Something else
+    validations:
+      required: true
+
+  - type: dropdown
+    id: importance
+    attributes:
+      label: How much would it matter to you?
+      options:
+        - Nice to have
+        - I would use it often
+        - It stops me from using the app the way I want
+    validations:
+      required: true
+
+  - type: dropdown
+    id: removable
+    attributes:
+      label: Should everyone get it by default?
+      description: Master Music Manager lets people take features out (Settings → Features). Say if this should be one of them.
+      options:
+        - Yes, on for everybody
+        - On by default, but it should be possible to take it out
+        - Off by default, switched on by people who want it
+        - Not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: media
+    attributes:
+      label: Mockups, screenshots or links
+      description: Drag files into this box, or paste links to examples.
+
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Can you help?
+      options:
+        - label: I can test a preview of it.
+        - label: I would like to work on it myself (please say so below, so we can talk first).
+
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/Master3307/master-music-manager/security/advisories/new
+    about: Please report security problems privately here, not in a public issue.
+  - name: Try the public demo
+    url: https://demo-mmm.master3307.org
+    about: See how it behaves before you report something. The demo starts over every few hours.
+  - name: Read the docs
+    url: https://github.com/Master3307/master-music-manager#readme
+    about: Install, update, features you can take out, the download proxy, Proxmox and more.
