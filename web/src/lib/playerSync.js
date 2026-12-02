@@ -42,6 +42,15 @@ export function usePlayerSync(local) {
     return () => clearInterval(t);
   }, [remoteOn, sync.state?.playing]);
 
+  // A window with nothing of its own, and nothing playing elsewhere: it picks up where the account last was (paused, at the same second).
+  const restored = useRef(false);
+  useEffect(() => {
+    const p = ref.current;
+    if (restored.current || !sync.connected || sync.active || !sync.restored || !sync.state?.queue?.length || p.queue.length || p.playing) return;
+    restored.current = true;
+    p.restore(sync.state.queue, sync.state.index || 0, sync.state.time || 0);
+  }, [sync.connected, sync.active, sync.restored, sync.state]);
+
   // What other windows ask of this one.
   useEffect(() => setSyncHandlers({
     command: ({ cmd, arg }) => {
