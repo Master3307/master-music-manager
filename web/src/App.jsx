@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate, Link } from 'react-router';
 import { useApp } from './lib/app.jsx';
 import { usePlayer } from './lib/player.jsx';
@@ -109,8 +109,18 @@ function Shell() {
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, []);
+  const lastPath = useRef(pathname);
   useEffect(() => {
-    document.querySelector('.content')?.scrollTo(0, 0);
+    const was = lastPath.current;
+    lastPath.current = pathname;
+    const content = document.querySelector('.content');
+    // Between two settings pages only the page next to the side list starts at its top: the list (and the search above it) stays where it is.
+    if (/^\/settings\//.test(was) && /^\/settings\//.test(pathname)) {
+      const top = document.querySelector('.settings')?.offsetTop ?? 0;
+      if (content && content.scrollTop > top) content.scrollTo(0, top);
+      return;
+    }
+    content?.scrollTo(0, 0);
   }, [pathname]);
   const small = typeof matchMedia !== 'undefined' && matchMedia('(max-width: 820px)').matches;
   const withBar = !small && deck && side.withBar; // opened from Queue or Lyrics in the bar: only that tab, and the bar stays

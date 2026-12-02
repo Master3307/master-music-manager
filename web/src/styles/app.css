@@ -1450,3 +1450,8 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .update-status { display: flex; align-items: center; gap: 8px; min-height: 24px; font-size: 13.5px; color: var(--text-2); }
 .update-status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); flex: none; }
 .update-status .dot.ok { background: #22c55e; } .update-status .dot.warn { background: #f59e0b; } .update-status .dot.bad { background: var(--danger, #ef4444); }
+
+/* the settings side list scrolls by itself, so a long list never needs the whole page to move */
+@media (min-width: 821px) {
+  .settings-nav { top: 8px; max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; padding-right: 4px; }
+}

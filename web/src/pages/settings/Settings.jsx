@@ -193,11 +193,22 @@ export default function Settings() {
   dirty.current = d.dirty;
   useEffect(() => () => dirty.current && toast('Your unsaved settings are kept. Open Settings to save or revert them.'), []);
   useFindHighlight();
+  // The side list has its own scroll position, kept when you switch pages; it only moves to show the page you are on.
+  const navRef = useRef(null);
+  const here = location.pathname.split('/')[2] || '';
+  useEffect(() => {
+    const nav = navRef.current;
+    const a = nav?.querySelector('a.active');
+    if (!nav || !a) return;
+    const n = nav.getBoundingClientRect(), r = a.getBoundingClientRect();
+    if (r.top < n.top + 8) nav.scrollTop -= n.top + 8 - r.top;
+    else if (r.bottom > n.bottom - 8) nav.scrollTop += r.bottom - n.bottom + 8;
+  }, [here]);
   return (
     <DraftContext.Provider value={d}>
     <SettingsSearch admin={isAdmin} />
     <div className="settings" style={{ marginTop: 10 }}>
-      <nav className="settings-nav" aria-label="Settings">
+      <nav className="settings-nav" aria-label="Settings" ref={navRef}>
         {NAV_GROUPS.map(([group, items]) => {
           const shown = items.filter(([id]) => (isAdmin || ['look', 'account', 'player', 'playerui', 'midi'].includes(id)) && (!NAV_FEATURE[id] || has(NAV_FEATURE[id])));
           return shown.length > 0 && (
