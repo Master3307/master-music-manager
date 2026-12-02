@@ -72,6 +72,8 @@ const L = 'listen';
 const RULES = [
   // [method regex, path regex, permission]
   [/.*/, /^\/api\/(auth\/|health$|plugin\/|fed\/|metrics$)/, 'open'], // metrics checks its own token
+  [/^GET$/, /^\/api\/ws$/, L], // live updates: what each person gets is filtered in the handler (admins: everything, accounts: their own)
+  [/^GET$/, /^\/api\/playstate$/, 'personal'],
   [/.*/, /^\/api\/account\//, 'self'],
   [/^POST$/, /^\/api\/download-requests$/, 'self'],
   [/^GET$/, /^\/api\/radios\/(lookup|browse|facets)$/, 'manage'], // an outgoing search: for people who may add stations

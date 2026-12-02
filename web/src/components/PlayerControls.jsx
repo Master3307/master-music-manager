@@ -5,6 +5,7 @@ import {
 import { usePlayer, streamKey } from '../lib/player.jsx';
 import { useApp } from '../lib/app.jsx';
 import { usePlayerUi, showTab, useSidebar } from '../lib/playerUi.js';
+import { DevicesButton } from './Devices.jsx';
 import { post } from '../lib/api.js';
 import { fmtTime, cx } from '../lib/util.js';
 import { Range, Stars } from './ui.jsx';
@@ -150,6 +151,7 @@ export function Control({ id, onExtras, bar }) {
     case 'stop': return btn('Stop', <Square fill="currentColor" style={{ width: 15, height: 15 }} />, () => { p.pause(); if (!p.live) p.seek(0); });
     case 'queue': return btn('Queue', <ListMusic />, () => showTab('next', { fromBar: bar }), side.open && side.tab === 'next');
     case 'lyrics': return btn('Lyrics', <Mic2 />, () => showTab('lyrics', { fromBar: bar }), side.open && side.tab === 'lyrics');
+    case 'devices': return <DevicesButton />;
     case 'heart': return <HeartButton />;
     case 'rating':
       if (!cur || cur.radio || !personal) return null;

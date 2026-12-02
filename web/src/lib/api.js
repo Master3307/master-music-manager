@@ -112,6 +112,18 @@ function sendPart(url, blob, onLoaded, signal) {
   });
 }
 
+// The live connection also carries playback sync between devices: what to send, who to tell when it is (again) open, who gets the frames.
+let liveWs = null;
+const liveOpen = new Set();
+const syncFrames = new Set();
+export const sendLive = (type, data) => {
+  if (liveWs?.readyState !== 1) return false;
+  liveWs.send(JSON.stringify({ type, data }));
+  return true;
+};
+export const onLiveOpen = (fn) => { liveOpen.add(fn); if (liveWs?.readyState === 1) fn(); return () => liveOpen.delete(fn); };
+export const onSyncFrame = (fn) => { syncFrames.add(fn); return () => syncFrames.delete(fn); };
+
 /**
  * Live events: job progress, job logs, app log lines. Reconnects by itself.
  * A WebSocket first (an open WebSocket doesn't keep the browser's loading
@@ -123,7 +135,7 @@ export function events(handlers) {
   let retry;
   let wsWorks = null; // null = not tried yet
   let backoff = 1000;
-  const deliver = (type, data) => handlers[type]?.(data);
+  const deliver = (type, data) => (type === 'sync' ? syncFrames.forEach((fn) => fn(data)) : handlers[type]?.(data));
   const again = () => {
     if (closed) return;
     retry = setTimeout(open, backoff);
@@ -163,6 +175,8 @@ export function events(handlers) {
       if (!heard) {
         heard = true;
         wsWorks = true;
+        liveWs = ws;
+        liveOpen.forEach((fn) => fn());
       }
       try {
         const { type, data } = JSON.parse(m.data);
@@ -170,6 +184,7 @@ export function events(handlers) {
       } catch {}
     };
     ws.onclose = () => {
+      if (liveWs === ws) liveWs = null;
       if (closed) return;
       // Never got through (a proxy without WebSockets): use EventSource from now on.
       if (!opened && wsWorks === null) {

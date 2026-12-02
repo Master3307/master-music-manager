@@ -155,6 +155,9 @@ CREATE TABLE IF NOT EXISTS scrobbles (
 );
 CREATE INDEX IF NOT EXISTS scrobbles_ts ON scrobbles(ts);
 
+CREATE TABLE IF NOT EXISTS play_state ( -- what an account was last playing (queue, song, position), so a new window can pick it up
+  user_id TEXT PRIMARY KEY, state TEXT NOT NULL, updated_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS playlist_extras ( -- songs a music server's playlist cannot hold (MIDI files, files it has not read): kept here and shown in the playlist anyway
   profile_id TEXT NOT NULL, playlist_id TEXT NOT NULL, track_path TEXT NOT NULL, pos INTEGER NOT NULL, added_at INTEGER NOT NULL,
   PRIMARY KEY (profile_id, playlist_id, track_path)

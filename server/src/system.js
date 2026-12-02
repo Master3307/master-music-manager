@@ -11,6 +11,7 @@ import * as settings from './settings.js';
 import * as jobs from './jobs.js';
 import { log } from './lib/log.js';
 import { httpError, json, str, bool, sendSse } from './lib/http.js';
+import * as playsync from './playsync.js';
 import { requireUser, requireAdmin } from './auth.js';
 import { seal, unseal, passphraseKey, sha256, safeEqual, token } from './lib/crypto.js';
 import { merge as mergeScrobbles } from './scrobbles.js';
@@ -326,15 +327,20 @@ export function register(app) {
     wss.handleUpgrade(req, req.socket, req.wsHead, (ws) => {
       const send = (type, data) => ws.readyState === 1 && ws.send(JSON.stringify({ type, data }));
       send('hello', { at: Date.now() }); // proves to the browser that messages get through
-      const offJobs = jobs.subscribe((e) => send(e.type, e));
-      const offLog = log.subscribe((e) => e.level !== 'debug' && send('applog', e));
+      const admin = req.user?.role === 'admin';
+      const mine = (id) => admin || (req.user?.id && jobs.get(id)?.user_id === req.user.id);
+      // Admins see every job and the app log; an account only its own jobs; a visitor nothing.
+      const offJobs = jobs.subscribe((e) => {
+        if (e.type === 'job' ? mine(e.job?.id) : e.type === 'log' ? mine(e.id) : e.type === 'changed' ? Boolean(req.user) : admin) send(e.type, e);
+      });
+      const offLog = log.subscribe((e) => admin && e.level !== 'debug' && send('applog', e));
+      playsync.attach(ws, req.user);
       const ping = setInterval(() => ws.readyState === 1 && ws.ping(), 25_000);
       ws.on('close', () => {
         clearInterval(ping);
         offJobs();
         offLog();
       });
-      ws.on('message', () => {}); // nothing to receive
     });
   });
 

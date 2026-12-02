@@ -23,6 +23,7 @@ export const CONTROLS = {
   stop: ['Stop', 'Stop and go back to the start'],
   queue: ['Queue', 'Open what is coming up in the sidebar (press again to close it)'],
   lyrics: ['Lyrics', 'Open the lyrics in the sidebar (press again to close it)'],
+  devices: ['Devices', 'Choose where it plays: another window or phone of yours, or a sound output of this one'],
   heart: ['Favorite', 'Add to your favorites'],
   rating: ['Star rating', 'Rate the song with 1 to 5 stars'],
   volume: ['Volume', 'Mute button, slider and exact number'],
@@ -49,7 +50,7 @@ export const DEFAULT = {
   seek: 'under', // under the buttons | above the bar, as a thin line
   sprite: 'cat', // what the Picture button shows: a built-in, or "gif:<id>"
   spriteSize: 'm',
-  mini: { center: ['stop', 'shuffle', 'prev', 'play', 'next', 'repeat'], right: ['capture', 'rating', 'extras', 'heart', 'volume'] },
+  mini: { center: ['stop', 'shuffle', 'prev', 'play', 'next', 'repeat'], right: ['capture', 'rating', 'extras', 'heart', 'devices', 'volume'] },
   sideWidth: 340, // the sidebar's width in pixels: drag its edge
   keepBar: true, // Queue and Lyrics in the bar open the sidebar with only that tab, and the bar stays at the bottom
   phoneOpens: 'sidebar', // tapping the small player on a phone opens: the player ('sidebar') or the big one ('full')

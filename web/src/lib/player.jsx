@@ -1,3 +1,4 @@
+import { usePlayerSync } from './playerSync.js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { get, post } from './api.js';
 import { coverUrl, dominantColor, store } from './util.js';
@@ -637,15 +638,16 @@ export function PlayerProvider({ children }) {
   const uiDuration = isRadio ? radioWindow : duration;
   ui.current = { time: uiTime, duration: uiDuration };
 
-  const value = useMemo(
+  const local = useMemo(
     () => ({
       audio: audio.current, queue, index, current, playing, time: uiTime, duration: uiDuration,
       live: isRadio ? { supported: shift.supported, behind: radioBehind, window: radioWindow, goLive: () => radioSeekRef.current?.(radioWindow) } : null, buffering, volume, muted, shuffle, repeat, source, error,
       play, pause, toggle, seek, next: () => next(), prev, playList, restore, addToQueue, removeAt, move, clear, jump,
-      setVolume: setVolumeState, setMuted, setShuffle, setRepeat, ensureAnalyser, analyser,
+      setVolume: setVolumeState, setSink: (id) => audio.current?.setSinkId?.(id), setMuted, setShuffle, setRepeat, ensureAnalyser, analyser,
       extras, setExtras, trash, setTrash, bookmarks, setBookmarks, skipIn, cancelSkip: () => { setSkipIn(null); setError('Stopped skipping. Press next to move on.'); },
     }),
     [queue, index, current, playing, uiTime, uiDuration, isRadio, shift.supported, radioBehind, radioWindow, buffering, volume, muted, shuffle, repeat, source, error, play, pause, toggle, seek, next, prev, playList, restore, addToQueue, removeAt, move, clear, jump, ensureAnalyser, extras, setExtras, trash, bookmarks, skipIn],
   );
+  const value = usePlayerSync(local); // when another window of the account is playing, this player shows and controls that one
   return <PlayerCtx.Provider value={value}>{children}</PlayerCtx.Provider>;
 }
