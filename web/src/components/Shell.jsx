@@ -332,61 +332,37 @@ function UserButton() {
       </button>
       {m && (
         <Menu at={m} align="right" onClose={() => setM(null)}>
-          <div className="menu-label">{me?.user ? `Signed in as ${name}` : 'Not signed in (logins are off)'}</div>
-          {!me?.user && (
-            <MenuItem icon={KeyRound} onClick={() => nav('/login')}>
-              Log in
-            </MenuItem>
-          )}
-          <MenuItem icon={Settings} onClick={() => nav('/settings')}>
-            Settings
-          </MenuItem>
+          <div className="um">
+            <div className="um-head">
+              <span className="avatar big" aria-hidden="true">{me?.user?.avatar ? <img src={me.user.avatar} alt="" /> : name[0]?.toUpperCase()}</span>
+              <div className="grow" style={{ minWidth: 0 }}>
+                <b className="ellipsis" style={{ display: 'block' }}>{name}</b>
+                <small className="faint ellipsis" style={{ display: 'block' }}>{me?.user ? `${me.user.username}${me.user.role ? ` · ${me.user.role}` : ''}` : 'Logins are off'}</small>
+              </div>
+              <button className="btn icon ghost" onClick={() => { setM(null); nav('/settings'); }} aria-label="Settings" title="Settings"><Settings /></button>
+            </div>
+            {!me?.user && <button className="btn primary um-login" onClick={() => nav('/login')}><KeyRound /> Log in</button>}
+            <div className="um-theme" role="radiogroup" aria-label="Colours">
+              {[['light', Sun, 'Light'], ['dark', Moon, 'Dark'], ['system', Monitor, 'Auto']].map(([v, I, label]) => (
+                <button key={v} role="radio" aria-checked={mode === v} className={cx(mode === v && 'on')} onClick={() => saveSetting('appearance', { mode: v })}><I /> {label}</button>
+              ))}
+            </div>
+            <button className="um-switch" role="switch" aria-checked={Boolean(settings?.appearance?.simple)} onClick={() => saveSetting('appearance', { simple: !settings?.appearance?.simple })}>
+              <Disc3 />
+              <span className="grow"><b>Simple player</b><small>Hide the library tools</small></span>
+              <i className="um-track" aria-hidden="true" />
+            </button>
+          </div>
           <MenuSep />
-          {isAdmin && (
-            <>
-              <MenuItem icon={Sun} onClick={() => saveSetting('appearance', { mode: 'light' })} hint={mode === 'light' ? '✓' : ''}>
-                Light
-              </MenuItem>
-              <MenuItem icon={Moon} onClick={() => saveSetting('appearance', { mode: 'dark' })} hint={mode === 'dark' ? '✓' : ''}>
-                Dark
-              </MenuItem>
-              <MenuItem icon={Monitor} onClick={() => saveSetting('appearance', { mode: 'system' })} hint={mode === 'system' ? '✓' : ''}>
-                Like the system
-              </MenuItem>
-              <MenuSep />
-              <MenuItem icon={Disc3} onClick={() => saveSetting('appearance', { simple: !settings?.appearance?.simple })} hint={settings?.appearance?.simple ? '✓' : ''}>
-                Simple player (hide the tools)
-              </MenuItem>
-              <MenuSep />
-            </>
-          )}
-          {(inst.can || inst.ios) && (
-            <MenuItem icon={Smartphone} onClick={() => (inst.can ? inst.install() : setIosHelp(true))}>
-              Install as an app
-            </MenuItem>
-          )}
-          <MenuItem icon={User} onClick={() => nav('/settings/account')}>
-            Account & security
-          </MenuItem>
-          <MenuItem icon={GithubIcon} onClick={() => window.open('https://github.com/Master3307/master-music-manager', '_blank', 'noopener')}>
-            Source code
-          </MenuItem>
-          <MenuItem icon={Disc3} onClick={() => window.open('https://home.master3307.org', '_blank', 'noopener')}>
-            Made by MrKoby07
-          </MenuItem>
+          <MenuItem icon={User} onClick={() => nav('/settings/account')}>Account & security</MenuItem>
+          {(inst.can || inst.ios) && <MenuItem icon={Smartphone} onClick={() => (inst.can ? inst.install() : setIosHelp(true))}>Install as an app</MenuItem>}
+          <MenuSep />
+          <div className="um-links">
+            <a href="https://github.com/Master3307/master-music-manager" target="_blank" rel="noopener noreferrer"><GithubIcon /> Source code</a>
+            <a href="https://home.master3307.org" target="_blank" rel="noopener noreferrer"><Disc3 /> Made by MrKoby07</a>
+          </div>
           {me?.user && (
-            <>
-              <MenuSep />
-              <MenuItem
-                icon={LogOut}
-                onClick={async () => {
-                  await post('auth/logout');
-                  location.href = '/login';
-                }}
-              >
-                Log out
-              </MenuItem>
-            </>
+            <MenuItem icon={LogOut} danger onClick={async () => { await post('auth/logout'); location.href = '/login'; }}>Log out</MenuItem>
           )}
         </Menu>
       )}
