@@ -327,7 +327,8 @@ export function register(app) {
     wss.handleUpgrade(req, req.socket, req.wsHead, (ws) => {
       const send = (type, data) => ws.readyState === 1 && ws.send(JSON.stringify({ type, data }));
       send('hello', { at: Date.now() }); // proves to the browser that messages get through
-      const admin = req.user?.role === 'admin';
+      // The demo's visitor has the admin role so every page shows, but must never see the server's log or other people's jobs.
+      const admin = req.user?.role === 'admin' && process.env.MMM_DEMO !== '1';
       const mine = (id) => admin || (req.user?.id && jobs.get(id)?.user_id === req.user.id);
       // Admins see every job and the app log; an account only its own jobs; a visitor nothing.
       const offJobs = jobs.subscribe((e) => {
