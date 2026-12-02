@@ -55,6 +55,8 @@ export const DEFAULT = {
   keepBar: true, // Queue and Lyrics in the bar open the sidebar with only that tab, and the bar stays at the bottom
   phoneOpens: 'sidebar', // tapping the small player on a phone opens: the player ('sidebar') or the big one ('full')
   expanded: { rows: [['shuffle', 'prev', 'play', 'next', 'repeat'], ['heart', 'capture', 'rating', 'lyrics', 'queue', 'devices', 'extras'], ['volume']] },
+  // The full-screen player (made for leaving on a TV): everything about it can be changed from its own settings.
+  full: { layout: 'split', background: 'blur', lyrics: true, lyricsSize: 'm', lyricsAlign: 'left', autoScroll: true, cover: 'm', clock: false, nextUp: true, queueOnHover: true, hideAfter: 3, dimAfter: 0, drift: false, keepAwake: true },
   splitTop: 0, // height of the player part of the sidebar in pixels (0: as tall as it needs): drag the line under it
 };
 
@@ -68,6 +70,20 @@ const OLD_DEFAULTS = {
 };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+const pick = (v, list, fb) => (list.includes(v) ? v : fb);
+const num = (v, lo, hi, fb) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.max(lo, Math.min(hi, Number(v))) : fb);
+function mergeFull(f) {
+  const d = DEFAULT.full;
+  const x = f && typeof f === 'object' ? f : {};
+  const b = (k) => (typeof x[k] === 'boolean' ? x[k] : d[k]);
+  return {
+    layout: pick(x.layout, ['split', 'center', 'lyrics', 'cover'], d.layout), background: pick(x.background, ['blur', 'colors', 'dark', 'bars'], d.background),
+    lyrics: b('lyrics'), lyricsSize: pick(x.lyricsSize, ['s', 'm', 'l', 'xl'], d.lyricsSize), lyricsAlign: pick(x.lyricsAlign, ['left', 'center'], d.lyricsAlign), autoScroll: b('autoScroll'),
+    cover: pick(x.cover, ['s', 'm', 'l'], d.cover), clock: b('clock'), nextUp: b('nextUp'), queueOnHover: b('queueOnHover'),
+    hideAfter: num(x.hideAfter, 0, 60, d.hideAfter), dimAfter: num(x.dimAfter, 0, 240, d.dimAfter), drift: b('drift'), keepAwake: b('keepAwake'),
+  };
+}
+
 const merge = (saved) => {
   const s = saved && typeof saved === 'object' ? saved : {};
   const ok = (list, fb) => (Array.isArray(list) ? list.filter((id) => id in CONTROLS) : fb); // (a button that no longer exists, like the old "Sidebar" one, drops out of saved layouts)
@@ -76,6 +92,7 @@ const merge = (saved) => {
     ...s,
     mini: { center: ok(s.mini?.center, DEFAULT.mini.center), right: OLD_DEFAULTS.right.some((o) => same(o, s.mini?.right)) ? DEFAULT.mini.right : ok(s.mini?.right, DEFAULT.mini.right) },
     splitTop: Math.max(0, Math.min(1200, Number(s.splitTop) || 0)),
+    full: mergeFull(s.full),
     sideWidth: Math.min(MAX_SIDE, Math.max(MIN_SIDE, Number(s.sideWidth) || DEFAULT.sideWidth)),
     keepBar: s.keepBar !== false,
     phoneOpens: s.phoneOpens === 'full' ? 'full' : 'sidebar',

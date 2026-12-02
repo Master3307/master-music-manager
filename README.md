@@ -73,7 +73,9 @@ npm i -g @master3307/master-music-manager   # also gives you `mmm`
 
 | | |
 |---|---|
-| **Listen** | Player in the bar or the sidebar (seven styles), queue, real shuffle, crossfade, speed, A–B loop, sleep timer, 10-band EQ, loudness leveller, synced lyrics, visualizer, bookmarks, star ratings. Plays through your server (plays are counted) or straight from the files. |
+| **Listen** | Player in the bar or the sidebar (seven styles), queue, real shuffle, crossfade, speed, A–B loop, sleep timer, 10-band EQ, loudness leveller, synced lyrics, visualizer, bookmarks, star ratings. Plays through your server (plays are counted) or straight from the files; Queue and Lyrics open in a resizable sidebar next to the bar. |
+| **Everywhere** | Playback follows your account: open a second window or your phone and it shows what is playing, controls it, or takes it over ("Play here"), like Spotify Connect; a Devices button picks the window or sound output. A full-screen player made for leaving on a TV: controls, queue and tabs appear only when the mouse is near, lyrics scroll, it can dim, drift and stay awake. |
+| **Your Home** | A Home you build: widgets for your listening stats, explore tiles, shelves, playlists, radio, a clock, a note and shortcuts, with presets and per-widget setup, saved to your account. Playlists and radio stations can be private or public. |
 | **Radio** | Your stations with logos found for you; browse the community directory by country, genre or distance; go back up to an hour in a live station; capture a song from what it played. |
 | **MIDI** | `.mid` files as songs: tagged, played with a soundfont, piano-roll editor. |
 | **Manage** | Table for tens of thousands of songs with a [filter language](#filter-language); edit every tag for one song or a thousand; a command line for the library (`replace artist " & " " / "`); files sorted as `Artist/Album/01 - Title`; cover, lyrics and audio editors with a restore point for every change; duplicates found by sound; smart playlists. |

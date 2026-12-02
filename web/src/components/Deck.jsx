@@ -200,7 +200,7 @@ function LyricsStage({ big }) {
 }
 
 // ---- up next ----
-function UpNext() {
+export function UpNext() {
   const p = usePlayer();
   const menus = useMenus();
   const [drag, setDrag] = useState(null);
@@ -575,42 +575,6 @@ export function Capsule({ onOpen }) {
         <i style={{ width: `${shown * 100}%` }} />
       </div>
     </div>
-  );
-}
-
-export function FullPlayer({ onClose }) {
-  const p = usePlayer();
-  const cur = p.current;
-  const { settings } = useApp();
-  const together = settings?.player?.mergeLyricsViz === true;
-  const [side, setSide] = useState('lyrics');
-  const phone = typeof matchMedia !== 'undefined' && matchMedia('(max-width: 820px)').matches;
-  useBackToClose(phone, onClose);
-  useEffect(() => {
-    const k = (e) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [onClose]);
-  if (!cur) return null;
-  // A portal: the deck has a backdrop blur, which would trap position: fixed inside it.
-  return createPortal(
-    <div className="fullplayer" role="dialog" aria-label="Now playing" {...swipeDownToClose(onClose, '.bigcover, .fullplayer-close, .fullplayer-top')}>
-      <div className="bgfx" style={{ backgroundImage: `url(${coverUrl(cur.pid, cur.coverArt, 300)})` }} />
-      <button className="btn icon fullplayer-close" onClick={onClose} aria-label="Close the big player">{phone ? <ChevronDown /> : <Minimize2 />}</button>
-      <div className="col" style={{ justifyContent: 'center', gap: 22, minHeight: 0 }}>
-        <div className="bigcover"><CanvasCover pid={cur.pid} localId={cur.localId} coverArt={cur.coverArt} /></div>
-        <div style={{ width: 'min(560px, 100%)', alignSelf: 'center' }}>
-          <h1 style={{ margin: 0, fontSize: 30, letterSpacing: '-0.02em' }}>{cur.title}</h1>
-          <p className="muted" style={{ margin: '2px 0 14px', fontSize: 17 }}>{cur.artist}{cur.album ? ` — ${cur.album}` : ''}</p>
-          <Transport />
-        </div>
-      </div>
-      <div className="col" style={{ minHeight: 0 }}>
-        {!together && <Segmented value={side} onChange={setSide} options={[{ value: 'lyrics', label: 'Lyrics' }, { value: 'viz', label: 'Visualizer' }]} />}
-        <div style={{ overflow: together ? 'hidden' : 'auto', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>{together ? <LyricsStage big /> : side === 'lyrics' ? <LyricsView big /> : <div className="viz-big"><Visualizer /></div>}</div>
-      </div>
-    </div>,
-    document.body,
   );
 }
 

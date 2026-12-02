@@ -3,7 +3,8 @@ import { Routes, Route, Navigate, useLocation, useNavigate, Link } from 'react-r
 import { useApp } from './lib/app.jsx';
 import { usePlayer } from './lib/player.jsx';
 import { Topbar, Rail, SubNav, Toasts, useInboxCount } from './components/Shell.jsx';
-import { Deck, Capsule, FullPlayer, ExtrasSheet } from './components/Deck.jsx';
+import { Deck, Capsule, ExtrasSheet } from './components/Deck.jsx';
+import { FullPlayer } from './components/FullPlayer.jsx';
 import { MiniPlayer } from './components/MiniPlayer.jsx';
 import { CaptureDialog } from './components/CaptureDialog.jsx';
 import { useSidebar, setSidebar, usePlayerUi } from './lib/playerUi.js';
