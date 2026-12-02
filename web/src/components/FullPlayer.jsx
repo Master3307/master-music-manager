@@ -99,6 +99,7 @@ export function FullPlayer({ onClose }) {
   const [hint, setHint] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const scrollRef = useRef(null);
+  const enteredFull = useRef(false); // we put the browser itself in full screen: leaving that leaves the player too
   const wokeTimer = useRef(null);
   const cursorTimer = useRef(null);
   const dimTimer = useRef(null);
@@ -127,7 +128,11 @@ export function FullPlayer({ onClose }) {
   };
   useEffect(() => {
     const k = (e) => {
-      if (e.key === 'Escape') { if (options) setOptions(false); else if (document.fullscreenElement) document.exitFullscreen?.(); else onClose(); return; }
+      if (e.key === 'Escape') { if (options) setOptions(false); else onClose(); return; } // (the browser handles Escape itself in its own full screen: the change closes us too)
+      if (!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.key === 'f') { e.preventDefault(); toggleFull(); }
+        else if (e.key === 'q') { e.preventDefault(); setTab((t) => (t === 'queue' ? null : 'queue')); }
+      }
       wake();
     };
     window.addEventListener('keydown', k);
@@ -143,6 +148,15 @@ export function FullPlayer({ onClose }) {
     document.addEventListener('visibilitychange', vis);
     return () => { document.removeEventListener('visibilitychange', vis); lock?.release?.().catch(() => {}); };
   }, [f.keepAwake]);
+  useEffect(() => {
+    const changed = () => { if (!document.fullscreenElement && enteredFull.current) { enteredFull.current = false; onClose(); } };
+    document.addEventListener('fullscreenchange', changed);
+    return () => {
+      document.removeEventListener('fullscreenchange', changed);
+      enteredFull.current = false;
+      if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); // never leave the page stuck in full screen
+    };
+  }, []);
   useEffect(() => { if (!f.clock) return undefined; const t = setInterval(() => setNow(new Date()), 15_000); return () => clearInterval(t); }, [f.clock]);
   // "No lyrics" is said once, quietly, when the song starts: not left on the screen.
   useEffect(() => {
@@ -159,17 +173,17 @@ export function FullPlayer({ onClose }) {
   const layout = f.layout === 'lyrics' && !hasLyrics ? 'cover' : f.layout;
   const queueOpen = tab === 'queue' || (f.queueOnHover && near.right);
   const bg = f.background;
-  const toggleFull = () => (document.fullscreenElement ? document.exitFullscreen?.() : document.documentElement.requestFullscreen?.().catch(() => {}));
+  const toggleFull = () => { if (document.fullscreenElement) { enteredFull.current = false; document.exitFullscreen?.(); } else document.documentElement.requestFullscreen?.().then(() => { enteredFull.current = true; }).catch(() => {}); };
   // A portal: the sidebar has a backdrop blur, which would trap position: fixed inside it.
   return createPortal(
-    <div className={cx('fullplayer fp', `fp-${layout}`, `fp-cover-${f.cover}`, hasLyrics && layout !== 'cover' && 'has-lyrics', idleCursor && !options && 'idle-cursor', dim && 'dim', f.drift && 'drift')}
-      role="dialog" aria-label="Now playing" onPointerMove={onMove} onPointerDown={wake} onTouchStart={wake} {...swipeDownToClose(onClose, '.fp-cover-wrap, .fp-top')}>
+    <div className={cx('fullplayer fp', `fp-${layout}`, `fp-cover-${f.cover}`, hasLyrics && layout !== 'cover' && 'has-lyrics', queueOpen && 'queue-open', idleCursor && !options && 'idle-cursor', dim && 'dim', f.drift && 'drift')}
+      role="dialog" aria-label="Now playing" onScroll={(e) => { const el = e.currentTarget; if (el.scrollLeft || el.scrollTop) el.scrollTo(0, 0); }} onPointerMove={onMove} onPointerDown={wake} onTouchStart={wake} {...swipeDownToClose(onClose, '.fp-cover-wrap, .fp-top')}>
       <div className={cx('fp-bg', bg)} style={bg === 'blur' || bg === 'colors' ? { backgroundImage: `url(${coverUrl(cur.pid, cur.coverArt, 300)})` } : undefined} />
       {bg === 'bars' && <div className="fp-bars" aria-hidden="true"><Visualizer /></div>}
       {tab === 'bars' && bg !== 'bars' && <div className="fp-bars on-top" aria-hidden="true"><Visualizer /></div>}
 
+      <button className="fp-exit" onClick={onClose} aria-label="Close the big player" title="Close (Esc)">{phone ? <ChevronDown /> : <Minimize2 />}</button>
       <div className={cx('fp-top', showTop && 'show')}>
-        <button className="btn icon ghost" onClick={onClose} aria-label="Close the big player">{phone ? <ChevronDown /> : <Minimize2 />}</button>
         <div className="grow" />
         <Segmented value={tab || 'main'} onChange={(v) => setTab(v === 'main' ? null : v)} options={[{ value: 'main', label: <><Mic2 size={14} /> Now</> }, { value: 'queue', label: <><ListMusic size={14} /> Queue</> }, { value: 'bars', label: <><AudioLines size={14} /> Bars</> }]} />
         <div className="grow" />

@@ -453,11 +453,23 @@ export function System() {
   const [versions, setVersions] = useState(false);
   const [ask, setAsk] = useState(null);
   const vs = useLoad(() => get('versions').catch(() => null), []);
+  const [checking, setChecking] = useState(false);
+  const [result, setResult] = useState(null); // what the last check said, kept on the page
   const check = async () => {
-    const r = await get('update', { force: 1 });
-    upd.setData(r);
-    setUpdate(r);
-    toast(r.update ? `Version ${r.latest.version} is out` : r.disabled ? 'Update checks are off (privacy)' : 'You have the newest version');
+    setChecking(true);
+    setResult(null);
+    const t0 = Date.now();
+    try {
+      const r = await get('update', { force: 1 });
+      await new Promise((done) => setTimeout(done, Math.max(0, 800 - (Date.now() - t0)))); // a very quick answer would look like nothing happened
+      upd.setData(r);
+      setUpdate(r);
+      vs.reload?.();
+      setResult({ at: Date.now(), kind: r.disabled ? 'off' : r.update ? 'new' : 'same', text: r.disabled ? 'Update checks are off (Settings → Privacy & online).' : r.update ? `Version ${r.latest.version} is out.` : `You have the newest version (${r.version}).` });
+    } catch (e) {
+      setResult({ at: Date.now(), kind: 'error', text: `The check did not work: ${e.message || 'GitHub could not be reached'}. Try again in a moment.` });
+    }
+    setChecking(false);
   };
   const s = sys.data;
   const u = upd.data;
@@ -470,9 +482,14 @@ export function System() {
           {u?.pinned ? <span className="badge warn" title="No update notices until you lift this"><Pin size={11} /> held at {u.pinned}</span> : null}
           {u?.update ? <span className="badge accent">{u.latest.version} is out</span> : u?.latest && !u?.pinned ? <span className="badge ok">up to date</span> : null}
           <span className="grow" />
-          <button className="btn" onClick={check}><RefreshCw /> Check now</button>
+          <button className="btn" onClick={check} disabled={checking} aria-busy={checking}>{checking ? <Spinner size={14} /> : <RefreshCw />} {checking ? 'Checking…' : 'Check now'}</button>
           <button className="btn" onClick={() => setVersions(true)}><History /> All versions</button>
           {u?.update && <button className="btn primary" disabled={!u.canInstall} onClick={() => setAsk(vs.data?.releases.find((r) => r.version === u.latest.version) || { version: u.latest.version, relation: 'newer', notes: u.latest.notes })}><Download /> Update to {u.latest.version}</button>}
+        </div>
+        <div className="update-status" role="status" aria-live="polite">
+          {checking && <><Spinner size={14} /> <span>Asking GitHub for the newest version…</span></>}
+          {!checking && result && <><span className={`dot ${result.kind === 'error' ? 'bad' : result.kind === 'new' ? 'warn' : 'ok'}`} /> <span>{result.text}</span> {result.kind !== 'error' && <small className="faint">Checked just now</small>}</>}
+          {!checking && !result && (u?.latest || u?.disabled) && <small className="faint">{u.disabled ? 'Update checks are off.' : 'Press “Check now” to ask again.'}</small>}
         </div>
         {u && !u.canInstall && <Notice kind="info">{u.why}</Notice>}
         {u?.pinned && <Notice kind="info">This copy is held at {u.pinned}, so no update notices appear. <button className="btn small" style={{ marginLeft: 8 }} onClick={async () => { await post('update/pin', { version: null }).catch(fail); upd.reload(); }}><PinOff /> Follow new versions again</button></Notice>}

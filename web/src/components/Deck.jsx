@@ -208,7 +208,10 @@ export function UpNext() {
   const [saveAs, setSaveAs] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
-    ref.current?.querySelector('.current')?.scrollIntoView({ block: 'nearest' });
+    // Only the list itself scrolls (scrollIntoView would move every parent, a full-screen player included).
+    const el = ref.current?.querySelector('.current');
+    const box = el?.closest('.deck-body, .fp-queue');
+    if (el && box) { const r = el.getBoundingClientRect(), b = box.getBoundingClientRect(); if (r.top < b.top || r.bottom > b.bottom) box.scrollTo({ top: box.scrollTop + (r.top - b.top) - b.height / 3, behavior: 'smooth' }); }
   }, [p.index]);
   if (!p.queue.length) return <Empty icon={ListMusic} title="Nothing queued">Play an album, a playlist or any song and it lands here.</Empty>;
   return (

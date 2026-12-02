@@ -1340,7 +1340,7 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 @media (max-width: 820px) { .deck-split { display: none; } .deck-top { max-height: none; } }
 
 /* ---------- the full-screen player (fp) ---------- */
-.fp { display: block; padding: 0; overflow: hidden; overflow-x: clip; overscroll-behavior: contain; touch-action: pan-y; contain: paint; background: #000; color: #fff; transition: filter 3s; }
+.fp { display: block; padding: 0; overflow: clip; overscroll-behavior: contain; touch-action: pan-y; background: #000; color: #fff; transition: filter 3s; }
 .fp::before { display: none; }
 .fp.idle-cursor { cursor: none; }
 .fp.dim { filter: brightness(.35); }
@@ -1386,8 +1386,9 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .fp-controls { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 40px max(6vw, 20px) 22px; background: linear-gradient(to top, rgba(0,0,0,.75), transparent); opacity: 0; transform: translateY(16px); pointer-events: none; transition: opacity .3s, transform .3s; }
 .fp-controls.show { opacity: 1; transform: none; pointer-events: auto; }
 .fp-controls .transport { width: min(760px, 100%); }
-.fp-queue { position: absolute; top: 0; bottom: 0; right: 0; width: min(420px, 90vw); z-index: 5; overflow-y: auto; background: color-mix(in oklab, #0b0a10 88%, transparent); backdrop-filter: blur(20px); padding-top: 64px; transform: translateX(104%); transition: transform .35s ease; scrollbar-width: thin; scrollbar-color: transparent transparent; }
-.fp-queue.open { transform: none; scrollbar-color: rgba(255,255,255,.3) transparent; }
+.fp-queue { position: absolute; top: 0; bottom: 0; right: 0; width: min(420px, 90vw); z-index: 5; overflow-y: auto; background: color-mix(in oklab, #0b0a10 88%, transparent); backdrop-filter: blur(20px); padding-top: 64px; clip-path: inset(0 0 0 100%); visibility: hidden; transition: clip-path .35s ease, visibility 0s .35s; scrollbar-width: thin; scrollbar-color: transparent transparent; }
+.fp-queue.open { clip-path: inset(0); visibility: visible; transition: clip-path .35s ease, visibility 0s; scrollbar-color: rgba(255,255,255,.3) transparent; }
+.fp-queue .qitem { cursor: default; }
 .fp-clock { position: absolute; top: 18px; right: 22px; z-index: 3; font-size: clamp(20px, 2.4vw, 36px); font-weight: 700; color: rgba(255,255,255,.75); }
 .fp-next { position: absolute; left: 4vw; bottom: 5vh; z-index: 3; display: flex; flex-direction: column; gap: 2px; max-width: 34vw; padding: 12px 16px; border-radius: 12px; background: rgba(0,0,0,.45); backdrop-filter: blur(12px); animation: fp-fade 20s forwards; }
 .fp-next small { color: var(--accent); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
@@ -1423,3 +1424,29 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .um-links a { display: flex; align-items: center; gap: 6px; white-space: nowrap; padding: 6px 8px; border-radius: var(--radius-s); color: var(--text-3); font-size: 12.5px; text-decoration: none; }
 .um-links a:hover { color: var(--text); background: var(--surface-2, var(--surface)); }
 .um-links svg { width: 14px; height: 14px; }
+
+.fp.queue-open .fp-main, .fp.queue-open .fp-controls, .fp.queue-open .fp-top { right: min(420px, 90vw); transition: right .35s ease; }
+.fp-main, .fp-controls, .fp-top { transition: right .35s ease; }
+/* bars as a quiet backdrop, not a wall */
+.fp-bars { opacity: .32; height: 38%; }
+.fp-bars.on-top { top: auto; bottom: 0; height: 62%; opacity: .5; z-index: 1; }
+.fp-bars { -webkit-mask-image: linear-gradient(to top, #000 40%, transparent); mask-image: linear-gradient(to top, #000 40%, transparent); }
+/* the buttons: seek bar, then the five main buttons, then a neat row of the rest */
+.fp-controls { gap: 14px; }
+.fp .seek span, .fp .seek .tabular { color: rgba(255,255,255,.8); font-size: 13px; }
+.fp .seek { gap: 12px; }
+.fp-extra { display: flex; align-items: center; justify-content: center; gap: 22px; flex-wrap: wrap; }
+.fp-extra .pct-input, .fp-extra .vol-row .pct { display: none; }
+.fp-extra .vol-row { width: 150px; }
+.fp-extra .pc svg { color: rgba(255,255,255,.85); }
+.fp .transport .ctl { gap: 18px; }
+
+/* always there, but calm: the way out */
+.fp-exit { position: absolute; top: 14px; left: 16px; z-index: 9; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(0,0,0,.28); color: #fff; opacity: .4; cursor: pointer; transition: opacity .2s, background .2s; backdrop-filter: blur(8px); }
+.fp-exit:hover, .fp-exit:focus-visible { opacity: 1; background: rgba(0,0,0,.6); }
+.fp-exit svg { width: 20px; height: 20px; }
+.fp-top { padding-left: 74px; }
+
+.update-status { display: flex; align-items: center; gap: 8px; min-height: 24px; font-size: 13.5px; color: var(--text-2); }
+.update-status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); flex: none; }
+.update-status .dot.ok { background: #22c55e; } .update-status .dot.warn { background: #f59e0b; } .update-status .dot.bad { background: var(--danger, #ef4444); }
