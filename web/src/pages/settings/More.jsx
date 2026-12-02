@@ -453,6 +453,7 @@ export function System() {
   const [versions, setVersions] = useState(false);
   const [ask, setAsk] = useState(null);
   const vs = useLoad(() => get('versions').catch(() => null), []);
+  const [olderOpen, setOlder] = useState(false);
   const [checking, setChecking] = useState(false);
   const [result, setResult] = useState(null); // what the last check said, kept on the page
   const check = async () => {
@@ -502,6 +503,26 @@ export function System() {
             ))}
           </div>
         )}
+        <div className="details" style={{ padding: '12px 14px' }}>
+          <b style={{ fontSize: 13 }}>What changed in {u?.version || s?.version}</b>
+          {(() => {
+            const all = vs.data?.releases || [];
+            const here = all.find((r) => r.relation !== 'newer' && r.relation !== 'older') || all.find((r) => r.version === (u?.version || s?.version));
+            const older = all.filter((r) => r.relation === 'older').slice(0, 5);
+            if (!vs.data) return <p className="faint" style={{ margin: '8px 0 0' }}>{vs.loading ? 'Loading the changelog…' : 'The changelog needs a connection to GitHub, and none was possible just now. “All versions” shows it once it is back.'}</p>;
+            return (
+              <>
+                {here ? <div><h4 style={{ margin: '10px 0 2px' }}>{here.version} <span className="faint" style={{ fontWeight: 400 }}>{date(here.date)}</span></h4><Changelog text={here.notes} skipTitle /></div> : <p className="faint" style={{ margin: '8px 0 0' }}>This copy is not a published release, so there are no notes for it.</p>}
+                {older.length > 0 && (
+                  <>
+                    <button className="btn small ghost" style={{ marginTop: 10 }} onClick={() => setOlder((v) => !v)} aria-expanded={olderOpen}>{olderOpen ? 'Hide earlier versions' : `Earlier versions (${older.length})`}</button>
+                    {olderOpen && older.map((r) => <div key={r.version}><h4 style={{ margin: '12px 0 2px' }}>{r.version} <span className="faint" style={{ fontWeight: 400 }}>{date(r.date)}</span></h4><Changelog text={r.notes} skipTitle /></div>)}
+                  </>
+                )}
+              </>
+            );
+          })()}
+        </div>
         {job && <UpdateProgress jobId={job.id} target={job.target} onClose={() => setJob(null)} />}
       </Section>
       {versions && <VersionsDialog onClose={() => setVersions(false)} onStart={(id, target) => setJob({ id, target })} />}
