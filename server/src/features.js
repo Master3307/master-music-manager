@@ -114,6 +114,8 @@ export function applyState({ root, dataDir, log = () => {}, off = [] }) {
   const known = new Set(reg.features.map((f) => f.id));
   for (const id of off) if (known.has(id) && !state.disabled.includes(id)) state = { ...state, disabled: [...state.disabled, id] };
   const map = byId(reg);
+  // A feature whose files are all gone (deleted by hand, or a data folder moved to another copy of the app) cannot run: it counts as removed.
+  for (const f of reg.features) if ((f.files || []).length && !state.disabled.includes(f.id) && !isPresent(root, f)) state = { ...state, disabled: [...state.disabled, f.id] };
   // What needs a disabled feature is disabled too (an update may have added such a feature).
   const all = closure(reg, state.disabled, 'disable');
   if (all.length !== state.disabled.length) state = { ...state, disabled: all };

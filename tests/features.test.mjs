@@ -73,3 +73,14 @@ test('the lean preset takes out the groups it names', () => {
   assert.deepEqual(F.presetIds(reg, 'everything'), []);
   assert.equal(F.presetIds(reg, 'nope'), null);
 });
+
+test('a feature whose files are gone counts as removed, even when nothing was ever saved about it', () => {
+  const { root, data } = make();
+  fs.rmSync(path.join(root, 'a.js')); fs.rmSync(path.join(root, 'sub'), { recursive: true }); // deleted by hand: no features.json knows
+  const r = F.applyState({ root, dataDir: data });
+  assert.ok(F.readState(data).disabled.includes('alpha'), 'alpha is recorded as removed');
+  assert.ok(F.readState(data).disabled.includes('beta'), 'and so is what needs it');
+  assert.equal(fs.readFileSync(path.join(root, 'a.js'), 'utf8'), '// stand-in', 'the stand-in is put where other code imports it');
+  assert.deepEqual(F.applyState({ root, dataDir: data }).changed, [], 'and the second start changes nothing');
+  assert.ok(r.state.disabled.includes('alpha'));
+});
