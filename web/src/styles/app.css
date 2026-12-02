@@ -916,10 +916,6 @@ html[data-capsule] .content { padding-bottom: 120px; }
 .bulkbar > * { flex: none; }
 
 /* lyrics with the visualizer behind them */
-.lyrics-stage { position: relative; min-height: 100%; }
-.lyrics-stage-viz { position: sticky; top: 0; height: 0; z-index: 0; pointer-events: none; }
-.lyrics-stage-viz .viz { position: absolute; left: 0; right: 0; top: calc(100dvh - 330px); height: 220px; opacity: 0.28; -webkit-mask-image: linear-gradient(to top, #000 30%, transparent); mask-image: linear-gradient(to top, #000 30%, transparent); }
-.lyrics-stage > :not(.lyrics-stage-viz) { position: relative; z-index: 1; }
 
 /* ---------- settings ---------- */
 .settings-nav-group { display: flex; flex-direction: column; gap: 2px; margin-bottom: 14px; }
@@ -1327,3 +1323,18 @@ body.resizing { cursor: col-resize; user-select: none; }
   .deck-bar .btn { width: 48px; height: 48px; }
   .fullplayer-close { position: fixed; top: calc(10px + var(--safe-t, 0px)); left: 10px; width: 48px; height: 48px; z-index: 5; background: color-mix(in oklab, var(--bg) 70%, transparent); backdrop-filter: blur(10px); }
 }
+
+/* lyrics with the visualizer: it stays put, only the lyrics scroll */
+.deck-body:has(> .lyrics-stage) { overflow: hidden; display: flex; flex-direction: column; }
+.lyrics-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.lyrics-stage-viz { position: absolute; left: 0; right: 0; bottom: 0; height: min(240px, 45%); z-index: 0; pointer-events: none; opacity: .3; -webkit-mask-image: linear-gradient(to top, #000 30%, transparent); mask-image: linear-gradient(to top, #000 30%, transparent); }
+.lyrics-stage-viz .viz { height: 100%; width: 100%; }
+.lyrics-stage-scroll { position: absolute; inset: 0; overflow-y: auto; z-index: 1; }
+/* the line between the player and its tabs */
+.deck-top { max-height: var(--deck-top, none); overflow: hidden; }
+.deck-top .deck-art { width: min(100%, calc(var(--deck-top, 9999px) - 250px)); margin-inline: auto; }
+.deck-split { height: 10px; margin: -5px 0; position: relative; z-index: 5; cursor: row-resize; touch-action: none; flex: none; }
+.deck-split::after { content: ''; position: absolute; left: 0; right: 0; top: 4px; height: 2px; background: transparent; transition: background .15s; }
+.deck-split:hover::after, .deck-split:focus-visible::after, body.resizing-v .deck-split::after { background: var(--accent); }
+body.resizing-v { cursor: row-resize; user-select: none; }
+@media (max-width: 820px) { .deck-split { display: none; } .deck-top { max-height: none; } }

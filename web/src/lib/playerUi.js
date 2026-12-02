@@ -50,15 +50,23 @@ export const DEFAULT = {
   seek: 'under', // under the buttons | above the bar, as a thin line
   sprite: 'cat', // what the Picture button shows: a built-in, or "gif:<id>"
   spriteSize: 'm',
-  mini: { center: ['stop', 'shuffle', 'prev', 'play', 'next', 'repeat'], right: ['capture', 'rating', 'extras', 'heart', 'devices', 'volume'] },
+  mini: { center: ['stop', 'shuffle', 'prev', 'play', 'next', 'repeat'], right: ['capture', 'rating', 'lyrics', 'queue', 'devices', 'extras', 'heart', 'volume'] },
   sideWidth: 340, // the sidebar's width in pixels: drag its edge
   keepBar: true, // Queue and Lyrics in the bar open the sidebar with only that tab, and the bar stays at the bottom
   phoneOpens: 'sidebar', // tapping the small player on a phone opens: the player ('sidebar') or the big one ('full')
-  expanded: { rows: [['shuffle', 'prev', 'play', 'next', 'repeat'], ['heart', 'capture', 'rating', 'volume', 'extras', 'trash']] },
+  expanded: { rows: [['shuffle', 'prev', 'play', 'next', 'repeat'], ['heart', 'capture', 'rating', 'lyrics', 'queue', 'devices', 'extras'], ['volume']] },
+  splitTop: 0, // height of the player part of the sidebar in pixels (0: as tall as it needs): drag the line under it
 };
 
 export const MIN_SIDE = 260;
 export const MAX_SIDE = 720;
+
+// What the layout was by default in earlier versions: a saved copy of exactly that was never changed by hand, so it moves on to the new default.
+const OLD_DEFAULTS = {
+  right: [['capture', 'rating', 'extras', 'heart', 'volume'], ['capture', 'rating', 'extras', 'heart', 'devices', 'volume']],
+  rows: [[['shuffle', 'prev', 'play', 'next', 'repeat'], ['heart', 'capture', 'rating', 'volume', 'extras', 'trash']]],
+};
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 const merge = (saved) => {
   const s = saved && typeof saved === 'object' ? saved : {};
@@ -66,11 +74,12 @@ const merge = (saved) => {
   return {
     ...DEFAULT,
     ...s,
-    mini: { center: ok(s.mini?.center, DEFAULT.mini.center), right: ok(s.mini?.right, DEFAULT.mini.right) },
+    mini: { center: ok(s.mini?.center, DEFAULT.mini.center), right: OLD_DEFAULTS.right.some((o) => same(o, s.mini?.right)) ? DEFAULT.mini.right : ok(s.mini?.right, DEFAULT.mini.right) },
+    splitTop: Math.max(0, Math.min(1200, Number(s.splitTop) || 0)),
     sideWidth: Math.min(MAX_SIDE, Math.max(MIN_SIDE, Number(s.sideWidth) || DEFAULT.sideWidth)),
     keepBar: s.keepBar !== false,
     phoneOpens: s.phoneOpens === 'full' ? 'full' : 'sidebar',
-    expanded: { rows: (Array.isArray(s.expanded?.rows) ? s.expanded.rows : DEFAULT.expanded.rows).slice(0, 3).map((r) => ok(r, [])) },
+    expanded: { rows: OLD_DEFAULTS.rows.some((o) => same(o, s.expanded?.rows)) ? DEFAULT.expanded.rows : (Array.isArray(s.expanded?.rows) ? s.expanded.rows : DEFAULT.expanded.rows).slice(0, 3).map((r) => ok(r, [])) },
   };
 };
 

@@ -423,7 +423,7 @@ export function Topbar({ deckOpen, toggleDeck }) {
         )}
         <ProfilePill />
         <JobsButton />
-        <button className={cx('btn icon ghost hide-sm', deckOpen && 'on')} onClick={toggleDeck} aria-label={deckOpen ? 'Move the player back to the bar' : 'Move the player into the sidebar'} title={deckOpen ? 'Player back to the bar (P)' : 'Player in the sidebar (P)'}>
+        <button className={cx('btn icon ghost hide-sm', deckOpen && 'on')} onClick={toggleDeck} aria-label={deckOpen ? 'Close the sidebar' : 'Open the sidebar: queue, lyrics, bookmarks'} title={deckOpen ? 'Close the sidebar (P)' : 'Open the sidebar: queue, lyrics, bookmarks (P)'}>
           <PanelRight />
         </button>
         <UserButton />

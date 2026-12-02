@@ -103,7 +103,7 @@ function Shell() {
   }, [pid]);
   useEffect(() => {
     const k = (e) => {
-      if (e.key === 'p' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && !e.ctrlKey && !e.metaKey) setDeck((d) => !d);
+      if (e.key === 'p' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && !e.ctrlKey && !e.metaKey) setSidebar((x) => (x.open ? { open: false, withBar: false } : { open: true, withBar: matchMedia('(min-width: 821px)').matches && ui.keepBar }));
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
@@ -117,7 +117,7 @@ function Shell() {
   return (
     <div className={cx('app', !deck && 'deck-closed', showBar && 'has-bar')} data-nav={layout.nav} data-deck={layout.deck} style={{ '--deck': `${ui.sideWidth}px` }}>
       <div className="ambient" aria-hidden="true" />
-      <Topbar deckOpen={deck} toggleDeck={() => setDeck((d) => !d)} />
+      <Topbar deckOpen={deck} toggleDeck={() => setSidebar((x) => (x.open ? { open: false, withBar: false } : { open: true, withBar: !small && ui.keepBar }))} />
       <Rail inboxCount={inbox} />
       <main className="main">
         <SubNav />

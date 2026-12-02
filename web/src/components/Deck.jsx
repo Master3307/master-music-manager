@@ -190,10 +190,11 @@ export function Visualizer({ style: kind = 'bars' }) {
 
 /** Lyrics with the visualizer moving softly behind them (Settings → Player → Show them together). */
 function LyricsStage({ big }) {
+  // The visualizer stays where it is; only the lyrics scroll (they have their own scroll area).
   return (
     <div className="lyrics-stage">
       <div className="lyrics-stage-viz" aria-hidden="true"><Visualizer /></div>
-      <LyricsView big={big} />
+      <div className="lyrics-stage-scroll"><LyricsView big={big} /></div>
     </div>
   );
 }
@@ -412,6 +413,29 @@ function ResizeHandle() {
   );
 }
 
+/** The line between the player and the tabs under it: drag to give one more room (arrow keys too; double click for as tall as needed). */
+function SplitHandle({ aside }) {
+  const ui = usePlayerUi();
+  const start = useRef(null);
+  const clamp = (h) => Math.round(Math.max(150, Math.min(h, (aside.current?.clientHeight || 800) - 150)));
+  const live = (h) => aside.current?.style.setProperty('--deck-top', h ? `${h}px` : 'none');
+  return (
+    <div
+      className="deck-split"
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label="Height of the player. Drag, or use the up and down arrow keys; double click to reset."
+      tabIndex={0}
+      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); const top = aside.current?.querySelector('.deck-top'); start.current = { y: e.clientY, h: top?.getBoundingClientRect().height || 300, now: ui.splitTop }; document.body.classList.add('resizing-v'); }}
+      onPointerMove={(e) => { const s = start.current; if (!s) return; s.now = clamp(s.h + (e.clientY - s.y)); live(s.now); }}
+      onPointerUp={() => { if (start.current) setPlayerUi({ splitTop: start.current.now }); start.current = null; document.body.classList.remove('resizing-v'); }}
+      onPointerCancel={() => { start.current = null; document.body.classList.remove('resizing-v'); live(ui.splitTop); }}
+      onKeyDown={(e) => { if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return; e.preventDefault(); const top = aside.current?.querySelector('.deck-top'); const h = ui.splitTop || top?.getBoundingClientRect().height || 300; setPlayerUi({ splitTop: clamp(h + (e.key === 'ArrowDown' ? 24 : -24)) }); }}
+      onDoubleClick={() => setPlayerUi({ splitTop: 0 })}
+    />
+  );
+}
+
 export function Deck({ onClose, compact }) {
   const p = usePlayer();
   const menus = useMenus();
@@ -425,10 +449,11 @@ export function Deck({ onClose, compact }) {
   const full = () => window.dispatchEvent(new CustomEvent('mmm:fullplayer'));
   const cur = p.current;
   // On a phone the player covers the screen: a bar with a close button that is always there, and a swipe down to leave.
+  const aside = useRef(null);
   const phone = typeof matchMedia !== 'undefined' && matchMedia('(max-width: 820px)').matches;
   useBackToClose(phone && !compact, onClose);
   return (
-    <aside className={cx('deck', compact && 'compact')} aria-label={compact ? 'Queue and lyrics' : 'Player'} {...swipeDownToClose(onClose, '.deck-bar, .deck-art, .deck-meta')}>
+    <aside ref={aside} style={ui.splitTop && !compact ? { '--deck-top': `${ui.splitTop}px` } : undefined} className={cx('deck', compact && 'compact')} aria-label={compact ? 'Queue and lyrics' : 'Player'} {...swipeDownToClose(onClose, '.deck-bar, .deck-art, .deck-meta')}>
       <ResizeHandle />
       {!compact && (<>
       <div className="deck-bar">
@@ -467,6 +492,7 @@ export function Deck({ onClose, compact }) {
           {ui.expanded.rows.map((ids, i) => ids.length > 0 && <ControlRow key={i} ids={ids} onExtras={() => setExtras(true)} className="ctl" />)}
         </div>
       </div>
+      <SplitHandle aside={aside} />
       </>)}
       <div className="deck-tabs" role="tablist">
         {[['next', 'Up next'], ['lyrics', 'Lyrics'], ...(together ? [] : [['viz', 'Visualizer']]), ['marks', 'Bookmarks']].map(([id, label]) => (
@@ -475,6 +501,7 @@ export function Deck({ onClose, compact }) {
           </button>
         ))}
         {compact && <button className="btn icon ghost small deck-close" onClick={onClose} aria-label="Close the sidebar"><X /></button>}
+        {compact && cur && <button className="btn icon ghost small" onClick={() => setSidebar({ withBar: false })} aria-label="Show the whole player here" title="Show the whole player here"><Maximize2 /></button>}
       </div>
       <div className="deck-body">
         {tab === 'next' && <UpNext />}
@@ -580,7 +607,7 @@ export function FullPlayer({ onClose }) {
       </div>
       <div className="col" style={{ minHeight: 0 }}>
         {!together && <Segmented value={side} onChange={setSide} options={[{ value: 'lyrics', label: 'Lyrics' }, { value: 'viz', label: 'Visualizer' }]} />}
-        <div style={{ overflow: 'auto', flex: 1, minHeight: 0 }}>{together ? <LyricsStage big /> : side === 'lyrics' ? <LyricsView big /> : <div className="viz-big"><Visualizer /></div>}</div>
+        <div style={{ overflow: together ? 'hidden' : 'auto', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>{together ? <LyricsStage big /> : side === 'lyrics' ? <LyricsView big /> : <div className="viz-big"><Visualizer /></div>}</div>
       </div>
     </div>,
     document.body,
