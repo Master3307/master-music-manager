@@ -6,7 +6,7 @@ import { usePlayer, streamKey } from '../lib/player.jsx';
 import { useApp } from '../lib/app.jsx';
 import { usePlayerUi, showTab, useSidebar } from '../lib/playerUi.js';
 import { DevicesButton } from './Devices.jsx';
-import { post } from '../lib/api.js';
+import { get, post } from '../lib/api.js';
 import { fmtTime, cx } from '../lib/util.js';
 import { Range, Stars } from './ui.jsx';
 import { Sprite } from './Sprite.jsx';
@@ -61,10 +61,14 @@ export function HeartButton() {
   const cur = p.current;
   const prof = profiles.find((x) => x.id === cur?.pid);
   const [on, setOn] = useState(Boolean(cur?.starred));
-  useEffect(() => setOn(Boolean(cur?.starred)), [cur]);
-  if (!cur || !prof?.features?.favorites) return null;
-  const remote = String(cur.id).startsWith('l:') ? null : cur.id;
-  if (!remote) return null;
+  useEffect(() => {
+    setOn(Boolean(cur?.starred));
+    if (!cur?.pid || cur.station) return;
+    let alive = true;
+    get(`p/${cur.pid}/starred/${encodeURIComponent(cur.id)}`).then((r) => alive && setOn(r.starred), () => {});
+    return () => { alive = false; };
+  }, [cur]);
+  if (!cur || cur.station || !prof?.features?.favorites) return null;
   return (
     <button
       className={cx('btn icon ghost', on && 'on')}
@@ -72,7 +76,7 @@ export function HeartButton() {
       onClick={async () => {
         setOn(!on);
         try {
-          await post(`p/${cur.pid}/star`, { ids: [remote], on: !on });
+          await post(`p/${cur.pid}/star`, { ids: [cur.id], on: !on });
         } catch (e) {
           setOn(on);
           fail(e);

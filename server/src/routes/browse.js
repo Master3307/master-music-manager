@@ -40,6 +40,7 @@ function playlistRow(req) {
   if (!pl || !canSee(req.user, pl)) throw httpError(404, 'No such playlist'); // a private one is not even said to exist
   return pl;
 }
+const starCache = new Map(); // profile id -> { at, ids }: the favorite songs on the music server, for 30 seconds
 async function serviceUp(p) {
   if (!hasService(p)) return false;
   return (await status(p)).online;
@@ -292,7 +293,26 @@ export function register(app) {
         } else remote.push(id);
       }
       if (remote.length) await svc(() => forProfile(p).star(remote, req.body.type, on));
+      starCache.delete(p.id);
       return { ok: true };
+    }),
+  );
+  // Is this song a favorite? The music server is the truth (songs matched to it carry their own `l:` id, which knows nothing of its stars).
+  app.get(
+    '/api/p/:pid/starred/:id',
+    requireUser,
+    json(async (req) => {
+      const p = prof(req);
+      const id = String(req.params.id);
+      const t = isLocalId(id) ? lib.byId(p.id, id.replace(/^l:/, '')) : null;
+      const remote = t ? t.remoteId : id;
+      if (!remote || !hasService(p) || !(await serviceUp(p))) return { starred: Boolean(t && ann(p, req, t).starred) };
+      let c = starCache.get(p.id);
+      if (!c || Date.now() - c.at > 30_000) {
+        c = { at: Date.now(), ids: new Set((await svc(() => forProfile(p).starred())).songs.map((x) => x.id)) };
+        starCache.set(p.id, c);
+      }
+      return { starred: c.ids.has(remote) };
     }),
   );
   app.post(
