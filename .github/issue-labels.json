@@ -1,0 +1,57 @@
+{
+  "_about": "Labels put on new issues from the answers in the issue forms. Keep this list short on purpose: one label per area, per music server, plus two more. Everything else stays in the issue text. The words on the right must match the dropdown options in ISSUE_TEMPLATE/*.yml (a test checks that).",
+  "labels": {
+    "area: player": { "color": "6d5bd0", "description": "Player bar, sidebar, full screen, queue, lyrics" },
+    "area: library": { "color": "6d5bd0", "description": "Library, tags, covers and the editors" },
+    "area: import": { "color": "6d5bd0", "description": "Adding music: upload, links, downloads, radio capture" },
+    "area: playlists-radio": { "color": "6d5bd0", "description": "Playlists and radio stations" },
+    "area: sharing": { "color": "6d5bd0", "description": "Share links and share pages" },
+    "area: interface": { "color": "6d5bd0", "description": "Home, stats and settings pages" },
+    "area: sync": { "color": "6d5bd0", "description": "Several devices: playback sync and remote control" },
+    "area: install": { "color": "6d5bd0", "description": "Installing, updating, the mmm command, Docker, Proxmox" },
+    "area: accounts": { "color": "6d5bd0", "description": "Accounts, login and permissions" },
+    "area: integrations": { "color": "6d5bd0", "description": "Navidrome, Jellyfin, OpenSubsonic and the Navidrome plugin" },
+    "server: navidrome": { "color": "0e8a6d", "description": "Happens with a Navidrome server" },
+    "server: jellyfin": { "color": "0e8a6d", "description": "Happens with a Jellyfin server" },
+    "server: opensubsonic": { "color": "0e8a6d", "description": "Happens with another OpenSubsonic server" },
+    "demo": { "color": "8a8a99", "description": "Seen on the public demo site" },
+    "priority: high": { "color": "d93f0b", "description": "Stops someone from using the app the way they want" }
+  },
+  "fields": {
+    "Where does it happen?": {
+      "Player (bar, sidebar, full screen, queue, lyrics)": "area: player",
+      "Library, tags, covers or the editors": "area: library",
+      "Add / import / downloads": "area: import",
+      "Playlists or radio": "area: playlists-radio",
+      "Sharing and share pages": "area: sharing",
+      "Home, stats or settings pages": "area: interface",
+      "Several devices (playback sync, remote control)": "area: sync",
+      "Install, update or the mmm command": "area: install",
+      "Navidrome plugin": "area: integrations",
+      "Accounts, login or permissions": "area: accounts"
+    },
+    "Which part is it about?": {
+      "Player (bar, sidebar, full screen, queue, lyrics)": "area: player",
+      "Library, tags, covers or the editors": "area: library",
+      "Add / import / downloads": "area: import",
+      "Playlists or radio": "area: playlists-radio",
+      "Sharing and share pages": "area: sharing",
+      "Home, stats or settings pages": "area: interface",
+      "Several devices (playback sync, remote control)": "area: sync",
+      "Install, update or the mmm command": "area: install",
+      "Navidrome, Jellyfin or OpenSubsonic support": "area: integrations",
+      "Accounts, login or permissions": "area: accounts"
+    },
+    "Music server": {
+      "Navidrome": "server: navidrome",
+      "Jellyfin": "server: jellyfin",
+      "Another OpenSubsonic server": "server: opensubsonic"
+    },
+    "How did you install it?": {
+      "The public demo site": "demo"
+    },
+    "How much would it matter to you?": {
+      "It stops me from using the app the way I want": "priority: high"
+    }
+  }
+}

@@ -1,0 +1,45 @@
+name: Issue labels
+
+# Puts a few labels on new issues from the answers in the issue forms (area, music server, demo, priority).
+# It only reads the issue text and never runs it. See .github/issue-labels.json.
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  issues: write
+  contents: read
+
+concurrency:
+  group: issue-labels-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const { config, decide, plan } = require('./.github/scripts/issue-labels.cjs');
+            const { owner, repo } = context.repo;
+            const issue = context.payload.issue;
+            const desired = decide(issue.body);
+            const current = (issue.labels || []).map((l) => (typeof l === 'string' ? l : l.name));
+            const { add, remove } = plan(current, desired, config);
+            // Make sure the labels exist (created once, with their colour and description).
+            for (const name of add) {
+              try {
+                await github.rest.issues.getLabel({ owner, repo, name });
+              } catch (e) {
+                if (e.status !== 404) throw e;
+                const l = config.labels[name];
+                await github.rest.issues.createLabel({ owner, repo, name, color: l.color, description: l.description });
+              }
+            }
+            for (const name of remove) {
+              await github.rest.issues.removeLabel({ owner, repo, issue_number: issue.number, name }).catch(() => {});
+            }
+            if (add.length) await github.rest.issues.addLabels({ owner, repo, issue_number: issue.number, labels: add });
+            core.info(`labels: +[${add.join(', ')}] -[${remove.join(', ')}]`);
