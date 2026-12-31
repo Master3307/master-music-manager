@@ -27,6 +27,7 @@ WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/web/dist ./web/dist
 COPY web/src/lib ./web/src/lib
+COPY web/src/styles/error.css ./web/src/styles/error.css
 COPY package.json LICENSE NOTICE README.md ./
 COPY server ./server
 COPY scripts ./scripts

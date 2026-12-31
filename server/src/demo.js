@@ -25,7 +25,8 @@ export const LIMITS = {
 const STARTED = Date.now();
 export const resetAt = () => STARTED + LIMITS.resetHours * 3600_000;
 
-export const CATALOG = JSON.parse(fs.readFileSync(path.join(ROOT, 'demo/catalog.json'), 'utf8'));
+// Only the demo has this file: the container and the npm package come without the demo folder.
+export const CATALOG = DEMO ? JSON.parse(fs.readFileSync(path.join(ROOT, 'demo/catalog.json'), 'utf8')) : { radios: [] };
 export const SEED_KEY = crypto.randomBytes(16).toString('hex'); // lets the demo's own start-up requests through the walls
 const COVER_HOSTS = ['coverartarchive.org', 'archive.org', 'mzstatic.com', 'dzcdn.net', 'deezer.com', 'musicbrainz.org'];
 const stations = new Set(CATALOG.radios.map((r) => r.streamUrl));

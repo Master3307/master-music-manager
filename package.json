@@ -28,6 +28,7 @@
     "scripts",
     "web/dist",
     "web/src/lib/errorPages.js",
+    "web/src/styles/error.css",
     "LICENSE",
     "NOTICE",
     "README.md"
