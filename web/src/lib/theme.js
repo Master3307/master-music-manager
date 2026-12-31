@@ -12,19 +12,39 @@ export function resolvedMode(mode) {
   return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
-function ink(hex) {
-  const m = String(hex).replace('#', '').match(/.{2}/g);
-  if (!m) return '#fff';
-  const [r, g, b] = m.map((x) => Number.parseInt(x, 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45 ? '#15121f' : '#ffffff';
+const rgb = (hex) => (/^#[0-9a-f]{6}$/i.test(hex) ? [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)) : null);
+const light = (c) => {
+  const [r, g, b] = c.map((x) => x / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+/** How well two colours can be told apart, 1 to 21 (WCAG). Small text needs 4.5. */
+export const contrast = (a, b) => {
+  const [hi, lo] = [light(rgb(a)), light(rgb(b))].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+/** The colour of text on the accent: white as long as it reads, else dark. */
+const ink = (hex) => (!rgb(hex) || contrast(hex, '#ffffff') >= 4 ? '#ffffff' : '#15121f');
+
+/** `colour`, moved towards the theme's main text colour just far enough to be readable on every one of `backs`. */
+function readable(colour, text, backs) {
+  if (![colour, text, ...backs].every(rgb)) return colour; // rgba(), names …: left as they are
+  for (let k = 0; k < 1; k += 0.05) {
+    const c = `#${rgb(colour).map((x, i) => Math.round(x + (rgb(text)[i] - x) * k).toString(16).padStart(2, '0')).join('')}`;
+    if (backs.every((b) => contrast(c, b) >= 4.5)) return c;
+  }
+  return text;
 }
 
 /** CSS variables for a theme in a mode (used by the app and by previews). */
 export function themeVars(themeId, mode, accent, list = themes) {
   const th = list.find((t) => t.id === themeId) || list[0];
   if (!th) return {};
-  const base = th[mode] || th.dark || th.light;
   const a = accent || th.accent || '#8b5cf6';
+  const base = { ...(th[mode] || th.dark || th.light) };
+  const text = (c) => readable(c, base.text, [base.bg, base['bg-2'], base.surface]);
+  for (const k of ['text-2', 'text-3']) base[k] = text(base[k]);
+  base['accent-text'] = text(a);
   return { ...Object.fromEntries(Object.entries(base).map(([k, v]) => [`--${k}`, v])), '--accent': a, '--accent-ink': ink(a), modeUsed: th[mode] ? mode : th.dark ? 'dark' : 'light' };
 }
 
@@ -37,6 +57,7 @@ export function applyAppearance(a) {
   const vars = themeVars(themeId, wanted, a.accent);
   const { modeUsed, ...cssVars } = vars;
   for (const [k, v] of Object.entries(cssVars)) root.style.setProperty(k, v);
+  if (custom?.css || a.globalCss) root.style.removeProperty('--accent-text'); // own CSS may change the accent: app.css then mixes it from that
   root.style.setProperty('--radius', `${a.radius ?? 12}px`);
   root.dataset.mode = modeUsed || wanted;
   root.dataset.graphics = a.graphics === false ? 'off' : 'on';
@@ -102,7 +123,7 @@ body{margin:0;background:var(--bg);color:var(--text);height:100vh;display:grid;g
 .m{padding:8px}.h{font-weight:700;font-size:13px;margin-bottom:6px}.row{display:flex;gap:6px;align-items:center;padding:4px;border-radius:6px}.row.s{background:color-mix(in oklab,var(--accent) 18%,transparent)}
 .c{width:18px;height:18px;border-radius:4px;background:linear-gradient(135deg,var(--accent),var(--surface-2))}.t{flex:1}.t b{display:block;font-weight:600}.t s{color:var(--text-2);text-decoration:none;font-size:10px}
 .d{background:var(--bg-2);border-left:1px solid var(--line);padding:6px;display:flex;flex-direction:column;gap:5px;align-items:center}.art{width:40px;height:40px;border-radius:7px;background:linear-gradient(135deg,var(--accent),var(--surface))}.p{width:18px;height:18px;border-radius:50%;background:var(--accent)}
-.btn{display:inline-block;padding:3px 8px;border-radius:99px;background:var(--accent);color:var(--accent-ink);font-weight:600;font-size:10px}
+.btn{display:inline-block;padding:3px 8px;border-radius:5px;background:var(--accent);color:var(--accent-ink);font-weight:600;font-size:10px}
 </style><style>${feishinCompat(css)}</style><style>${globalCss}</style></head><body>
 <div class="r"><i class="a"></i><i></i><i></i><i></i></div>
 <div class="m app"><div class="h">Library</div>
