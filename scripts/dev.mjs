@@ -8,5 +8,5 @@ const run = (cmd, args, name, color) => {
   return p;
 };
 run('node', ['--watch', 'server/src/index.js'], 'server', 35);
-run('npx', ['vite', '--config', 'web/vite.config.js'], 'web   ', 36);
+run('pnpm', ['exec', 'vite', '--config', 'web/vite.config.js'], 'web   ', 36);
 console.log('Open http://localhost:5173 (the API runs on :4545)');

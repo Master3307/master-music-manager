@@ -61,8 +61,8 @@ Or by hand: `docker run -d --name mmm -p 4545:4545 -v mmm-data:/data -v /path/to
 ```bash
 echo "@master3307:registry=https://npm.pkg.github.com" >> ~/.npmrc
 echo "//npm.pkg.github.com/:_authToken=<token>" >> ~/.npmrc
-npx @master3307/master-music-manager        # starts the server
-npm i -g @master3307/master-music-manager   # also gives you `mmm`
+pnpm --allow-build=better-sqlite3 dlx @master3307/master-music-manager      # starts the server
+pnpm add -g --allow-build=better-sqlite3 @master3307/master-music-manager   # also gives you `mmm`
 ```
 
 ## Try it

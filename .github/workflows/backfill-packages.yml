@@ -40,7 +40,7 @@ jobs:
             p.publishConfig = { registry: 'https://npm.pkg.github.com' };
             p.files = ['server', 'scripts', 'web/dist', 'web/src/lib/errorPages.js', 'LICENSE', 'NOTICE', 'README.md'];
             p.bin = { ...p.bin, 'master-music-manager': 'scripts/serve.mjs' };
-            p.scripts = { ...p.scripts, prepublishOnly: 'npm run build' };
+            p.scripts = { ...p.scripts, prepublishOnly: 'pnpm build' };
             fs.writeFileSync('package.json', JSON.stringify(p, null, 2) + '\n');"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "MINOR=${VERSION%.*}" >> "$GITHUB_ENV"
@@ -84,10 +84,10 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm build
-          if npm view "@master3307/master-music-manager@$VERSION" version >/dev/null 2>&1; then echo "$VERSION is already published"; else npm publish; fi
+          if pnpm view "@master3307/master-music-manager@$VERSION" version >/dev/null 2>&1; then echo "$VERSION is already published"; else pnpm publish --no-git-checks; fi
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: "Show the npm package's versions and tags (GitHub's npm registry has no dist-tag command, the version published last is latest)"
-        run: npm view @master3307/master-music-manager versions dist-tags --json
+        run: pnpm view @master3307/master-music-manager versions dist-tags --json
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
