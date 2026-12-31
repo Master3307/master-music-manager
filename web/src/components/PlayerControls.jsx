@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Repeat1, Square, ListMusic, Mic2, Heart, Volume2, Volume1, VolumeX, SlidersHorizontal, Gauge, Ban, Bookmark,
   PanelRight, Maximize2, Disc3 } from 'lucide-react';
-import { usePlayer, streamKey } from '../lib/player.jsx';
+import { usePlayer, usePlayerClock, streamKey } from '../lib/player.jsx';
 import { useApp } from '../lib/app.jsx';
 import { usePlayerUi, showTab, useSidebar } from '../lib/playerUi.js';
 import { DevicesButton } from './Devices.jsx';
@@ -67,8 +67,11 @@ export function HeartButton() {
     let alive = true;
     get(`p/${cur.pid}/starred/${encodeURIComponent(cur.id)}`).then((r) => alive && setOn(r.starred), () => {});
     return () => { alive = false; };
-  }, [cur]);
-  if (!cur || cur.station || !prof?.features?.favorites) return null;
+    // The song, not its object: a remote player sends a fresh copy with every update, which made the heart blink.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cur?.uid, cur?.starred]);
+  if (!cur) return <button className="btn icon ghost" disabled aria-label="Add to favorites"><Heart /></button>;
+  if (cur.station || !prof?.features?.favorites) return null;
   return (
     <button
       className={cx('btn icon ghost', on && 'on')}
@@ -92,12 +95,13 @@ export function HeartButton() {
 /** A station's position: the last hour of it can be gone back in; the right end is live. */
 function LiveSeek({ thin }) {
   const p = usePlayer();
+  const clock = usePlayerClock();
   const [drag, setDrag] = useState(null);
-  const L = p.live;
+  const L = clock.live;
   const can = L.supported && L.window > 5;
   const behind = drag != null ? L.window - drag : L.behind;
   const bar = can
-    ? <Range value={drag ?? p.time} max={L.window} onChange={setDrag} onCommit={(v) => { p.seek(v); setDrag(null); }} label="Position in the last hour of this station; the right end is live" />
+    ? <Range value={drag ?? clock.time} max={L.window} onChange={setDrag} onCommit={(v) => { p.seek(v); setDrag(null); }} label="Position in the last hour of this station; the right end is live" />
     : <span className="grow" style={{ pointerEvents: 'none', display: 'flex' }}><Range value={1} max={1} onChange={() => {}} label="Live" /></span>;
   if (thin) return <div className="seek thin">{bar}</div>;
   return (
@@ -112,18 +116,26 @@ function LiveSeek({ thin }) {
 /** The song's position: times either side of a bar you can press or drag. `thin` is the bar alone, for along the edge. */
 export function SeekBar({ thin }) {
   const p = usePlayer();
+  const clock = usePlayerClock();
   const [drag, setDrag] = useState(null);
-  if (p.live) return <LiveSeek thin={thin} />;
-  const d = p.duration || p.current?.duration || 0;
-  const bar = <Range value={drag ?? p.time} max={d} onChange={setDrag} onCommit={(v) => { p.seek(v); setDrag(null); }} label="Position" />;
+  if (clock.live) return <LiveSeek thin={thin} />;
+  const d = clock.duration || p.current?.duration || 0;
+  const bar = <Range value={drag ?? clock.time} max={d} onChange={setDrag} onCommit={(v) => { p.seek(v); setDrag(null); }} label="Position" />;
   if (thin) return <div className="seek thin">{bar}</div>;
   return (
     <div className="seek">
-      <span>{fmtTime(drag ?? p.time)}</span>
+      <span>{fmtTime(drag ?? clock.time)}</span>
       {bar}
       <span>{fmtTime(d)}</span>
     </div>
   );
+}
+
+/** Played and total time as text. On its own, so the button row around it isn't drawn again with every tick. */
+function TimeText() {
+  const { time, duration } = usePlayerClock();
+  const { current } = usePlayer();
+  return <span className="pc-time tabular">{fmtTime(time)} / {fmtTime(duration || current?.duration || 0)}</span>;
 }
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
@@ -169,9 +181,9 @@ export function Control({ id, onExtras, bar }) {
     case 'extras': return btn('Speed, equalizer, sleep timer and more', <SlidersHorizontal />, () => onExtras?.());
     case 'speed': return btn(`Speed ${p.extras.rate}×`, <Gauge />, () => p.setExtras({ rate: SPEEDS[(SPEEDS.indexOf(p.extras.rate) + 1) % SPEEDS.length] }), p.extras.rate !== 1);
     case 'trash': return cur && !cur.radio ? btn('Never play this song again', <Ban />, () => { p.setTrash({ ...p.trash, songs: [...new Set([...p.trash.songs, `${cur.title}|${cur.artist}`])] }); p.next(); }) : null;
-    case 'bookmark': return cur ? btn(`Bookmark ${fmtTime(p.time)}`, <Bookmark />, () => p.setBookmarks([{ id: Date.now(), at: p.time, title: cur.title, artist: cur.artist, item: cur }, ...p.bookmarks])) : null;
+    case 'bookmark': return cur ? btn('Bookmark this moment', <Bookmark />, () => p.setBookmarks([{ id: Date.now(), at: p.time, title: cur.title, artist: cur.artist, item: cur }, ...p.bookmarks])) : null;
     case 'fullscreen': return btn('Full screen', <Maximize2 />, () => window.dispatchEvent(new CustomEvent('mmm:fullplayer')));
-    case 'time': return <span className="pc-time tabular">{fmtTime(p.time)} / {fmtTime(p.duration || cur?.duration || 0)}</span>;
+    case 'time': return <TimeText />;
     case 'visualizer': return <Sprite id="bars" playing={p.playing} size="s" />;
     case 'sprite': return <Sprite id={ui.sprite} playing={p.playing} size={ui.spriteSize} />;
     default: return null;

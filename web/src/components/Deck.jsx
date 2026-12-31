@@ -6,15 +6,16 @@ import {
   Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Repeat1, Volume2, Volume1, VolumeX, Heart, Maximize2, Minimize2, SlidersHorizontal, X, Trash2, GripVertical,
   Wifi, HardDrive, Network, Moon, Bookmark, Gauge, Ban, Timer, Music2, ListMusic, ChevronDown,
 } from 'lucide-react';
-import { usePlayer, EQ_FREQS, EQ_PRESETS } from '../lib/player.jsx';
+import { usePlayer, usePlayerClock, EQ_FREQS, EQ_PRESETS } from '../lib/player.jsx';
 import { useApp } from '../lib/app.jsx';
 import { get, post } from '../lib/api.js';
-import { fmtTime, cx, coverUrl } from '../lib/util.js';
+import { fmtTime, fmtLong, plural, cx, coverUrl } from '../lib/util.js';
 import { CanvasCover, Cover, Range, Modal, Toggle, Segmented, Field, Empty } from './ui.jsx';
 import { useMenus } from './menus.jsx';
 import { StationType } from './StationType.jsx';
 import { SeekBar, ControlRow } from './PlayerControls.jsx';
 import { usePlayerUi, useSidebar, setSidebar, setPlayerUi, MIN_SIDE, MAX_SIDE, DEFAULT as PLAYER_DEFAULT } from '../lib/playerUi.js';
+import { useSmall } from '../lib/useMedia.js';
 import { useLayout } from '../lib/layout.js';
 import { useBackToClose, swipeDownToClose } from '../lib/useBack.js';
 
@@ -46,6 +47,7 @@ export function Transport({ compact }) {
 
 function SourceLine() {
   const p = usePlayer();
+  usePlayerClock(); // the sleep timer counts down
   const { profiles } = useApp();
   const prof = profiles.find((x) => x.id === p.current?.pid);
   const [src, setSrc] = useState(null);
@@ -67,21 +69,42 @@ function SourceLine() {
 }
 
 // ---- lyrics ----
+const NO_LYRICS = { lines: [] };
+const seenLyrics = new Map(); // address -> lyrics, so going back a song (or opening the big player) shows them at once
+
+/** The lyrics of a song: null while they load, no lines when it has none. */
 export function useLyrics(cur) {
-  const [lyr, setLyr] = useState(null);
+  const url = cur && !cur.radio ? `p/${cur.pid}/lyrics/${encodeURIComponent(cur.localId ? `l:${cur.localId}` : cur.id)}` : null;
+  const [got, setGot] = useState(null);
   useEffect(() => {
-    setLyr(null);
-    if (!cur) return;
-    const key = cur.localId ? `l:${cur.localId}` : cur.id;
-    get(`p/${cur.pid}/lyrics/${encodeURIComponent(key)}`)
+    if (!url) return undefined;
+    let alive = true;
+    const done = (lyr) => {
+      seenLyrics.set(url, lyr);
+      if (seenLyrics.size > 40) seenLyrics.delete(seenLyrics.keys().next().value);
+      if (alive) setGot({ url, lyr });
+    };
+    get(url)
       .then((list) => {
         // Servers name the text "value", our own files "text": accept both.
-        const l = list.find((x) => x.synced) || list[0] || { lines: [] };
-        setLyr({ ...l, lines: (l.lines || []).map((x) => ({ ...x, text: x.text ?? x.value ?? '' })) });
+        const l = list.find((x) => x.synced) || list[0] || NO_LYRICS;
+        done({ ...l, lines: (l.lines || []).map((x) => ({ ...x, text: x.text ?? x.value ?? '' })) });
       })
-      .catch(() => setLyr({ lines: [] }));
-  }, [cur]);
-  return lyr;
+      .catch(() => alive && setGot({ url, lyr: seenLyrics.get(url) || NO_LYRICS }));
+    return () => { alive = false; };
+  }, [url]);
+  if (cur && !url) return NO_LYRICS;
+  return got?.url === url ? got?.lyr ?? null : seenLyrics.get(url) || null;
+}
+
+/** Scrolls `el` to the middle of the box it scrolls in, and only that box: scrollIntoView moves every parent, the page included. */
+export function centre(el, smooth = true) {
+  let box = el?.parentElement;
+  while (box && !(box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+  if (!box || box === document.body || box === document.documentElement) return;
+  const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+  const calm = !smooth || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  box.scrollTo({ top: box.scrollTop + (r.top - b.top) - (b.height - r.height) / 2, behavior: calm ? 'auto' : 'smooth' });
 }
 
 export function LyricsView({ big }) {
@@ -89,21 +112,27 @@ export function LyricsView({ big }) {
   const lyr = useLyrics(p.current);
   const [offset, setOffset] = useState(0);
   const box = useRef(null);
-  const ms = p.time * 1000 + offset + (lyr?.offset || 0);
+  const reading = useRef(0); // until when the person reads on their own: the lyrics don't pull them back meanwhile
+  const placed = useRef(null);
+  const { time } = usePlayerClock();
+  const ms = time * 1000 + offset + (lyr?.offset || 0);
   const synced = lyr?.synced;
   const lines = lyr?.lines || [];
   const nowIdx = synced ? lines.findLastIndex((l) => (l.start ?? 0) <= ms) : -1;
   useEffect(() => {
     const el = box.current?.querySelector('p.now');
-    if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  }, [nowIdx]);
+    if (!el || Date.now() < reading.current) return;
+    centre(el, placed.current === lyr); // the first line is simply there; after that the lyrics glide along
+    placed.current = lyr;
+  }, [nowIdx, lyr]);
+  const read = () => { reading.current = Date.now() + 6000; };
   if (!p.current) return <Empty icon={Music2}>Play a song to see its lyrics here.</Empty>;
-  if (!lyr) return <div className="deck-idle"><span className="spinner" /></div>;
+  if (!lyr) return <div className="deck-idle"><span className="spinner late" /></div>;
   if (!lines.length) return <Empty icon={Music2} title="No lyrics yet">Add them in the song’s editor (Lyrics tab), or look them up there with one click.</Empty>;
   return (
-    <div className={cx(big ? 'lyrics-view' : 'deck-lyrics', !synced && 'plain')} ref={box}>
+    <div className={cx(big ? 'lyrics-view' : 'deck-lyrics', !synced && 'plain')} ref={box} onWheel={read} onTouchMove={read}>
       {synced && (
-        <div className="row" style={{ position: 'sticky', top: 0, justifyContent: 'flex-end', marginBottom: 8 }}>
+        <div className="lyrics-delay">
           <span className="faint" style={{ fontSize: 12 }}>Delay</span>
           <button className="btn small ghost" onClick={() => setOffset((o) => o - 250)} aria-label="Earlier">−</button>
           <span className="tabular faint" style={{ fontSize: 12, width: 52, textAlign: 'center' }}>{offset > 0 ? '+' : ''}{(offset / 1000).toFixed(2)} s</span>
@@ -127,12 +156,12 @@ export function LyricsView({ big }) {
 
 // ---- visualizer ----
 export function Visualizer({ style: kind = 'bars' }) {
-  const p = usePlayer();
+  const { ensureAnalyser } = usePlayer();
   const canvas = useRef(null);
   const { settings } = useApp();
   useEffect(() => {
     if (settings?.player?.visualizer === false) return;
-    const an = p.ensureAnalyser();
+    const an = ensureAnalyser();
     if (!an || !canvas.current) return;
     const c = canvas.current;
     const g = c.getContext('2d');
@@ -143,8 +172,9 @@ export function Visualizer({ style: kind = 'bars' }) {
     const draw = () => {
       raf = requestAnimationFrame(draw);
       const dpr = devicePixelRatio || 1;
-      const w = (c.width = c.clientWidth * dpr);
-      const h = (c.height = c.clientHeight * dpr);
+      const w = Math.round(c.clientWidth * dpr);
+      const h = Math.round(c.clientHeight * dpr);
+      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } // (setting a size, even the same one, throws the picture away)
       g.clearRect(0, 0, w, h);
       if (kind === 'wave') {
         an.getByteTimeDomainData(wave);
@@ -179,7 +209,7 @@ export function Visualizer({ style: kind = 'bars' }) {
     };
     draw();
     return () => cancelAnimationFrame(raf);
-  }, [p, kind, settings?.player?.visualizer]);
+  }, [ensureAnalyser, kind, settings?.player?.visualizer]);
   if (settings?.player?.visualizer === false) return <Empty>The visualizer is off (Settings → Player).</Empty>;
   return (
     <div className="viz">
@@ -207,17 +237,21 @@ export function UpNext() {
   const [over, setOver] = useState(null);
   const [saveAs, setSaveAs] = useState(false);
   const ref = useRef(null);
+  const moved = useRef(false);
   useEffect(() => {
     // Only the list itself scrolls (scrollIntoView would move every parent, a full-screen player included).
     const el = ref.current?.querySelector('.current');
-    const box = el?.closest('.deck-body, .fp-queue');
-    if (el && box) { const r = el.getBoundingClientRect(), b = box.getBoundingClientRect(); if (r.top < b.top || r.bottom > b.bottom) box.scrollTo({ top: box.scrollTop + (r.top - b.top) - b.height / 3, behavior: 'smooth' }); }
+    const box = el?.closest('.queue-list, .deck-body, .fp-queue');
+    if (!box) return;
+    const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+    if (r.top < b.top || r.bottom > b.bottom) centre(el, moved.current);
+    moved.current = true;
   }, [p.index]);
   if (!p.queue.length) return <Empty icon={ListMusic} title="Nothing queued">Play an album, a playlist or any song and it lands here.</Empty>;
   return (
     <div ref={ref}>
-      <div className="row" style={{ padding: '8px 12px 4px' }}>
-        <span className="faint grow" style={{ fontSize: 12.5 }}>{p.queue.length} songs</span>
+      <div className="queue-head">
+        <span className="faint grow">{plural(p.queue.length, 'song')}, {fmtLong(p.queue.reduce((a, q) => a + (q.duration || 0), 0))}</span>
         <button className="btn small ghost" onClick={() => setSaveAs(true)}>Save as playlist</button>
         <button className="btn small ghost" onClick={p.clear}>Clear</button>
       </div>
@@ -241,12 +275,13 @@ export function UpNext() {
           onContextMenu={(e) => menus.queueItem(e, q, i)}
           onClick={(e) => e.detail === 1 && window.matchMedia('(pointer: coarse)').matches && p.jump(i)}
         >
-          <span className="n">{i === p.index && p.playing ? '▶' : i + 1}</span>
+          <span className="n">{i === p.index ? <Volume2 aria-label="Playing" /> : i + 1}</span>
           <Cover pid={q.pid} id={q.coverArt} size={80} />
           <div className="ellipsis">
             <b>{q.title}</b>
             <small>{q.artist}</small>
           </div>
+          <span className="len">{q.duration ? fmtTime(q.duration) : ''}</span>
           <button className="btn icon small ghost" onClick={(e) => { e.stopPropagation(); p.removeAt(i); }} aria-label="Remove from the queue">
             <X />
           </button>
@@ -256,10 +291,25 @@ export function UpNext() {
   );
 }
 
+/** The queue with the lyrics of the song under it. Both always have the same room, so nothing moves when the song changes. */
+function QueueAndLyrics() {
+  const { queueLyrics: on } = usePlayerUi();
+  return (
+    <div className="queue-split">
+      <div className="queue-list"><UpNext /></div>
+      <div className={cx('queue-lyrics', !on && 'shut')}>
+        <button className="queue-lyrics-head" onClick={() => setPlayerUi({ queueLyrics: !on })} aria-expanded={on}><span>Lyrics</span><ChevronDown /></button>
+        {on && <div className="queue-lyrics-body"><LyricsView /></div>}
+      </div>
+    </div>
+  );
+}
+
 // ---- extras (Spicetify-style) ----
 export function ExtrasSheet({ onClose }) {
   const p = usePlayer();
   const e = p.extras;
+  const { time } = usePlayerClock();
   const set = p.setExtras;
   const [sleep, setSleep] = useState(30);
   return (
@@ -299,8 +349,8 @@ export function ExtrasSheet({ onClose }) {
           <h3>A–B loop</h3>
           <p className="muted" style={{ margin: '4px 0 10px' }}>Repeat a part of the song, e.g. to learn it.</p>
           <div className="row wrap">
-            <button className="btn small" onClick={() => set({ loop: { a: p.time, b: e.loop?.b > p.time ? e.loop.b : p.time + 10 } })}>Set A ({fmtTime(e.loop?.a ?? p.time)})</button>
-            <button className="btn small" onClick={() => set({ loop: { a: e.loop?.a ?? 0, b: p.time } })}>Set B ({fmtTime(e.loop?.b ?? p.time)})</button>
+            <button className="btn small" onClick={() => set({ loop: { a: p.time, b: e.loop?.b > p.time ? e.loop.b : p.time + 10 } })}>Set A ({fmtTime(e.loop?.a ?? time)})</button>
+            <button className="btn small" onClick={() => set({ loop: { a: e.loop?.a ?? 0, b: p.time } })}>Set B ({fmtTime(e.loop?.b ?? time)})</button>
             {e.loop && <button className="btn small ghost" onClick={() => set({ loop: null })}>Stop looping</button>}
           </div>
         </div>
@@ -369,7 +419,7 @@ function Bookmarks() {
         disabled={!p.current}
         onClick={() => p.setBookmarks([{ id: Date.now(), at: p.time, title: p.current.title, artist: p.current.artist, item: p.current }, ...p.bookmarks])}
       >
-        <Bookmark /> Bookmark {fmtTime(p.time)}
+        <Bookmark /> Bookmark this moment
       </button>
       {!mine.length && <p className="faint" style={{ fontSize: 13 }}>Save a moment of a song to jump back to it later.</p>}
       {mine.map((b) => (
@@ -453,7 +503,7 @@ export function Deck({ onClose, compact }) {
   const cur = p.current;
   // On a phone the player covers the screen: a bar with a close button that is always there, and a swipe down to leave.
   const aside = useRef(null);
-  const phone = typeof matchMedia !== 'undefined' && matchMedia('(max-width: 820px)').matches;
+  const phone = useSmall();
   useBackToClose(phone && !compact, onClose);
   return (
     <aside ref={aside} style={ui.splitTop && !compact ? { '--deck-top': `${ui.splitTop}px` } : undefined} className={cx('deck', compact && 'compact')} aria-label={compact ? 'Queue and lyrics' : 'Player'} {...swipeDownToClose(onClose, '.deck-bar, .deck-art, .deck-meta')}>
@@ -498,16 +548,16 @@ export function Deck({ onClose, compact }) {
       <SplitHandle aside={aside} />
       </>)}
       <div className="deck-tabs" role="tablist">
-        {[['next', 'Up next'], ['lyrics', 'Lyrics'], ...(together ? [] : [['viz', 'Visualizer']]), ['marks', 'Bookmarks']].map(([id, label]) => (
+        {[['next', 'Queue'], ['lyrics', 'Lyrics'], ...(together ? [] : [['viz', 'Visualizer']]), ['marks', 'Bookmarks']].map(([id, label]) => (
           <button key={id} className={cx(tab === id && 'active')} onClick={() => setTab(id)} role="tab" aria-selected={tab === id}>
             {label}
           </button>
         ))}
+        {compact && cur && <button className="btn icon ghost small deck-big" onClick={() => setSidebar({ withBar: false })} aria-label="Show the whole player here" title="Show the whole player here"><Maximize2 /></button>}
         {compact && <button className="btn icon ghost small deck-close" onClick={onClose} aria-label="Close the sidebar"><X /></button>}
-        {compact && cur && <button className="btn icon ghost small" onClick={() => setSidebar({ withBar: false })} aria-label="Show the whole player here" title="Show the whole player here"><Maximize2 /></button>}
       </div>
       <div className="deck-body">
-        {tab === 'next' && <UpNext />}
+        {tab === 'next' && (compact ? <QueueAndLyrics /> : <UpNext />)}
         {tab === 'lyrics' && (together ? <LyricsStage /> : <LyricsView />)}
         {tab === 'viz' && <Visualizer />}
         {tab === 'marks' && <Bookmarks />}
@@ -522,6 +572,7 @@ export function Capsule({ onOpen }) {
   const menus = useMenus();
   const bar = useRef(null);
   const up = useRef(null);
+  const clock = usePlayerClock();
   const [drag, setDrag] = useState(null); // 0..1 while dragging the progress bar
   const cur = p.current;
   useEffect(() => {
@@ -529,12 +580,12 @@ export function Capsule({ onOpen }) {
     return () => document.documentElement.removeAttribute('data-capsule');
   }, [cur]);
   if (!cur) return null;
-  const d = p.duration || cur.duration || 0;
+  const d = clock.duration || cur.duration || 0;
   const at = (e) => {
     const r = bar.current.getBoundingClientRect();
     return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
   };
-  const shown = drag ?? (d ? p.time / d : 0);
+  const shown = drag ?? (d ? clock.time / d : 0);
   return (
     <div className="capsule" role="region" aria-label="Now playing" onContextMenu={(e) => menus.nowPlaying(e, { onFull: onOpen })}
       onTouchStart={(e) => { up.current = e.target.closest('.btn, .prog') ? null : e.touches[0].clientY; }} onTouchEnd={(e) => { if (up.current != null && up.current - e.changedTouches[0].clientY > 40) onOpen(); up.current = null; }}>
@@ -544,7 +595,7 @@ export function Capsule({ onOpen }) {
         <b>{cur.title}</b>
         <small>{cur.artist}</small>
       </div>
-      <span className="time tabular">{fmtTime(drag != null ? drag * d : p.time)} / {fmtTime(d)}</span>
+      <span className="time tabular">{fmtTime(drag != null ? drag * d : clock.time)} / {fmtTime(d)}</span>
       <button className="btn icon" onClick={p.prev} aria-label="Previous"><SkipBack fill="currentColor" /></button>
       <button className="btn icon play" onClick={p.toggle} aria-label={p.playing ? 'Pause' : 'Play'}>{p.playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}</button>
       <button className="btn icon" onClick={p.next} aria-label="Next"><SkipForward fill="currentColor" /></button>
@@ -556,7 +607,7 @@ export function Capsule({ onOpen }) {
         aria-label="Position"
         aria-valuemin={0}
         aria-valuemax={Math.round(d)}
-        aria-valuenow={Math.round(p.time)}
+        aria-valuenow={Math.round(clock.time)}
         tabIndex={0}
         onKeyDown={(e) => {
           if (e.key === 'ArrowRight') p.seek(Math.min(d, p.time + 5));

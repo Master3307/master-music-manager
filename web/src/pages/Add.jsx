@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Upload, FolderUp, Check, CircleAlert, Wrench, RefreshCw, X, ClipboardPaste, FileAudio, Monitor, Server, ArrowRight, ChevronRight } from 'lucide-react';
-import { useApp, useLoad, useJob } from '../lib/app.jsx';
+import { useApp, useLoad, useJob, useLive } from '../lib/app.jsx';
 import { get, post } from '../lib/api.js';
 import { fmtSize, cx, plural, ago, isEnter } from '../lib/util.js';
 import { Field, Notice, Spinner, Toggle, Progress, Segmented, JobDetails } from '../components/ui.jsx';
@@ -41,7 +41,8 @@ function useDetectLines(text) {
 }
 
 export default function Add() {
-  const { profiles, pid, settings, jobs, fail, toast, isAdmin, loadProfiles } = useApp();
+  const { profiles, pid, settings, fail, toast, isAdmin, loadProfiles } = useApp();
+  const { jobs } = useLive();
   const [target, setTarget] = useState(pid);
   const add = useAdding();
   const text = add.draft;
@@ -288,7 +289,8 @@ const SYSTEM_TOOLS = new Set(['ffmpeg', 'fpcalc']); // come from the system's pa
 
 /** The helper programs, whether each is installed, and (for admins) whether a newer version exists. */
 function ToolsSection({ tools, privacy, onJob }) {
-  const { fail, jobs, afterJob } = useApp();
+  const { fail, afterJob } = useApp();
+  const { jobs } = useLive();
   const T = tools.data;
   const upd = useLoad(() => (privacy ? Promise.resolve({ offline: true, tools: {} }) : get('downloads/tools/updates')), [privacy]);
   const [checking, setChecking] = useState(false);

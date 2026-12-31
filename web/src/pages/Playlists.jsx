@@ -6,24 +6,30 @@ import { useCanonicalPath } from '../lib/useLinks.js';
 import { useApp, useLoad } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { get, post, patch, del, api } from '../lib/api.js';
-import { fmtLong, plural, ago, isEnter, shuffled } from '../lib/util.js';
+import { fmtLong, plural, ago, isEnter, shuffled, playlistCover } from '../lib/util.js';
 import { Cover, Empty, Notice, Modal, Field, Toggle, Segmented, useConfirm, Loading, HeroBg } from '../components/ui.jsx';
 import { SongList, PlayAll, ShareDialog } from '../components/Songs.jsx';
 import { ImageEditor } from '../components/ImageEditor.jsx';
 import { SmartEditor } from './Smart.jsx';
 import { useMenus } from '../components/menus.jsx';
 
-/** Playlist pictures come at full size so animated covers keep moving. */
-export const playlistCover = (pid, pl, v = 0) => `/api/p/${pid}/image/playlist/${encodeURIComponent(pl.id)}?cover=${encodeURIComponent(pl.coverArt || '')}&v=${v}`;
-
 export function Playlists() {
   const { pid, caps, fail, toast, isAdmin, me } = useApp();
   const menus = useMenus();
   const nav = useNavigate();
   const [everyone, setEveryone] = useState(false); // an admin can look at every account's playlists
-  const { data, loading, error, reload } = useLoad(() => get(`p/${pid}/playlists`, everyone ? { all: 1 } : undefined), [pid, everyone]);
+  const { data, loading, error, reload } = useLoad(() => get(`p/${pid}/playlists`, everyone ? { all: 1 } : undefined), [pid, everyone], 'playlists-page');
   const canSave = Boolean(me?.user);
+  const blank = () => ({ name: '', local: !caps.service, visibility: 'private' });
   const [create, setCreate] = useState(null);
+  // ?new=1: the + in the sidebar.
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    if (!params.has('new')) return;
+    setCreate(blank());
+    setParams({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params]);
   const [smartEdit, setSmartEdit] = useState(null);
   const make = async () => {
     try {
@@ -52,7 +58,7 @@ export function Playlists() {
         </div>
         {caps.smart && <button className="btn" onClick={() => setSmartEdit({})}><Wand2 /> Smart playlist</button>}
         <Segmented value={view} onChange={setV} options={[{ value: 'grid', label: 'Covers' }, { value: 'list', label: 'List' }]} />
-        <button className="btn primary" onClick={() => setCreate({ name: '', local: !caps.service, visibility: 'private' })}><Plus /> New playlist</button>
+        <button className="btn primary" onClick={() => setCreate(blank())}><Plus /> New playlist</button>
       </div>
       {caps.offline && <Notice kind="warn">The server is offline; only playlists kept in Master Music Manager show.</Notice>}
       {loading && !data && <Loading kind="grid" rows={6} />}
@@ -146,7 +152,7 @@ export function Playlist() {
   const nav = useNavigate();
   const p = usePlayer();
   const confirm = useConfirm();
-  const { data: pl, loading, error, reload, setData } = useLoad(() => get(`p/${pid}/playlists/${encodeURIComponent(id)}`), [pid, id]);
+  const { data: pl, loading, error, reload, setData } = useLoad(() => get(`p/${pid}/playlists/${encodeURIComponent(id)}`), [pid, id], 'playlist');
   const [edit, setEditState] = useState(null);
   const [params, setParams] = useSearchParams();
   const setEdit = (v) => {
@@ -213,7 +219,7 @@ export function Playlist() {
           <div className="facts">
             {pl.owner && <b>{pl.owner}</b>}
             <span>{plural(songs.length, 'song')}, {fmtLong(total)}</span>
-            {pl.changed && <span>· changed {ago(pl.changed)}</span>}
+            {pl.changed && <span>changed {ago(pl.changed)}</span>}
             {(pl.visibility ?? (pl.public === undefined ? undefined : pl.public ? 'public' : 'private')) && <span className="badge">{(pl.visibility ?? (pl.public ? 'public' : 'private')) === 'public' ? <><Globe size={11} /> Public</> : <><Lock size={11} /> Private</>}</span>}
             {pl.local && <span className="badge">In this app only</span>}
           </div>

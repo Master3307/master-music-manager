@@ -3,6 +3,7 @@ import { Routes, Route, Navigate, useLocation, useNavigate, Link } from 'react-r
 import { useApp } from './lib/app.jsx';
 import { usePlayer } from './lib/player.jsx';
 import { Topbar, Rail, SubNav, Toasts, useInboxCount } from './components/Shell.jsx';
+import { Sidebar } from './components/Sidebar.jsx';
 import { Deck, Capsule, ExtrasSheet } from './components/Deck.jsx';
 import { FullPlayer } from './components/FullPlayer.jsx';
 import { MiniPlayer } from './components/MiniPlayer.jsx';
@@ -19,6 +20,8 @@ import DemoNotice from './components/DemoNotice.jsx';
 import { ConnectedBar } from './components/Devices.jsx';
 import { Shortcuts } from './components/Shortcuts.jsx';
 import { useLayout } from './lib/layout.js';
+import { useScrollMemory } from './lib/scroll.js';
+import { useSmall } from './lib/useMedia.js';
 
 const page = (f) => lazy(f);
 const Login = page(() => import('./pages/Login.jsx'));
@@ -62,12 +65,18 @@ function Loading() {
   );
 }
 
+// Between two settings pages only the page next to the side list starts at its top: the list (and the search above it) stays where it is.
+const stayInSettings = (from, to) => /^\/settings\//.test(from) && /^\/settings\//.test(to) && (document.querySelector('.settings')?.offsetTop ?? 0);
+
 function Shell() {
   const { pathname } = useLocation();
   const { has } = useApp();
   const p = usePlayer();
   const side = useSidebar(); // the sidebar: separate from the bar along the bottom
   const ui = usePlayerUi();
+  const small = useSmall();
+  const content = useRef(null);
+  useScrollMemory(content, { stay: stayInSettings });
   const deck = side.open;
   const setDeck = (v) => setSidebar((s) => ({ open: typeof v === 'function' ? v(s.open) : v, withBar: false })); // the buttons at the top and on a phone open the whole player
   const [extras, setExtras] = useState(false);
@@ -108,39 +117,25 @@ function Shell() {
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, []);
-  const lastPath = useRef(pathname);
-  useEffect(() => {
-    const was = lastPath.current;
-    lastPath.current = pathname;
-    const content = document.querySelector('.content');
-    // Between two settings pages only the page next to the side list starts at its top: the list (and the search above it) stays where it is.
-    if (/^\/settings\//.test(was) && /^\/settings\//.test(pathname)) {
-      const top = document.querySelector('.settings')?.offsetTop ?? 0;
-      if (content && content.scrollTop > top) content.scrollTo(0, top);
-      return;
-    }
-    content?.scrollTo(0, 0);
-  }, [pathname]);
-  const small = typeof matchMedia !== 'undefined' && matchMedia('(max-width: 820px)').matches;
+  }, [ui.keepBar]);
   const withBar = !small && deck && side.withBar; // opened from Queue or Lyrics in the bar: only that tab, and the bar stays
-  const showBar = !small && (!deck || withBar) && p.current;
+  const showBar = !small && (!deck || withBar);
   return (
     <div className={cx('app', !deck && 'deck-closed', showBar && 'has-bar')} data-nav={layout.nav} data-deck={layout.deck} style={{ '--deck': `${ui.sideWidth}px` }}>
       <div className="ambient" aria-hidden="true" />
-      <Topbar deckOpen={deck} toggleDeck={() => setSidebar((x) => (x.open ? { open: false, withBar: false } : { open: true, withBar: !small && ui.keepBar }))} />
-      <Rail inboxCount={inbox} />
+      {small ? <Topbar /> : <Sidebar inboxCount={inbox} deckOpen={deck} toggleDeck={() => setSidebar((x) => (x.open ? { open: false, withBar: false } : { open: true, withBar: ui.keepBar }))} />}
       <main className="main">
-        <SubNav />
+        {small && <SubNav />}
         <DemoNotice />
         <ConnectedBar />
-        {inbox > 0 && !/^\/(add|inbox)/.test(pathname) && (
+        {/* (The sidebar has the number next to "Check & import".) */}
+        {small && inbox > 0 && !/^\/(add|inbox)/.test(pathname) && (
           <div className="waiting-bar">
             <span className="grow"><b>{inbox} {inbox === 1 ? 'song is' : 'songs are'} waiting</b> for you to check before they go into your library.</span>
             <Link className="btn small primary" to="/add#review">Check and import</Link>
           </div>
         )}
-        <div className="content" id="content" onContextMenu={(e) => !e.defaultPrevented && menus.background(e)}>
+        <div ref={content} className="content" id="content" onContextMenu={(e) => !e.defaultPrevented && menus.background(e)}>
           <Suspense fallback={<Loading />}>
             <Routes>
               <Route path="/" element={<Home />} />
@@ -178,9 +173,10 @@ function Shell() {
           </Suspense>
         </div>
       </main>
+      {small && <Rail inboxCount={inbox} />}
       {deck && <Deck onClose={() => setDeck(false)} compact={withBar} />}
       {/* One player at a time: the bar, or (while the sidebar is open) the sidebar. */}
-      {small ? p.current && !deck && <Capsule onOpen={() => (ui.phoneOpens === 'full' ? setFull(true) : setDeck(true))} /> : (!deck || withBar) && <MiniPlayer onExtras={() => setExtras(true)} />}
+      {small ? p.current && !deck && <Capsule onOpen={() => (ui.phoneOpens === 'full' ? setFull(true) : setDeck(true))} /> : showBar && <MiniPlayer onExtras={() => setExtras(true)} />}
       {extras && <ExtrasSheet onClose={() => setExtras(false)} />}
       {full && <FullPlayer onClose={() => setFull(false)} />}
       {capture && has('radio-capture') && p.current?.radio && <CaptureDialog station={{ url: p.current.radio, name: p.current.station }} onClose={() => setCapture(false)} />}

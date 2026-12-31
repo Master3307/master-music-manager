@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
-import { usePlayer, streamKey } from '../lib/player.jsx';
+import { usePlayer, usePlayerClock, streamKey } from '../lib/player.jsx';
 import { useApp } from '../lib/app.jsx';
 import { get, post, put } from '../lib/api.js';
 import { store } from '../lib/util.js';
@@ -89,7 +89,8 @@ export function AddressSync() {
   // 2. The address follows the player.
   const key = p.current && !p.current.radio ? streamKey(p.current) : null;
   // While playing, every 10 seconds is enough; paused or seeking, the exact second.
-  const bucket = p.playing ? Math.floor(p.time / 10) * 10 : Math.floor(p.time);
+  const { time } = usePlayerClock();
+  const bucket = p.playing ? Math.floor(time / 10) * 10 : Math.floor(time);
   useEffect(() => {
     // The link we opened has not been put back yet: leave it alone.
     if ((link.current.now || link.current.queue) && !opened.current && me) return;

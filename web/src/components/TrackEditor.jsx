@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Tags, Captions, Image, AudioWaveform, FileAudio, Plus, Trash2, Check, RotateCcw, Copy, Download, Save, ExternalLink, Info, Link2Off, Search, Film, Music } from 'lucide-react';
 import { useNavigate } from 'react-router';
-import { useApp } from '../lib/app.jsx';
+import { useApp, useLive } from '../lib/app.jsx';
 import { get, post, patch, del, api } from '../lib/api.js';
 import { fmtTime, fmtSize, date, ago, cx, plural, isEnter } from '../lib/util.js';
 import { Modal, Tabs, Field, Notice, Spinner, Toggle, useConfirm, JobProgress } from './ui.jsx';
@@ -18,7 +18,8 @@ const asText = (v) => (v == null ? '' : Array.isArray(v) ? v.join('; ') : String
 
 /** Edit one song (all tabs) or many (details, custom tags, cover). */
 export function TrackEditor({ ids, onClose, onSaved, start }) {
-  const { pid, fields, settings, fail, toast, afterJob, jobs, task } = useApp();
+  const { pid, fields, settings, fail, toast, afterJob, task } = useApp();
+  const { jobs } = useLive();
   const [saving, setSaving] = useState(null); // the job saving (and moving) many songs
   const multi = ids.length > 1;
   // start: 'find' opens the finder, 'recognize' opens it with listening on.

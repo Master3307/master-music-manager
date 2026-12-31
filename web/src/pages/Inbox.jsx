@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Link } from 'react-router';
 import { Inbox as InboxIcon, Check, Trash2, Play, Pause, Image, CircleAlert, Film, Search, Copy, Music2, ListChecks, Zap, Merge, Eraser } from 'lucide-react';
-import { useApp, useLoad } from '../lib/app.jsx';
+import { useApp, useLoad, useLive } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { get, post, patch, del, api } from '../lib/api.js';
 import { fmtTime, fmtSize, cx, plural, ago } from '../lib/util.js';
@@ -18,7 +18,8 @@ const show = (v) => (Array.isArray(v) ? v.join('; ') : v ?? '');
 const needsLook = (i) => i.status === 'failed' || Boolean(i.duplicateOf) || !i.meta.tags.title || !i.meta.tags.artist;
 
 export function InboxPanel({ embedded }) {
-  const { profiles, pid, settings, saveSetting, fail, toast, afterJob, jobs } = useApp();
+  const { profiles, pid, settings, saveSetting, fail, toast, afterJob } = useApp();
+  const { jobs } = useLive();
   const confirm = useConfirm();
   const menus = useMenus();
   const player = usePlayer();

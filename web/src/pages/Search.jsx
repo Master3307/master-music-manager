@@ -3,6 +3,7 @@ import { Search as SearchIcon } from 'lucide-react';
 import { useApp, useLoad } from '../lib/app.jsx';
 import { get } from '../lib/api.js';
 import { SongList } from '../components/Songs.jsx';
+import { Row } from '../components/Carousel.jsx';
 import { AlbumTile } from './Home.jsx';
 import { Cover, Empty, Loading } from '../components/ui.jsx';
 
@@ -10,7 +11,7 @@ export default function Search() {
   const [params] = useSearchParams();
   const q = params.get('q') || '';
   const { pid } = useApp();
-  const { data, loading, error } = useLoad(() => (q ? get(`p/${pid}/search`, { q }) : null), [pid, q]);
+  const { data, loading, error } = useLoad(() => (q ? get(`p/${pid}/search`, { q }) : null), [pid, q], 'search');
   return (
     <>
       <div className="page-head">
@@ -25,23 +26,17 @@ export default function Search() {
       {error && <Empty icon={SearchIcon} title="Search didn’t work">{error.message}</Empty>}
       {data && !data.songs.length && !data.albums.length && !data.artists.length && <Empty icon={SearchIcon} title="Nothing found">Try fewer words, or check the spelling.</Empty>}
       {data?.artists?.length > 0 && (
-        <section className="section">
-          <div className="section-head"><h2>Artists</h2></div>
-          <div className="shelf">
+        <Row title="Artists" count={data.artists.length}>
             {data.artists.map((a) => (
               <Link key={a.id} className="tile" to={`/artist/${encodeURIComponent(a.id)}`}>
                 <Cover pid={pid} id={a.coverArt || a.id} round />
                 <span className="t ellipsis" style={{ textAlign: 'center' }}>{a.name}</span>
               </Link>
             ))}
-          </div>
-        </section>
+        </Row>
       )}
       {data?.albums?.length > 0 && (
-        <section className="section">
-          <div className="section-head"><h2>Albums</h2></div>
-          <div className="shelf">{data.albums.map((a) => <AlbumTile key={a.id} a={a} pid={pid} />)}</div>
-        </section>
+        <Row title="Albums" count={data.albums.length}>{data.albums.map((a) => <AlbumTile key={a.id} a={a} pid={pid} />)}</Row>
       )}
       {data?.songs?.length > 0 && (
         <section className="section">

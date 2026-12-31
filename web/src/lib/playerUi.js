@@ -57,6 +57,7 @@ export const DEFAULT = {
   expanded: { rows: [['shuffle', 'prev', 'play', 'next', 'repeat'], ['heart', 'capture', 'rating', 'lyrics', 'queue', 'devices', 'extras'], ['volume']] },
   // The full-screen player (made for leaving on a TV): everything about it can be changed from its own settings.
   full: { layout: 'split', background: 'blur', lyrics: true, lyricsSize: 'm', lyricsAlign: 'left', autoScroll: true, cover: 'm', clock: false, nextUp: true, queueOnHover: true, hideAfter: 3, dimAfter: 0, drift: false, keepAwake: true },
+  queueLyrics: true, // the lyrics under the queue
   splitTop: 0, // height of the player part of the sidebar in pixels (0: as tall as it needs): drag the line under it
 };
 
@@ -95,6 +96,7 @@ const merge = (saved) => {
     full: mergeFull(s.full),
     sideWidth: Math.min(MAX_SIDE, Math.max(MIN_SIDE, Number(s.sideWidth) || DEFAULT.sideWidth)),
     keepBar: s.keepBar !== false,
+    queueLyrics: s.queueLyrics !== false,
     phoneOpens: s.phoneOpens === 'full' ? 'full' : 'sidebar',
     expanded: { rows: OLD_DEFAULTS.rows.some((o) => same(o, s.expanded?.rows)) ? DEFAULT.expanded.rows : (Array.isArray(s.expanded?.rows) ? s.expanded.rows : DEFAULT.expanded.rows).slice(0, 3).map((r) => ok(r, [])) },
   };

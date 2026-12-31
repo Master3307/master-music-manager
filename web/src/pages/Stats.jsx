@@ -61,7 +61,7 @@ export function Listening() {
   const [period, setPeriod] = useState('year');
   const [user, setUser] = useState('');
   const users = useLoad(() => get('stats/users'), []);
-  const { data: s, loading, error } = useLoad(() => get('stats/listening', { period, user, profile: pid }), [period, user, pid]);
+  const { data: s, loading, error } = useLoad(() => get('stats/listening', { period, user, profile: pid }), [period, user, pid], 'stats');
   const nav = useNavigate();
   const heatMax = s ? Math.max(1, ...s.heatmap.flat()) : 1;
   return (
@@ -149,7 +149,7 @@ export function Listening() {
 
 export function LibraryStats() {
   const { pid, caps } = useApp();
-  const { data: s, loading, error } = useLoad(() => (caps.files ? get(`stats/library/${pid}`) : null), [pid, caps.files]);
+  const { data: s, loading, error } = useLoad(() => (caps.files ? get(`stats/library/${pid}`) : null), [pid, caps.files], 'stats-library');
   if (!caps.files) return <Empty icon={Disc3} title="Needs the music folder">Library statistics are read from your files.</Empty>;
   const maxDec = s ? Math.max(1, ...s.decades.map((d) => d.tracks)) : 1;
   const maxAdd = s ? Math.max(1, ...s.addedPerMonth.map((d) => d.tracks)) : 1;

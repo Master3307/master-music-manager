@@ -26,7 +26,8 @@ import {
   Search,
   CircleAlert,
 } from 'lucide-react';
-import { useApp } from '../lib/app.jsx';
+import { useApp, useLive, cached, remember } from '../lib/app.jsx';
+import { useScrollMemory } from '../lib/scroll.js';
 import { usePlayer } from '../lib/player.jsx';
 import { get, post, api } from '../lib/api.js';
 import { fmtTime, fmtSize, date, cx, store, plural } from '../lib/util.js';
@@ -105,14 +106,11 @@ export default function Library() {
   const p = usePlayer();
   const confirm = useConfirm();
   const [params, setParams] = useSearchParams();
-  // The search box at the top of the app is the filter here: the address holds it.
+  // The app's search box is the filter here: the address holds it.
   const query = params.get('q') || '';
   const [sort, setSort] = useState(() => store.get('lib.sort', [{ key: 'albumartist' }, { key: 'album' }, { key: 'disc' }, { key: 'track' }]));
   const [cols, setCols] = useState(() => store.get('lib.cols', DEFAULT_COLS));
   const [widths, setWidths] = useState(() => store.get('lib.widths', {}));
-  const [rows, setRows] = useState([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
   const [err, setErr] = useState(null);
   const [sel, setSel] = useState(() => new Set());
   const [anchor, setAnchor] = useState(null);
@@ -127,24 +125,32 @@ export default function Library() {
   const [help, setHelp] = useState(false);
   const scroller = useRef(null);
   const sortStr = sort.map((s) => `${s.desc ? '-' : ''}${s.key}`).join(',');
+  const listKey = `tracks ${pid} ${query} ${sortStr} ${cols.join(',')}`;
+  const [{ tracks: rows, total }, setList] = useState(() => cached(listKey) || { tracks: [], total: 0 });
+  const [loading, setLoading] = useState(true);
+  useScrollMemory(scroller, { name: 'tracks ' });
 
   useEffect(() => store.set('lib.sort', sort), [sort]);
   useEffect(() => store.set('lib.cols', cols), [cols]);
   useEffect(() => store.set('lib.widths', widths), [widths]);
 
+  const asked = useRef(0);
   const load = useCallback(async () => {
     if (!pid || !caps.files) return;
+    const n = ++asked.current;
     setLoading(true);
     setErr(null);
     try {
       const r = await get(`p/${pid}/tracks`, { q: query, sort: sortStr, limit: 5000, columns: cols.join(',') });
-      setRows(r.tracks);
-      setTotal(r.total);
+      if (n !== asked.current) return; // a newer filter was typed meanwhile
+      remember(listKey, r);
+      setList(r);
     } catch (e) {
-      setErr(e.message);
+      if (n === asked.current) setErr(e.message);
     }
-    setLoading(false);
-  }, [pid, query, sortStr, caps.files, cols]);
+    if (n === asked.current) setLoading(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listKey, caps.files]);
   useEffect(() => {
     load();
   }, [load]);
@@ -169,7 +175,8 @@ export default function Library() {
   }, [params, rows, setParams]);
 
   // Refresh when jobs that change files finish.
-  const { jobs, rev } = useApp();
+  const { rev } = useApp();
+  const { jobs } = useLive();
   const doneCount = Object.values(jobs).filter((j) => j.status === 'done' && ['bulk', 'scan', 'import', 'organize', 'edit', 'transfer', 'duplicates'].includes(j.kind)).length;
   const first = useRef(true);
   useEffect(() => {
@@ -276,7 +283,7 @@ export default function Library() {
   return (
     <div className="col" style={{ gap: 12, height: '100%' }}>
       <div className="row wrap" style={{ gap: 8 }}>
-        <div className="grow faint lib-hint" style={{ fontSize: 13 }}>{query ? <>Filtering by <span className="mono">{query}</span> <button className="btn small ghost" onClick={() => applyQuery('')}><X /> Clear</button></> : 'Type in the search box above to filter. Tags work too: artist:"daft punk" year>2000'}</div>
+        <div className="grow lib-hint"><h1 className="page-title">Songs</h1><div className="faint" style={{ fontSize: 13, minHeight: 30, display: 'flex', alignItems: 'center', gap: 4 }}>{query ? <>Filtering by <span className="mono">{query}</span> <button className="btn small ghost" onClick={() => applyQuery('')}><X /> Clear</button></> : 'Type in the search field to filter. Tags work too: artist:"daft punk" year>2000'}</div></div>
         <button className="btn icon" onClick={() => setHelp(true)} aria-label="How filtering works" title="How filtering works"><HelpCircle /></button>
         <button className={cx('btn', cmdOpen && 'on')} onClick={() => setCmdOpen(!cmdOpen)} title="Command line (>)"><Terminal /> Command</button>
         <button className="btn icon" onClick={(e) => setColMenu({ x: e.currentTarget.getBoundingClientRect().right, y: e.currentTarget.getBoundingClientRect().bottom + 4 })} aria-label="Columns" title="Columns"><Columns3 /></button>

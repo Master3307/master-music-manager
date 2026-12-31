@@ -1,16 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Row } from '../components/Carousel.jsx';
+import { useMenus } from '../components/menus.jsx';
 import { Link, useNavigate } from 'react-router';
 import { Play, Shuffle, RefreshCw, Radio as RadioIcon, ListMusic, Globe } from 'lucide-react';
 import { useApp, useLoad } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { get } from '../lib/api.js';
-import { Cover } from '../components/ui.jsx';
-import { plural, fmtLong } from '../lib/util.js';
+import { Cover, Loading } from '../components/ui.jsx';
+import { plural, fmtLong, fmtTime, coverUrl, dominantColor, playlistCover } from '../lib/util.js';
 import { resolvePin } from '../lib/quickplay.js';
 import { opt } from '../lib/homeLayout.js';
-import { playlistCover } from './Playlists.jsx';
 import { Ranking } from './Stats.jsx';
-import { Shelf, QuickPlay, greeting, GENRE_COLORS } from './Home.jsx';
+import { Shelf, QuickPlay, greeting, GENRE_COLORS, GenreTile, PlayAlbum } from './Home.jsx';
 
 // Several stat widgets with the same period share one request.
 const statCache = new Map();
@@ -23,23 +24,24 @@ function useStats(period, pid) {
     statCache.set(key, { at: Date.now(), promise });
     promise.catch(() => statCache.delete(key));
     return promise;
-  }, [key]);
+  }, [key], 'listening');
 }
 
-const Head = ({ title, more, note }) => <div className="section-head"><h2>{title}</h2>{note && <small className="faint">{note}</small>}{more && <Link className="more" to={more}>See all</Link>}</div>;
+const Head = ({ title, more, note }) => <div className="section-head"><h2>{title}</h2>{note && <small className="faint">{note}</small>}{more && <Link className="more" to={more}>View more</Link>}</div>;
 const periodLabel = (p) => ({ week: 'this week', month: 'this month', year: 'this year', all: 'of all time' })[p] || p;
 
 /** Songs as rows you press to play (all of the list plays on from there). */
 function SongRows({ songs, pid }) {
   const p = usePlayer();
-  if (!songs?.length) return <p className="faint" style={{ margin: 0 }}>Nothing here yet.</p>;
+  if (!songs) return <Loading rows={6} />;
+  if (!songs.length) return <p className="faint" style={{ margin: 0 }}>Nothing here yet.</p>;
   return (
     <div className="songrows">
       {songs.map((s, i) => (
         <button key={s.id || i} className="songrow" onClick={() => p.playList(songs, i, pid)} aria-label={`Play ${s.title}`}>
           <Cover pid={s.pid || pid} id={s.coverArt} size={80} />
-          <span className="grow ellipsis"><b>{s.title}</b><small className="faint"> · {s.artist}</small></span>
-          <Play size={16} fill="currentColor" />
+          <span className="grow"><b className="ellipsis">{s.title}</b><small className="ellipsis">{s.artist}</small></span>
+          <span className="faint tabular">{s.duration ? fmtTime(s.duration) : ''}</span>
         </button>
       ))}
     </div>
@@ -118,9 +120,40 @@ function Genres({ layout, ctx }) {
   return (
     <section className="section">
       <Head title="Genres" more="/genres" />
-      <div className="genre-grid">{g.slice(0, opt(layout, 'genres', 'count')).map((x, i) => <Link key={x.name} className="genre" style={{ '--g': GENRE_COLORS[i % GENRE_COLORS.length] }} to={`/albums?genre=${encodeURIComponent(x.name)}`}><span className="ellipsis">{x.name}</span><small>{x.songCount}</small></Link>)}</div>
+      <div className="genre-grid">{g.slice(0, opt(layout, 'genres', 'count')).map((x, i) => <GenreTile key={x.name} g={x} i={i} />)}</div>
     </section>
   );
+}
+
+const colours = new Map(); // cover address -> its colour, so a card seen before is never grey first
+
+function FeaturedCard({ a, pid }) {
+  const nav = useNavigate();
+  const menus = useMenus();
+  const src = a.coverArt ? coverUrl(pid, a.coverArt, 300) : null;
+  const [colour, setColour] = useState(() => colours.get(src));
+  useEffect(() => {
+    if (!src || colours.has(src)) return undefined;
+    let alive = true;
+    dominantColor(src).then((c) => { colours.set(src, c); if (alive) setColour(c); });
+    return () => { alive = false; };
+  }, [src]);
+  const to = `/album/${encodeURIComponent(a.id)}`;
+  return (
+    <div className="feature" role="link" tabIndex={0} style={colour ? { '--c': colour } : undefined} onClick={() => nav(to)} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && nav(to)} onContextMenu={(e) => menus.album(e, a)}>
+      <b className="ellipsis">{a.name}</b>
+      <div className="tile-art"><Cover pid={pid} id={a.coverArt} size={300} /><PlayAlbum a={a} pid={pid} /></div>
+      <span className="ellipsis">{a.artist}</span>
+      <small className="ellipsis">{[a.genre || a.genres?.[0], a.year].filter(Boolean).join(' · ') || '\u00a0'}</small>
+    </div>
+  );
+}
+
+/** Big cards in the colours of their covers. They only move when you move them. */
+function Featured({ layout, ctx }) {
+  const list = (ctx.data?.random || []).slice(0, opt(layout, 'featured', 'count'));
+  if (!list.length) return null;
+  return <Row title="Featured albums" big count={list.length}>{list.map((a) => <FeaturedCard key={a.id} a={a} pid={ctx.pid} />)}</Row>;
 }
 
 function Decades() {
@@ -137,10 +170,11 @@ function Decades() {
 
 function Surprise({ layout, ctx }) {
   const n = opt(layout, 'surprise', 'count');
-  const { data, reload } = useLoad(() => get(`p/${ctx.pid}/random`, { size: n }), [ctx.pid, n]);
+  const roll = useRef(false); // only the button picks new ones, not coming back to the page
+  const { data, reload } = useLoad((had) => (had && !roll.current ? had : get(`p/${ctx.pid}/random`, { size: n })), [ctx.pid, n], 'surprise');
   return (
     <section className="section">
-      <div className="section-head"><h2>Surprise me</h2><button className="more btn small ghost" onClick={reload}><RefreshCw size={14} /> Roll again</button></div>
+      <div className="section-head"><h2>Surprise me</h2><div className="section-tools"><button className="btn small ghost" onClick={() => { roll.current = true; reload(true).then(() => { roll.current = false; }); }}><RefreshCw size={14} /> Roll again</button></div></div>
       <SongRows songs={data} pid={ctx.pid} />
     </section>
   );
@@ -148,37 +182,35 @@ function Surprise({ layout, ctx }) {
 
 function PinSongs({ layout, ctx, id, type, title }) {
   const n = opt(layout, id, 'count');
-  const { data } = useLoad(() => resolvePin({ type }, ctx.pid, ctx.caps).then((x) => x.slice(0, n)), [ctx.pid, n, type]);
+  const { data } = useLoad(() => resolvePin({ type }, ctx.pid, ctx.caps).then((x) => x.slice(0, n)), [ctx.pid, n, type], 'pin');
   if (data && !data.length) return null;
   return <section className="section"><Head title={title} /><SongRows songs={data} pid={ctx.pid} /></section>;
 }
 
 function Playlists({ layout, ctx }) {
   const n = opt(layout, 'playlists', 'count');
-  const { data } = useLoad(() => get(`p/${ctx.pid}/playlists`), [ctx.pid]);
+  const { data } = useLoad(() => get(`p/${ctx.pid}/playlists`), [ctx.pid], 'playlists');
   const order = { mine: 0, saved: 1, public: 2 };
   const list = (data || []).filter((x) => !x.smart && (x.section ?? 'mine') in order).sort((a, b) => order[a.section ?? 'mine'] - order[b.section ?? 'mine']).slice(0, n);
   if (!list.length) return null;
   return (
-    <section className="section">
-      <Head title="Playlists" more="/playlists" />
-      <div className="shelf">{list.map((pl) => <Link key={pl.id} className="tile" to={`/playlist/${encodeURIComponent(pl.id)}`}><Cover src={playlistCover(ctx.pid, pl)} icon={ListMusic} /><span className="t ellipsis">{pl.name}</span><span className="s">{pl.section === 'public' && <Globe size={11} />} {plural(pl.songCount || 0, 'song')}{pl.owner ? ` · ${pl.owner}` : ''}</span></Link>)}</div>
-    </section>
+    <Row title="Playlists" more="/playlists" count={list.length}>
+      {list.map((pl) => <Link key={pl.id} className="tile" to={`/playlist/${encodeURIComponent(pl.id)}`}><Cover src={playlistCover(ctx.pid, pl)} icon={ListMusic} /><span className="t ellipsis">{pl.name}</span><span className="s">{pl.section === 'public' && <Globe size={11} />} {plural(pl.songCount || 0, 'song')}{pl.owner ? ` · ${pl.owner}` : ''}</span></Link>)}
+    </Row>
   );
 }
 
 function Radio({ layout, ctx }) {
   const n = opt(layout, 'radio', 'count');
   const p = usePlayer();
-  const { data } = useLoad(() => get(`p/${ctx.pid}/radios`), [ctx.pid]);
+  const { data } = useLoad(() => get(`p/${ctx.pid}/radios`), [ctx.pid], 'radios');
   const list = (data?.stations || []).filter((r) => r.section !== 'other').slice(0, n);
   if (!list.length) return null;
   const song = (r) => ({ id: `radio:${r.id}`, title: r.name, artist: 'Internet radio', radio: r.streamUrl, coverArt: `radio:${r.id}` });
   return (
-    <section className="section">
-      <Head title="Radio stations" more="/radio" />
-      <div className="shelf">{list.map((r) => <button key={r.id} className="tile" onClick={() => p.playList([song(r)], 0, ctx.pid)} aria-label={`Play ${r.name}`}><Cover src={`/api/p/${ctx.pid}/image/radio/${encodeURIComponent(r.id)}?cover=${encodeURIComponent(r.coverArt || '')}`} icon={RadioIcon} /><span className="t ellipsis">{r.name}</span><span className="s">Live</span></button>)}</div>
-    </section>
+    <Row title="Radio stations" more="/radio" count={list.length}>
+      {list.map((r) => <button key={r.id} className="tile" onClick={() => p.playList([song(r)], 0, ctx.pid)} aria-label={`Play ${r.name}`}><Cover src={`/api/p/${ctx.pid}/image/radio/${encodeURIComponent(r.id)}?cover=${encodeURIComponent(r.coverArt || '')}`} icon={RadioIcon} /><span className="t ellipsis">{r.name}</span><span className="s">Live</span></button>)}
+    </Row>
   );
 }
 
@@ -206,6 +238,7 @@ export function Widget({ id, layout, ctx }) {
     case 'newest': return d ? shelf('New in your library', d.newest, 'newest') : null;
     case 'frequent': return d ? shelf('You play these a lot', d.frequent, 'frequent') : null;
     case 'random': return d ? shelf('Something different', d.random, 'random') : null;
+    case 'featured': return <Featured layout={layout} ctx={ctx} />;
     case 'genres': return <Genres layout={layout} ctx={ctx} />;
     case 'decades': return <Decades />;
     case 'surprise': return <Surprise layout={layout} ctx={ctx} />;

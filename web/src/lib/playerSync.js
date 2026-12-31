@@ -13,7 +13,7 @@ export function usePlayerSync(local) {
   const ref = useRef(local);
   ref.current = local;
   const remoteOn = Boolean(sync.active && sync.active !== DEVICE_ID && sync.state);
-  const [tickN, tick] = useState(0);
+  const [, tick] = useState(0);
   const sentOnce = useRef(false);
 
   // What this window plays is told to the others (only once it has played, so a window that just opened never overwrites the account's state).
@@ -91,19 +91,21 @@ export function usePlayerSync(local) {
     const st = sync.state;
     const queue = st.queue || [];
     const cur = queue[st.index] || null;
-    const since = (Date.now() - sync.receivedAt + (sync.age || 0)) / 1000;
-    const time = Math.max(0, (st.time || 0) + (st.playing ? since : 0));
     const cmd = (c, arg) => send({ kind: 'command', to: sync.active, cmd: c, arg });
     const name = labelled(sync.devices).find((d) => d.id === sync.active)?.name || 'another device';
     return {
       ...local,
-      queue, index: st.index || 0, current: cur, playing: Boolean(st.playing), time, duration: cur?.duration || 0, live: null, shuffle: Boolean(st.shuffle), repeat: st.repeat || 'off', buffering: false, error: null,
+      queue, index: st.index || 0, current: cur, playing: Boolean(st.playing),
+      get time() { return Math.max(0, (st.time || 0) + (st.playing ? (Date.now() - sync.receivedAt + (sync.age || 0)) / 1000 : 0)); },
+      get duration() { return cur?.duration || 0; },
+      get live() { return null; },
+      shuffle: Boolean(st.shuffle), repeat: st.repeat || 'off', buffering: false, error: null,
       play: () => cmd('play'), pause: () => cmd('pause'), toggle: () => cmd('toggle'), next: () => cmd('next'), prev: () => cmd('prev'), seek: (t) => cmd('seek', t), jump: (i) => cmd('jump', i),
       setShuffle: (v) => cmd('shuffle', v), setRepeat: (v) => cmd('repeat', v), setVolume: (v) => cmd('volume', v),
       playList: (songs, start = 0, pid) => cmd('playList', { songs: songs.filter(Boolean).slice(0, 300).map((s) => ({ ...s, pid: s.pid || pid })), start, pid }),
       remote: { id: sync.active, name },
     };
-  }, [local, remoteOn, sync.state, sync.active, sync.devices, sync.receivedAt, sync.age, tickN]);
+  }, [local, remoteOn, sync.state, sync.active, sync.devices, sync.receivedAt, sync.age]);
 }
 
 /** Move playback to this window: it continues from where the other one is. */

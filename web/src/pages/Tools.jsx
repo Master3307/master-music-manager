@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { FolderTree, Check, Download, Copy, Archive, FileText, RotateCcw, Trash2, Star } from 'lucide-react';
-import { useApp, useLoad } from '../lib/app.jsx';
+import { useApp, useLoad, useLive } from '../lib/app.jsx';
 import { get, post, put, del, download } from '../lib/api.js';
 import { fmtSize, plural, ago, copy, cx } from '../lib/util.js';
 import { useMenus } from '../components/menus.jsx';
@@ -10,7 +10,8 @@ import { Empty, Field, Notice, Spinner, Segmented, Toggle, useConfirm, Modal, Jo
 const VARS = ['{title}', '{artist}', '{album}', '{albumartist}', '{folderartist}', '{primaryartist}', '{year}', '{track:2}', '{disc}', '{genre:first}', '{label}', '{ext}', '{artist:initial}', '{album|title}', '{?disctotal>1:CD{disc}/}', '{tag.NAME}'];
 
 export function Organize() {
-  const { pid, caps, settings, saveSetting, fail, toast, afterJob, jobs } = useApp();
+  const { pid, caps, settings, saveSetting, fail, toast, afterJob } = useApp();
+  const { jobs } = useLive();
   const [tpl, setTpl] = useState(settings?.library?.template || '');
   const [query, setQuery] = useState('');
   const [preview, setPreview] = useState(null);

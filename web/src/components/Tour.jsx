@@ -7,12 +7,12 @@ import { store } from '../lib/util.js';
 import { Modal } from './ui.jsx';
 
 const STEPS = [
-  { sel: '.rail a[href="/"]', title: 'Library', text: 'All your music in one place: albums, artists, playlists, favorites and radio to listen, and after the divider the song table, duplicates, organizing and export. Right-click anything for more.' },
+  { sel: '.rail a[href="/"]', title: 'Library', text: 'All your music in one place: albums, artists, playlists, favorites and radio to listen, with the song table, duplicates, organizing and export beside them. Right-click anything for more.' },
   { sel: '.rail a[href="/add"]', title: 'Add', text: 'Drop files, folders or zips, or paste links from Spotify, YouTube and more. New songs wait for a quick check before they go into your library.' },
-  { sel: '.topbar .searchbar', title: 'Search and commands', text: 'Type to search. Filters like artist:nujabes or year>2010 work too, and > runs a command on your library (try > help). Ctrl K jumps here.' },
-  { sel: '.deck, .capsule', title: 'The player', text: 'What’s playing, what’s next, synced lyrics and a visualizer. The sliders button has speed, equalizer, sleep timer and more. P hides it.' },
+  { sel: '.searchbar', title: 'Search and commands', text: 'Type to search. Filters like artist:nujabes or year>2010 work too, and > runs a command on your library (try > help). Ctrl K jumps here.' },
+  { sel: '.mp, .deck, .capsule', title: 'The player', text: 'What’s playing, what’s next, synced lyrics and a visualizer. The sliders button has speed, equalizer, sleep timer and more. P opens and closes the queue.' },
   { sel: '.profile-pill', title: 'Your libraries', text: 'Switch between your music servers and folders here, or add another one.' },
-  { sel: '.rail a[href="/settings"]', title: 'Settings', text: 'Themes and colours, accounts, linking other computers, the Navidrome plugin and backups. This tour lives in Settings → General.' },
+  { sel: '.rail a[href="/settings"], .avatar', title: 'Settings', text: 'Themes and colours, accounts, linking other computers, the Navidrome plugin and backups. This tour lives in Settings → General.' },
 ];
 
 export function TourOffer() {

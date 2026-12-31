@@ -17,6 +17,7 @@ export const WIDGETS = {
   note: { name: 'Note', group: 'Basics', about: 'A few words of your own: a reminder, a quote, a to-do.', half: true, opts: [['title', 'Title', 'text'], ['text', 'Text', 'area']] },
   links: { name: 'Shortcuts', group: 'Basics', about: 'Buttons to the places you use most.', half: true, opts: [['items', 'One per line: Name | /address (for example: Duplicates | /duplicates)', 'area', 'Duplicates | /duplicates\nShares | /shares']] },
   care: { name: 'Could use some care', group: 'Basics', about: 'Songs without a cover, genre or album, and a few chores.', needs: 'files', opts: [] },
+  featured: { name: 'Featured albums', group: 'Shelves', about: 'Big cards in the colours of their covers: a new mix of your albums each time you open the app.', opts: [['count', 'How many', 'range', [4, 12, 12]]] },
   recent: { name: 'Recently played', group: 'Shelves', about: 'Albums you played lately.', needs: 'personal', opts: [['count', 'How many', 'range', [4, 24, 12]]] },
   newest: { name: 'New in your library', group: 'Shelves', about: 'The latest additions.', opts: [['count', 'How many', 'range', [4, 24, 12]]] },
   frequent: { name: 'You play these a lot', group: 'Shelves', about: 'Your most played albums.', needs: 'personal', opts: [['count', 'How many', 'range', [4, 24, 12]]] },
@@ -39,7 +40,7 @@ export const SECTIONS = ['Basics', 'Shelves', 'Explore', 'Your listening'];
 const on = (...ids) => ids.map((id) => ({ id, on: true, size: 'full' }));
 /** Ready-made homes to start from. */
 export const PRESETS = {
-  classic: { name: 'Classic', about: 'The home as it was.', widgets: ['hero', 'quick', 'care', 'recent', 'newest', 'frequent', 'random', 'genres'] },
+  classic: { name: 'Classic', about: 'Featured albums, your pins, and shelves.', widgets: ['hero', 'featured', 'quick', 'genres', 'recent', 'newest', 'frequent', 'care'] },
   listener: { name: 'Listener', about: 'Your listening up front, then shelves.', widgets: ['hero', 'stat-summary', 'stat-artists', 'stat-tracks', 'quick', 'recent', 'forgotten', 'playlists', 'radio'] },
   explorer: { name: 'Explorer', about: 'Find something new.', widgets: ['hero', 'surprise', 'genres', 'decades', 'random', 'newest', 'playlists', 'radio'] },
   dashboard: { name: 'Dashboard', about: 'A bit of everything, side by side.', widgets: ['hero', 'clock', 'note', 'stat-summary', 'stat-artists', 'links', 'quick', 'recent', 'newest'] },

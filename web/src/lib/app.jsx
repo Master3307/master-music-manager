@@ -5,6 +5,9 @@ import { store } from './util.js';
 
 const AppCtx = createContext(null);
 export const useApp = () => useContext(AppCtx);
+const LiveCtx = createContext(null);
+/** { jobs, logs, tasks, toasts }: changes several times a second while something runs, so only what shows it listens. */
+export const useLive = () => useContext(LiveCtx);
 
 /**
  * What the current library can do, so every page shows what makes sense:
@@ -92,13 +95,11 @@ export function AppProvider({ children }) {
   useEffect(() => {
     (async () => {
       try {
-        const m = await loadMe();
-        const t = await get('themes').catch(() => []);
+        const [m, t] = await Promise.all([loadMe(), get('themes').catch(() => [])]);
         setThemes(t);
         setThemeList(t);
         if (m.user || m.guest) {
-          await loadSettings();
-          await loadProfiles();
+          await Promise.all([loadSettings(), loadProfiles()]);
           get('library/fields').then(setFields).catch(() => {});
           get('update').then(setUpdate).catch(() => {});
         }
@@ -153,8 +154,7 @@ export function AppProvider({ children }) {
       .then((list) => setJobs(Object.fromEntries(list.map((j) => [j.id, j]))))
       .catch(() => {});
     // A job reading 2000 files sends thousands of log lines and progress
-    // updates; every state change redraws the whole app, so they are
-    // collected and applied at most four times a second.
+    // updates; they are collected and applied at most four times a second.
     const batch = { jobs: {}, logs: {}, timer: null };
     const flush = () => {
       batch.timer = null;
@@ -264,20 +264,41 @@ export function AppProvider({ children }) {
     if (me) get('features').then((r) => setFeatures(r.enabled)).catch(() => {});
   }, [me?.user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const value = {
-    features, has, reloadFeatures: () => get('features').then((r) => setFeatures(r.enabled)).catch(() => {}),
-    ready, bootError, rev, tasks, task, clearActivity, me, loadMe, settings, setSettings, loadSettings, saveSetting, resetMyLook, profiles, loadProfiles, profile, pid: profile?.id, setPid, caps,
-    toast, fail, toasts, jobs, logs, afterJob, watched, unwatch, putJob, themes, fields, update, setUpdate,
+  const reloadFeatures = useCallback(() => get('features').then((r) => setFeatures(r.enabled)).catch(() => {}), []);
+  const can = useCallback((perm) => Boolean(me?.perms?.includes(perm)), [me]);
+  const value = useMemo(() => ({
+    features, has, reloadFeatures,
+    ready, bootError, rev, task, clearActivity, me, loadMe, settings, setSettings, loadSettings, saveSetting, resetMyLook, profiles, loadProfiles, profile, pid: profile?.id, setPid, caps,
+    toast, fail, afterJob, watched, unwatch, putJob, themes, fields, update, setUpdate,
     isAdmin: me?.perms?.includes('manage') || false,
-    can: (perm) => Boolean(me?.perms?.includes(perm)),
+    can,
     listenOnly: Boolean(me?.listenOnly),
-  };
-  return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
+  }), [features, has, reloadFeatures, ready, bootError, rev, task, clearActivity, me, loadMe, settings, loadSettings, saveSetting, resetMyLook, profiles, loadProfiles, profile, setPid, caps, toast, fail, afterJob, watched, unwatch, putJob, themes, fields, update, can]);
+  const live = useMemo(() => ({ jobs, logs, tasks, toasts }), [jobs, logs, tasks, toasts]);
+  return (
+    <AppCtx.Provider value={value}>
+      <LiveCtx.Provider value={live}>{children}</LiveCtx.Provider>
+    </AppCtx.Provider>
+  );
 }
 
-/** Load data with loading / error state; re-runs when deps change. */
-export function useLoad(fn, deps = []) {
-  const [state, setState] = useState({ data: null, loading: true, error: null });
+// What pages loaded last, by name and what they asked for: going back to a page shows it at once, and it is refreshed behind it.
+const pageCache = new Map();
+export const cached = (key) => pageCache.get(key);
+export const remember = (key, data) => {
+  pageCache.delete(key); // (so the newest is last)
+  pageCache.set(key, data);
+  if (pageCache.size > 60) pageCache.delete(pageCache.keys().next().value);
+};
+
+/**
+ * Load data with loading / error state; re-runs when deps change. With a `name` the answer is kept, so opening the page again
+ * shows it at once (no placeholder, and Back finds its scroll position) while the fresh answer is fetched.
+ * `fn` gets the kept answer, for what should not change under someone's eyes (a random selection).
+ */
+export function useLoad(fn, deps = [], name) {
+  const key = name ? `${name} ${JSON.stringify(deps)}` : null;
+  const [state, setState] = useState(() => ({ key, data: cached(key) ?? null, loading: !cached(key), error: null }));
   const counter = useRef(0);
   const app = useApp();
   const rev = app?.rev || 0;
@@ -285,13 +306,25 @@ export function useLoad(fn, deps = []) {
     const n = ++counter.current;
     if (silent !== true) setState((s) => ({ ...s, loading: true, error: null }));
     return Promise.resolve()
-      .then(fn)
-      .then((data) => n === counter.current && setState({ data, loading: false, error: null }))
-      .catch((error) => n === counter.current && setState((s) => ({ data: s.data, loading: false, error })));
+      .then(() => fn(key ? cached(key) : undefined))
+      .then((data) => {
+        if (n !== counter.current) return;
+        if (key) remember(key, data);
+        setState({ key, data, loading: false, error: null });
+      })
+      .catch((error) => {
+        if (n !== counter.current) return;
+        // Refreshing in the background while the server is away for a moment: what is on screen stays.
+        const keep = silent === true && (!error.status || error.status >= 500);
+        setState((s) => (keep && s.data ? { ...s, loading: false } : { ...s, loading: false, error }));
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   useEffect(() => {
-    reload();
+    const hit = key && cached(key);
+    if (hit) setState({ key, data: hit, loading: false, error: null });
+    reload(Boolean(hit));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reload]);
   // Something changed somewhere: show the new state without a loading flash.
   const first = useRef(true);
@@ -300,7 +333,9 @@ export function useLoad(fn, deps = []) {
     else reload(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rev]);
-  return { ...state, reload, setData: (d) => setState((s) => ({ ...s, data: typeof d === 'function' ? d(s.data) : d })) };
+  // Other deps than the ones the state is for (from one album to the next): never the old page's data under the new address.
+  const shown = key && state.key !== key ? { data: cached(key) ?? null, loading: !cached(key), error: null } : state;
+  return { data: shown.data, loading: shown.loading, error: shown.error, reload, setData: (d) => setState((s) => ({ ...s, data: typeof d === 'function' ? d(s.data) : d })) };
 }
 
 /**
@@ -309,7 +344,8 @@ export function useLoad(fn, deps = []) {
  * connection that doesn't pass live updates).
  */
 export function useJob(id) {
-  const { jobs, putJob } = useApp();
+  const { putJob } = useApp();
+  const { jobs } = useLive();
   if (id && typeof id !== 'string') id = id.id; // never ask for "[object Object]"
   const j = id ? jobs[id] : null;
   const live = !j || ['queued', 'running'].includes(j.status);

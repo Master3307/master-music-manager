@@ -10,6 +10,7 @@ import { coverUrl, plural, cx, shuffled } from '../lib/util.js';
 import { Cover, Notice, Stars, Modal, Field, Empty, Loading, HeroBg } from '../components/ui.jsx';
 import { SongList, ShareDialog } from '../components/Songs.jsx';
 import { ImageEditor } from '../components/ImageEditor.jsx';
+import { Row } from '../components/Carousel.jsx';
 import { AlbumTile } from './Home.jsx';
 import { sanitize } from './Browse.jsx';
 
@@ -52,8 +53,8 @@ export default function Artist() {
   const { pid, caps, fail, toast, has } = useApp();
   const nav = useNavigate();
   const p = usePlayer();
-  const { data: a, loading, error, reload } = useLoad(() => get(`p/${pid}/artists/${encodeURIComponent(id)}`), [pid, id]);
-  const info = useLoad(() => (a?.name ? get(`p/${pid}/artist-info`, { name: a.name }) : null), [pid, a?.name]);
+  const { data: a, loading, error, reload } = useLoad(() => get(`p/${pid}/artists/${encodeURIComponent(id)}`), [pid, id], 'artist');
+  const info = useLoad(() => (a?.name ? get(`p/${pid}/artist-info`, { name: a.name }) : null), [pid, a?.name], 'artist-info');
   // ?edit=1 (from a right-click menu) opens the editor right away.
   const [params, setParams] = useSearchParams();
   const [edit, setEditState] = useState(() => params.get('edit') === '1');
@@ -74,7 +75,7 @@ export default function Artist() {
   // Every hook runs on every render, before any early return (React error #310 otherwise).
   const own = info.data?.about || a?.info?.biography;
   // Nothing written yet: suggest a short bio from Wikipedia. It becomes the artist's own once kept.
-  const bio = useLoad(() => (a && !own && pid ? get(`p/${pid}/artist-bio`, { name: a.name }) : null), [a?.name, own, pid]);
+  const bio = useLoad(() => (a && !own && pid ? get(`p/${pid}/artist-bio`, { name: a.name }) : null), [a?.name, own, pid], 'artist-bio');
   useCanonicalPath(a?.name);
   if (loading && !a) return <Loading kind="page" />;
   if (error) return <ErrorPage compact code={codeOf(error, true)} message={[400, 404, 422].includes(error.status) ? 'That artist isn’t in this library.' : undefined} error={error.status >= 500 ? error : undefined} />;
@@ -116,8 +117,8 @@ export default function Artist() {
           <h1>{a.name}</h1>
           <div className="facts">
             {a.albums?.length ? <span>{plural(a.albums.length, 'album')}</span> : null}
-            {(a.songCount || songCount) ? <span>· {plural(a.songCount || songCount, 'song')}</span> : null}
-            {info.data?.localTracks && caps.service ? <span className="faint">· {info.data.localTracks} files in your folder</span> : null}
+            {(a.songCount || songCount) ? <span>{plural(a.songCount || songCount, 'song')}</span> : null}
+            {info.data?.localTracks && caps.service ? <span className="faint">{info.data.localTracks} files in your folder</span> : null}
           </div>
           <div className="hero-actions">
             <button className="btn round-play" onClick={async () => p.playList(await playAll(), 0, pid)} aria-label="Play everything"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M8 5v14l11-7z" fill="currentColor" /></svg></button>
@@ -180,17 +181,14 @@ export default function Artist() {
       )}
 
       {a.info?.similarArtist?.length > 0 && (
-        <section className="section">
-          <div className="section-head"><h2>Similar artists</h2></div>
-          <div className="shelf">
+        <Row title="Similar artists" count={a.info.similarArtist.length}>
             {a.info.similarArtist.map((s) => (
               <Link key={s.id} className="tile" to={`/artist/${encodeURIComponent(s.id)}`} style={{ alignItems: 'center' }}>
                 <Cover pid={pid} id={s.coverArt || `ar-${s.id}`} round style={{ width: '100%' }} />
                 <span className="t ellipsis">{s.name}</span>
               </Link>
             ))}
-          </div>
-        </section>
+        </Row>
       )}
 
       {edit && <ArtistEditor artist={a} info={info.data} suggestedAbout={suggested ? about : ''} onClose={() => setEdit(false)} onSaved={() => { info.reload(); reload(); }} />}

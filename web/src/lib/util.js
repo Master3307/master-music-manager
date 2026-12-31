@@ -56,6 +56,9 @@ export function coverUrl(pid, id, size = 300) {
   return `/api/p/${pid}/cover/${encodeURIComponent(id)}${size ? `?size=${size}` : ''}`;
 }
 
+/** Playlist pictures come at full size so animated covers keep moving. */
+export const playlistCover = (pid, pl, v = 0) => `/api/p/${pid}/image/playlist/${encodeURIComponent(pl.id)}?cover=${encodeURIComponent(pl.coverArt || '')}&v=${v}`;
+
 /** Average colour of an image (for the ambient glow). */
 export function dominantColor(src) {
   return new Promise((resolve) => {

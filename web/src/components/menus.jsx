@@ -136,7 +136,7 @@ export function useMenus() {
         'sep',
         p.current && { label: p.playing ? 'Pause' : 'Play', icon: p.playing ? Pause : Play, onClick: p.toggle },
         { label: 'Shuffle everything', icon: Shuffle, onClick: run(async () => p.playList(await get(`p/${pid}/random`, { size: 300 }), 0, pid)) },
-        { label: 'Search', icon: Search, hint: 'Ctrl K', onClick: () => document.querySelector('.topbar .searchbar input')?.focus() },
+        { label: 'Search', icon: Search, hint: 'Ctrl K', onClick: () => document.querySelector('.searchbar input')?.focus() },
         'sep',
         { label: 'Copy the address of this page', icon: Link2, onClick: () => copy(location.href).then(() => toast('Copied')) },
         { label: 'Settings', icon: Settings, onClick: () => nav('/settings') },

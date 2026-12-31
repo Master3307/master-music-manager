@@ -1,7 +1,7 @@
 import { cloneElement, createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronRight, CircleAlert, Info, Music2, Star, X, Check, Copy, Download, Disc3, ChevronDown } from 'lucide-react';
-import { useApp, useJob } from '../lib/app.jsx';
+import { useApp, useJob, useLive } from '../lib/app.jsx';
 import { get } from '../lib/api.js';
 import { coverUrl, cx, copy } from '../lib/util.js';
 
@@ -285,7 +285,7 @@ export function Menu({ at, onClose, children, align = 'left' }) {
     let left = align === 'right' ? at.x - r.width : at.x;
     let top = at.y;
     if (left + r.width > innerWidth - 8) left = innerWidth - r.width - 8;
-    if (top + r.height > innerHeight - 8) top = Math.max(8, at.y - r.height);
+    if (top + r.height > innerHeight - 8) top = Math.max(8, (at.top ?? at.y) - r.height);
     setPos({ left: Math.max(8, left), top, opacity: 1 });
   }, [at, align]);
   useEffect(() => {
@@ -535,7 +535,7 @@ function colorize(text) {
 
 /** "Details": the full output of a job, collapsed until asked for. */
 export function JobDetails({ jobId, defaultOpen = false, live }) {
-  const { logs } = useApp();
+  const { logs } = useLive();
   const [open, setOpen] = useState(defaultOpen);
   const [text, setText] = useState('');
   const pre = useRef(null);
@@ -650,7 +650,7 @@ export function JobProgress({ job: given, what, onDone }) {
       </div>
       {live && <Progress value={j.progress} indeterminate={!j.progress} />}
       <div className="faint" style={{ fontSize: 12.5 }}>
-        {live ? `${j.detail || (j.status === 'queued' ? 'Waiting for its turn…' : 'Working…')} · You can leave this page, it keeps going (top right shows it).` : j.status === 'failed' ? j.error : 'Finished.'}
+        {live ? `${j.detail || (j.status === 'queued' ? 'Waiting for its turn…' : 'Working…')} · You can leave this page, it keeps going (the activity button shows it).` : j.status === 'failed' ? j.error : 'Finished.'}
       </div>
     </div>
   );
@@ -658,7 +658,8 @@ export function JobProgress({ job: given, what, onDone }) {
 
 /** Bottom-right: the jobs you started (and aren't looking at in place), with progress and Stop. */
 export function JobDock() {
-  const { jobs, watched, unwatch } = useApp();
+  const { watched, unwatch } = useApp();
+  const { jobs } = useLive();
   const [, force] = useState(0);
   const [small, setSmall] = useState(false);
   useEffect(() => {

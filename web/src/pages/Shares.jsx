@@ -25,7 +25,7 @@ export default function Shares() {
   const { fail, toast } = useApp();
   const confirm = useConfirm();
   const menus = useMenus();
-  const { data, loading, error, reload } = useLoad(() => get('shares'), []);
+  const { data, loading, error, reload } = useLoad(() => get('shares'), [], 'shares');
   const [edit, setEdit] = useState(null);
   const [qr, setQr] = useState(null);
   const [newKey, setNewKey] = useState(null);

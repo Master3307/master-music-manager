@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorPage, codeOf } from '../components/ErrorPage.jsx';
 import { Shuffle, Share2, Pencil, Folder, Radio as RadioIcon, Plus, Trash2, Heart, Play, ExternalLink, Disc3, Music2, Copy, Search, Wand2, History, Lock } from 'lucide-react';
 import { useCanonicalPath } from '../lib/useLinks.js';
-import { useApp, useLoad } from '../lib/app.jsx';
+import { useApp, useLoad, cached, remember } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { get, post, del, api } from '../lib/api.js';
 import { ImageEditor } from '../components/ImageEditor.jsx';
@@ -13,7 +13,7 @@ import { Cover, Empty, Notice, Spinner, Stars, Modal, Field, Tabs, useConfirm, L
 import { SongList, PlayAll, ShareDialog } from '../components/Songs.jsx';
 import { ExternalLinks } from './Artist.jsx';
 import { ArtistLinks } from '../components/Links.jsx';
-import { AlbumTile, GENRE_COLORS } from './Home.jsx';
+import { AlbumTile, GenreTile } from './Home.jsx';
 import { useMenus } from '../components/menus.jsx';
 
 const SORTS = [
@@ -34,29 +34,39 @@ export function Albums() {
   const [params, setParams] = useSearchParams();
   const type = params.get('type') || 'alphabeticalByName';
   const genre = params.get('genre') || '';
-  const [items, setItems] = useState([]);
-  const [done, setDone] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const key = `albums ${pid} ${type} ${genre}`;
+  const [list, setList] = useState(() => ({ key, ...cached(key) }));
+  const { items = [], done = false } = list.key === key ? list : cached(key) || {};
+  const [loading, setLoading] = useState(!items.length);
   const [error, setError] = useState(null);
-  const load = async (reset) => {
-    setLoading(true);
+  const asked = useRef(0); // only the newest request counts when the sorting changes quickly
+  // 'first' page, 'more' of it, or 'again': as much as is already there, quietly.
+  const load = async (what) => {
+    const n = ++asked.current;
+    const size = what === 'again' ? Math.max(120, items.length) : 120;
+    setLoading(what !== 'again');
     try {
-      const offset = reset ? 0 : items.length;
-      const page = await get(`p/${pid}/albums`, { type, genre, size: 120, offset });
-      setItems((x) => (reset ? page : [...x, ...page]));
-      setDone(page.length < 120);
+      const page = await get(`p/${pid}/albums`, { type, genre, size, offset: what === 'more' ? items.length : 0 });
+      if (n !== asked.current) return;
+      const next = { items: what === 'more' ? [...items, ...page] : page, done: page.length < size };
+      remember(key, next);
+      setList({ key, ...next });
     } catch (e) {
-      setError(e);
+      if (n === asked.current && what !== 'again') setError(e);
     }
-    setLoading(false);
+    if (n === asked.current) setLoading(false);
   };
   useEffect(() => {
-    setItems([]);
-    setDone(false);
     setError(null);
-    load(true);
+    // Seen before (Back, or a sorting used earlier): the list is there at once and only brought up to date. A random one stays as it was.
+    if (!cached(key)) load('first');
+    else if (type !== 'random' && items.length <= 500) load('again');
+    else {
+      asked.current++;
+      setLoading(false);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pid, type, genre]);
+  }, [key]);
   return (
     <>
       <div className="page-head">
@@ -76,7 +86,7 @@ export function Albums() {
       {loading && <Loading kind="grid" />}
       {!done && !loading && items.length > 0 && (
         <div className="row" style={{ justifyContent: 'center', marginTop: 24 }}>
-          <button className="btn" onClick={() => load(false)}>Show more</button>
+          <button className="btn" onClick={() => load('more')}>Show more</button>
         </div>
       )}
     </>
@@ -88,7 +98,7 @@ export function Album() {
   const { pid, caps, fail, toast, has } = useApp();
   const nav = useNavigate();
   const p = usePlayer();
-  const { data: a, loading, error } = useLoad(() => get(`p/${pid}/albums/${encodeURIComponent(id)}`), [pid, id]);
+  const { data: a, loading, error } = useLoad(() => get(`p/${pid}/albums/${encodeURIComponent(id)}`), [pid, id], 'album');
   const [share, setShare] = useState(false);
   const [rating, setRating] = useState(0);
   const [starred, setStarred] = useState(false);
@@ -177,7 +187,7 @@ export function sanitize(html) {
 export function Artists() {
   const { pid, caps } = useApp();
   const menus = useMenus();
-  const { data, loading, error } = useLoad(() => get(`p/${pid}/artists`), [pid]);
+  const { data, loading, error } = useLoad(() => get(`p/${pid}/artists`), [pid], 'artists');
   const [filter, setFilter] = useState('');
   const [by, setBy] = useState('name');
   const list = useMemo(() => {
@@ -212,18 +222,14 @@ export function Artists() {
 
 export function Genres() {
   const { pid } = useApp();
-  const menus = useMenus();
-  const { data, loading } = useLoad(() => get(`p/${pid}/genres`), [pid]);
+  const { data, loading } = useLoad(() => get(`p/${pid}/genres`), [pid], 'genres');
   return (
     <>
       <div className="page-head"><h1 className="page-title">Genres</h1></div>
-      {loading && !data && <Loading kind="grid" />}
+      {loading && !data && <Loading />}
       <div className="genre-grid">
         {(data || []).map((g, i) => (
-          <Link key={g.name} className="genre" style={{ '--g': GENRE_COLORS[i % GENRE_COLORS.length] }} to={`/albums?genre=${encodeURIComponent(g.name)}`} onContextMenu={(e) => menus.genre(e, g)}>
-            <span className="ellipsis">{g.name}</span>
-            <small>{g.songCount}</small>
-          </Link>
+          <GenreTile key={g.name} g={g} i={i} />
         ))}
       </div>
     </>
@@ -234,7 +240,7 @@ export function Folders() {
   const { pid } = useApp();
   const [stack, setStack] = useState([{ id: null, name: 'Library' }]);
   const cur = stack.at(-1);
-  const { data, loading, error } = useLoad(() => get(`p/${pid}/directory`, { id: cur.id }), [pid, cur.id]);
+  const { data, loading, error } = useLoad(() => get(`p/${pid}/directory`, { id: cur.id }), [pid, cur.id], 'folder');
   const dirs = (data?.children || []).filter((c) => c.isDir);
   const songs = (data?.children || []).filter((c) => !c.isDir);
   return (
@@ -271,7 +277,7 @@ export function Folders() {
 export function Favorites() {
   const { pid } = useApp();
   const [tab, setTab] = useState('songs');
-  const { data, loading, error } = useLoad(() => get(`p/${pid}/starred`), [pid]);
+  const { data, loading, error } = useLoad(() => get(`p/${pid}/starred`), [pid], 'starred');
   return (
     <>
       <div className="page-head">
@@ -304,7 +310,7 @@ export function Radio() {
   const confirm = useConfirm();
   const [everyone, setEveryone] = useState(false); // an admin can look at every account's private stations
   const canAdd = Boolean(me?.perms?.includes('personal')); // a visitor can listen, but keeps no stations
-  const { data: raw, loading, error, reload } = useLoad(() => get(`p/${pid}/radios`, everyone ? { all: 1 } : undefined), [pid, everyone]);
+  const { data: raw, loading, error, reload } = useLoad(() => get(`p/${pid}/radios`, everyone ? { all: 1 } : undefined), [pid, everyone], 'radio');
   const all = raw?.stations;
   const data = all?.filter((r) => r.section !== 'other');
   const others = (all || []).filter((r) => r.section === 'other');

@@ -32,6 +32,8 @@ export async function api(path, { method = 'GET', body, query, raw, headers, sig
   const type = res.headers.get('content-type') || '';
   const data = type.includes('json') ? await res.json().catch(() => ({})) : await res.text();
   if (!res.ok) throw new ApiError(data?.error || (typeof data === 'string' && data) || `Request failed (${res.status})`, res.status, data);
+  // A playlist was made, changed or deleted, from wherever: the list in the sidebar asks again.
+  if (method !== 'GET' && /^\/api\/p\/[^/]+\/(image\/)?playlist/.test(url)) window.dispatchEvent(new Event('mmm:playlists'));
   return data;
 }
 

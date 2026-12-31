@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowRightLeft, Trash2, HardDrive, Network } from 'lucide-react';
-import { useApp, useLoad } from '../lib/app.jsx';
+import { useApp, useLoad, useLive } from '../lib/app.jsx';
 import { get, post } from '../lib/api.js';
 import { plural } from '../lib/util.js';
 import { Modal, Segmented, Toggle, Notice, Spinner, Field, JobProgress } from './ui.jsx';
@@ -33,7 +33,8 @@ function Places({ value, onChange, exclude, showAll }) {
 }
 
 export function TransferDialog({ ids, onClose }) {
-  const { pid, toast, fail, afterJob, jobs } = useApp();
+  const { pid, toast, fail, afterJob } = useApp();
+  const { jobs } = useLive();
   const [job, setJob] = useState(null);
   const [to, setTo] = useState([]);
   const [mode, setMode] = useState('copy');

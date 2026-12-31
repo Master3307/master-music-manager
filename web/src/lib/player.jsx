@@ -5,6 +5,7 @@ import { coverUrl, dominantColor, store } from './util.js';
 import { useApp } from './app.jsx';
 
 const PlayerCtx = createContext(null);
+const ClockCtx = createContext({ time: 0, duration: 0, live: null });
 export const EQ_FREQS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 export const EQ_PRESETS = {
   Flat: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -17,7 +18,13 @@ export const EQ_PRESETS = {
   'Late night': [-1, 0, 1, 2, 2, 1, 0, -1, -3, -4],
 };
 const EXTRAS_DEFAULT = { rate: 1, keepPitch: true, loop: null, sleepAt: null, sleepAfterSong: false, trashBin: true, skipIntro: 0, skipOutro: 0, trueShuffle: true, crossfade: 0, eqOn: false, eq: EQ_PRESETS.Flat, leveller: false, mono: false, wheelVolume: true };
+/**
+ * The player: queue, song and buttons. It stays the same object while a song plays, so lists and pages are not drawn again
+ * with every tick. `p.time`, `p.duration` and `p.live` are always current when read in a click; to *show* them, use usePlayerClock().
+ */
 export const usePlayer = () => useContext(PlayerCtx);
+/** { time, duration, live }: draws the component again about four times a second while a song plays. Keep it in small components. */
+export const usePlayerClock = () => useContext(ClockCtx);
 
 /** The key the server streams by: our local id, or the service's id. */
 export const streamKey = (s) => (s.localId && !String(s.id).startsWith('l:') ? `l:${s.localId}` : String(s.id));
@@ -107,7 +114,7 @@ export function PlayerProvider({ children }) {
   // counted as the seconds behind the live edge. Behind = (what we asked for at the start) + (real time since) - (seconds played since).
   const [shift, setShift] = useState({ supported: false, seconds: 0, at: 0 });
   const radioAnchor = useRef({ at: 0, behind: 0 });
-  const ui = useRef({ time: 0, duration: 0 }); // what the bar shows (for a station: the window), for the keyboard
+  const ui = useRef({ time: 0, duration: 0, live: null }); // what the bar shows (for a station: the window)
   useEffect(() => {
     setShift({ supported: false, seconds: 0, at: 0 });
     if (!base?.radio) return;
@@ -615,7 +622,7 @@ export function PlayerProvider({ children }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [toggle, next, prev, seek, time, duration]);
+  }, [toggle, next, prev, seek]);
 
   // The live bar: window = seconds that can be gone back, behind = how far back we are now.
   const isRadio = Boolean(current?.radio);
@@ -636,18 +643,27 @@ export function PlayerProvider({ children }) {
   };
   const uiTime = isRadio ? radioWindow - radioBehind : time;
   const uiDuration = isRadio ? radioWindow : duration;
-  ui.current = { time: uiTime, duration: uiDuration };
+  ui.current = { time: uiTime, duration: uiDuration, live: isRadio ? { supported: shift.supported, behind: radioBehind, window: radioWindow, goLive: () => radioSeekRef.current?.(radioWindow) } : null };
 
   const local = useMemo(
     () => ({
-      audio: audio.current, queue, index, current, playing, time: uiTime, duration: uiDuration,
-      live: isRadio ? { supported: shift.supported, behind: radioBehind, window: radioWindow, goLive: () => radioSeekRef.current?.(radioWindow) } : null, buffering, volume, muted, shuffle, repeat, source, error,
+      audio: audio.current, queue, index, current, playing, buffering,
+      get time() { return ui.current.time; },
+      get duration() { return ui.current.duration; },
+      get live() { return ui.current.live; },
+      volume, muted, shuffle, repeat, source, error,
       play, pause, toggle, seek, next: () => next(), prev, playList, restore, addToQueue, removeAt, move, clear, jump,
       setVolume: setVolumeState, setSink: (id) => audio.current?.setSinkId?.(id), setMuted, setShuffle, setRepeat, ensureAnalyser, analyser,
       extras, setExtras, trash, setTrash, bookmarks, setBookmarks, skipIn, cancelSkip: () => { setSkipIn(null); setError('Stopped skipping. Press next to move on.'); },
     }),
-    [queue, index, current, playing, uiTime, uiDuration, isRadio, shift.supported, radioBehind, radioWindow, buffering, volume, muted, shuffle, repeat, source, error, play, pause, toggle, seek, next, prev, playList, restore, addToQueue, removeAt, move, clear, jump, ensureAnalyser, extras, setExtras, trash, bookmarks, skipIn],
+    [queue, index, current, playing, buffering, volume, muted, shuffle, repeat, source, error, play, pause, toggle, seek, next, prev, playList, restore, addToQueue, removeAt, move, clear, jump, ensureAnalyser, extras, setExtras, trash, bookmarks, skipIn],
   );
   const value = usePlayerSync(local); // when another window of the account is playing, this player shows and controls that one
-  return <PlayerCtx.Provider value={value}>{children}</PlayerCtx.Provider>;
+  const { time: at, duration: length, live } = value;
+  const clock = useMemo(() => ({ time: at, duration: length, live }), [at, length, live]);
+  return (
+    <PlayerCtx.Provider value={value}>
+      <ClockCtx.Provider value={clock}>{children}</ClockCtx.Provider>
+    </PlayerCtx.Provider>
+  );
 }

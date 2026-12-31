@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Minimize2, Maximize, Settings2, ListMusic, Mic2, AudioLines, X } from 'lucide-react';
-import { usePlayer } from '../lib/player.jsx';
+import { usePlayer, usePlayerClock } from '../lib/player.jsx';
 import { usePlayerUi, setPlayerUi, DEFAULT as PLAYER_DEFAULT } from '../lib/playerUi.js';
 import { coverUrl, cx } from '../lib/util.js';
 import { CanvasCover, Segmented, Toggle } from './ui.jsx';
-import { Transport, UpNext, Visualizer, useLyrics } from './Deck.jsx';
+import { Transport, UpNext, Visualizer, useLyrics, centre } from './Deck.jsx';
 import { ControlRow } from './PlayerControls.jsx';
+import { useSmall } from '../lib/useMedia.js';
 import { useBackToClose, swipeDownToClose } from '../lib/useBack.js';
 
 const SIZES = { s: 'clamp(18px, 2.2vw, 28px)', m: 'clamp(22px, 3vw, 40px)', l: 'clamp(28px, 4vw, 54px)', xl: 'clamp(34px, 5.2vw, 72px)' };
@@ -15,7 +16,8 @@ const SIZES = { s: 'clamp(18px, 2.2vw, 28px)', m: 'clamp(22px, 3vw, 40px)', l: '
 function FpLyrics({ lyr, p, f, scrollRef, near }) {
   const lines = lyr?.lines || [];
   const synced = Boolean(lyr?.synced);
-  const ms = p.time * 1000 + (lyr?.offset || 0);
+  const { time, duration } = usePlayerClock();
+  const ms = time * 1000 + (lyr?.offset || 0);
   const nowIdx = synced ? lines.findLastIndex((l) => (l.start ?? 0) <= ms) : -1;
   const manualUntil = useRef(0); // after the person scrolls by hand, the lyrics stop following for a while
   const [scrolling, setScrolling] = useState(false);
@@ -26,19 +28,19 @@ function FpLyrics({ lyr, p, f, scrollRef, near }) {
   useEffect(() => {
     if (!synced || Date.now() < manualUntil.current) return;
     const el = scrollRef.current?.querySelector('p.now');
-    if (el) { programmatic.current = true; el.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => { programmatic.current = false; }, 900); }
+    if (el) { programmatic.current = true; centre(el); setTimeout(() => { programmatic.current = false; }, 900); }
   }, [nowIdx, synced]);
   // Lyrics without times: scroll by how far the song has come (a reading speed), unless the person is reading on their own.
   useEffect(() => {
     const el = scrollRef.current;
     if (synced || !f.autoScroll || !el || Date.now() < manualUntil.current) return;
-    const d = p.duration || p.current?.duration || 0;
+    const d = duration || p.current?.duration || 0;
     if (!d) return;
-    const target = (p.time / d) * Math.max(0, el.scrollHeight - el.clientHeight);
+    const target = (time / d) * Math.max(0, el.scrollHeight - el.clientHeight);
     programmatic.current = true;
     el.scrollTo({ top: target, behavior: 'smooth' });
     setTimeout(() => { programmatic.current = false; }, 400);
-  }, [Math.floor(p.time / 2), synced]);
+  }, [Math.floor(time / 2), synced]);
   return (
     <div ref={scrollRef} className={cx('fp-scroll', (near || scrolling) && 'show')} onWheel={mark} onTouchMove={mark} onPointerDown={mark} tabIndex={0} aria-label="Lyrics">
       <div className={cx('fp-lyrics', synced ? 'synced' : 'plain')} style={{ '--fp-lyr': SIZES[f.lyricsSize], textAlign: f.lyricsAlign }}>
@@ -50,6 +52,16 @@ function FpLyrics({ lyr, p, f, scrollRef, near }) {
       </div>
     </div>
   );
+}
+
+/** What comes next, for the last 20 seconds of a song. */
+function NextUp() {
+  const p = usePlayer();
+  const { time, duration } = usePlayerClock();
+  const left = (duration || p.current?.duration || 0) - time;
+  const next = p.queue[p.index + 1];
+  if (!next || left <= 0 || left >= 20) return null;
+  return <div className="fp-next"><small>Next</small><b className="ellipsis">{next.title}</b><span className="ellipsis">{next.artist}</span></div>;
 }
 
 /** Everything about the full-screen player that can be changed. */
@@ -103,7 +115,7 @@ export function FullPlayer({ onClose }) {
   const wokeTimer = useRef(null);
   const cursorTimer = useRef(null);
   const dimTimer = useRef(null);
-  const phone = typeof matchMedia !== 'undefined' && matchMedia('(max-width: 820px)').matches;
+  const phone = useSmall();
   useBackToClose(phone, onClose);
 
   const wake = () => {
@@ -165,8 +177,6 @@ export function FullPlayer({ onClose }) {
     return undefined;
   }, [cur?.uid, Boolean(lyr), lyr?.lines?.length]);
 
-  const upNext = useMemo(() => p.queue[p.index + 1] || null, [p.queue, p.index]);
-  const left = (p.duration || cur?.duration || 0) - p.time;
   if (!cur) return null;
   const showControls = near.bottom || woke || f.hideAfter === 0 || options;
   const showTop = near.top || woke || f.hideAfter === 0 || options;
@@ -206,7 +216,7 @@ export function FullPlayer({ onClose }) {
         {hasLyrics && layout !== 'cover' && <FpLyrics lyr={lyr} p={p} f={f} scrollRef={scrollRef} near={near.bar} />}
       </div>
 
-      {f.nextUp && upNext && left > 0 && left < 20 && <div className="fp-next"><small>Next</small><b className="ellipsis">{upNext.title}</b><span className="ellipsis">{upNext.artist}</span></div>}
+      {f.nextUp && <NextUp />}
       <aside className={cx('fp-queue', queueOpen && 'open')} aria-label="Queue" aria-hidden={!queueOpen}><UpNext /></aside>
 
       <div className={cx('fp-controls', showControls && 'show')}>

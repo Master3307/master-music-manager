@@ -22,7 +22,6 @@ import {
   LogOut,
   User,
   KeyRound,
-  PanelRight,
   Sun,
   Moon,
   Monitor,
@@ -30,7 +29,7 @@ import {
   Plus,
   Smartphone,
 } from 'lucide-react';
-import { useApp } from '../lib/app.jsx';
+import { useApp, useLive } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { post, get } from '../lib/api.js';
 import { cx, ago, store, isEnter } from '../lib/util.js';
@@ -51,11 +50,12 @@ export const SECTIONS = [
   { id: 'share', label: 'Share', icon: Share2, to: '/shares', match: /^\/shares/, tabs: () => [] },
 ];
 
-export function Rail({ inboxCount }) {
-  const { pathname } = useLocation();
+/** The sections this person can see, each with its pages (`items`: [address, name], or '|' for a divider). */
+export function useSections() {
   const { settings, can, caps, has } = useApp();
   const simple = settings?.appearance?.simple;
   const { hide } = useLayout();
+  const c = { ...caps, tools: can('manage') && !simple && !hide.includes('library'), nodes: store.get('hasNodes', false) };
   const show = (s) => {
     if (hide.includes(s.id)) return false;
     if (s.id === 'share' && !has('shares')) return false;
@@ -64,9 +64,16 @@ export function Rail({ inboxCount }) {
     if (s.id === 'share') return can('share') && !simple;
     return true;
   };
+  // Hiding the library tools leaves the listening pages.
+  return SECTIONS.filter((s) => s.id === 'library' || show(s)).map((s) => ({ ...s, shown: show(s), items: (s.id === 'share' ? [['/shares', 'Shares']] : s.tabs(c)).filter((t) => t && (t === '|' || !hide.includes(t[0]))) }));
+}
+
+/** Phones: the bar along the bottom. */
+export function Rail({ inboxCount }) {
+  const { pathname } = useLocation();
   return (
     <nav className="rail" aria-label="Sections">
-      {SECTIONS.filter(show).map((s) => (
+      {useSections().filter((s) => s.shown).map((s) => (
         <NavLink key={s.id} to={s.to} className={() => cx(s.match.test(pathname) && 'active')} end={s.to === '/'}>
           <s.icon />
           <span>{s.label}</span>
@@ -77,9 +84,10 @@ export function Rail({ inboxCount }) {
   );
 }
 
+/** Phones: the pages of the open section, as a row of tabs. */
 export function SubNav() {
   const { pathname } = useLocation();
-  const { caps, profiles, settings, can } = useApp();
+  const { caps, settings, can } = useApp();
   // On a phone the tab row scrolls: keep the open tab in view.
   useEffect(() => {
     document.querySelector('.subnav a.active')?.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -87,9 +95,8 @@ export function SubNav() {
   const { hide } = useLayout();
   const sec = SECTIONS.find((s) => s.match.test(pathname));
   if (!sec) return null;
-  const nodes = false; // filled by /everywhere when instances exist
   const tools = can('manage') && !settings?.appearance?.simple && !hide.includes('library');
-  const tabs = sec.tabs({ ...caps, tools, nodes: nodes || store.get('hasNodes', false) }).filter((t) => t && (t === '|' || !hide.includes(t[0])));
+  const tabs = sec.tabs({ ...caps, tools, nodes: store.get('hasNodes', false) }).filter((t) => t && (t === '|' || !hide.includes(t[0])));
   if (tabs.length < 2) return null;
   return (
     <div className="subnav">
@@ -98,7 +105,6 @@ export function SubNav() {
           {t[1]}
         </NavLink>
       ))}
-      {profiles.length > 1 && <span className="faint" style={{ marginLeft: 'auto', fontSize: 12.5 }} />}
     </div>
   );
 }
@@ -189,7 +195,7 @@ export function Omnibar() {
         onBlur={() => setTimeout(() => setOpen(false), 120)}
         onKeyDown={onKey}
         onChange={(e) => { setOpen(true); change(e.target.value); }}
-        placeholder={onLibrary ? 'Filter your songs: words, or artist:nujabes year>2000 …' : 'Search, filter like artist:nujabes, or type > for a command'}
+        placeholder={onLibrary ? 'Filter songs' : 'Search'}
         aria-label="Search or command"
         spellCheck={false}
       />
@@ -201,7 +207,10 @@ export function Omnibar() {
   );
 }
 
-function ProfilePill() {
+/** Where a menu under (or, near the bottom of the screen, above) this button goes. */
+const under = (e) => { const r = e.currentTarget.getBoundingClientRect(); return { x: r.right, y: r.bottom + 6, top: r.top - 6 }; };
+
+export function ProfilePill() {
   const { profiles, profile, setPid, isAdmin, me } = useApp();
   const demo = Boolean(me?.demo);
   const [m, setM] = useState(null);
@@ -211,7 +220,7 @@ function ProfilePill() {
   const dot = !profile.features?.service ? <HardDrive size={15} className="faint" /> : st?.online ? <span className="dot ok" /> : st ? <span className="dot off" /> : <span className="dot" />;
   return (
     <>
-      <button className="profile-pill" onClick={(e) => setM({ x: e.currentTarget.getBoundingClientRect().right, y: e.currentTarget.getBoundingClientRect().bottom + 6 })} title={st?.online === false ? `${profile.name} can't be reached: ${st.error}` : profile.name}>
+      <button className="profile-pill" onClick={(e) => setM(under(e))} title={st?.online === false ? `${profile.name} can't be reached: ${st.error}` : profile.name}>
         {dot}
         <span className="ellipsis">{profile.name}</span>
         <ChevronDown size={15} className="faint" />
@@ -241,9 +250,11 @@ function ProfilePill() {
   );
 }
 
-function JobsButton() {
-  const { jobs, tasks, clearActivity, fail } = useApp();
+export function JobsButton() {
+  const { clearActivity, fail } = useApp();
+  const { jobs, tasks } = useLive();
   const [open, setOpen] = useState(false);
+  const button = useRef(null);
   const list = useMemo(() => [...Object.values(jobs), ...tasks].sort((a, b) => b.created_at - a.created_at), [jobs, tasks]);
   const running = list.filter((j) => ['queued', 'running'].includes(j.status));
   const recentFail = list.find((j) => j.status === 'failed' && Date.now() - j.finished_at < 60_000);
@@ -267,12 +278,12 @@ function JobsButton() {
           </button>
         </>
       )}
-      <button className={cx('btn icon ghost activity-btn', running.length && 'on')} onClick={() => setOpen((o) => !o)} aria-label={running.length ? `Activity: ${running.length} running` : 'Activity'} title="Activity">
+      <button ref={button} className={cx('btn icon ghost activity-btn', running.length && 'on')} onClick={() => setOpen((o) => !o)} aria-label={running.length ? `Activity: ${running.length} running` : 'Activity'} title="Activity">
         {running.length ? <Loader2 className="spin" style={{ animation: 'spin 1s linear infinite' }} /> : recentFail ? <CircleAlert style={{ color: 'var(--danger)' }} /> : <Activity />}
         {running.length > 0 && <span className="activity-count">{running.length}</span>}
       </button>
-      {open && (
-        <div className="jobs-tray" role="dialog" aria-label="Activity">
+      {open && createPortal(
+        <div className="jobs-tray" role="dialog" aria-label="Activity" style={trayAt(button.current)}>
           <div className="row" style={{ padding: '6px 8px 8px' }}>
             <b className="grow">Activity</b>
             {list.some((j) => !['queued', 'running'].includes(j.status)) && <button className="btn small ghost" onClick={() => clearActivity().catch(fail)}>Clear</button>}
@@ -287,10 +298,18 @@ function JobsButton() {
           {list.slice(0, 30).map((j) => (
             <JobRow key={j.id} job={j} onDismiss={['queued', 'running'].includes(j.status) ? undefined : () => clearActivity(j).catch(fail)} />
           ))}
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );
+}
+
+/** The activity list opens next to its button: below it at the top of the screen (phones), above it at the bottom of the sidebar. */
+function trayAt(el) {
+  const r = el?.getBoundingClientRect();
+  if (!r || r.top < innerHeight / 2) return undefined;
+  return { top: 'auto', right: 'auto', left: Math.max(12, Math.min(r.left - 120, innerWidth - 392)), bottom: innerHeight - r.top + 10 };
 }
 
 export function JobRow({ job: j, onDismiss }) {
@@ -316,7 +335,7 @@ export function JobRow({ job: j, onDismiss }) {
   );
 }
 
-function UserButton() {
+export function UserButton() {
   const { me, settings, saveSetting, isAdmin, listenOnly } = useApp();
   const [m, setM] = useState(null);
   const nav = useNavigate();
@@ -327,7 +346,7 @@ function UserButton() {
   const name = me?.user?.displayName || 'Guest';
   return (
     <>
-      <button className="avatar" onClick={(e) => setM({ x: e.currentTarget.getBoundingClientRect().right, y: e.currentTarget.getBoundingClientRect().bottom + 6 })} aria-label="Account">
+      <button className="avatar" onClick={(e) => setM(under(e))} aria-label="Account">
         {me?.user?.avatar ? <img src={me.user.avatar} alt="" /> : name[0]?.toUpperCase()}
       </button>
       {m && (
@@ -379,8 +398,9 @@ function UserButton() {
   );
 }
 
-export function Topbar({ deckOpen, toggleDeck }) {
-  const { update, me } = useApp();
+/** Phones: the bar along the top. */
+export function Topbar() {
+  const { me } = useApp();
   return (
     <header className="topbar">
       <Link to="/" className="brand" aria-label="Home">
@@ -392,16 +412,8 @@ export function Topbar({ deckOpen, toggleDeck }) {
       </Link>
       <Omnibar />
       <div className="top-right">
-        {update?.update && (
-          <Link className="btn small hide-sm" to="/settings/system" title={`Version ${update.latest.version} is out`}>
-            Update ready
-          </Link>
-        )}
         <ProfilePill />
         <JobsButton />
-        <button className={cx('btn icon ghost hide-sm', deckOpen && 'on')} onClick={toggleDeck} aria-label={deckOpen ? 'Close the sidebar' : 'Open the sidebar: queue, lyrics, bookmarks'} title={deckOpen ? 'Close the sidebar (P)' : 'Open the sidebar: queue, lyrics, bookmarks (P)'}>
-          <PanelRight />
-        </button>
         <UserButton />
       </div>
     </header>
@@ -409,7 +421,7 @@ export function Topbar({ deckOpen, toggleDeck }) {
 }
 
 export function Toasts() {
-  const { toasts } = useApp();
+  const { toasts } = useLive();
   // On <body>, like dialogs: inside the app they'd sit under any open dialog.
   return createPortal(
     <div className="toasts" aria-live="polite">
@@ -430,7 +442,7 @@ export function Toasts() {
 }
 
 export function useInboxCount() {
-  const { jobs } = useApp();
+  const { jobs } = useLive();
   const [n, setN] = useState(0);
   const finished = Object.values(jobs).filter((j) => j.status === 'done').length;
   useEffect(() => {

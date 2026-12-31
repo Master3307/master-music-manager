@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Copy, Play, Check, Merge, ScanSearch, CircleAlert, Pause } from 'lucide-react';
-import { useApp, useLoad } from '../lib/app.jsx';
+import { useApp, useLoad, useLive } from '../lib/app.jsx';
 import { usePlayer } from '../lib/player.jsx';
 import { get, post } from '../lib/api.js';
 import { fmtTime, fmtSize, plural, cx } from '../lib/util.js';
 import { Empty, Notice, Toggle, Segmented, useConfirm, Progress, Loading } from '../components/ui.jsx';
 
 export default function Duplicates() {
-  const { pid, fail, toast, afterJob, settings, jobs } = useApp();
+  const { pid, fail, toast, afterJob, settings } = useApp();
+  const { jobs } = useLive();
   const p = usePlayer();
   const confirm = useConfirm();
   const [likely, setLikely] = useState(true);
