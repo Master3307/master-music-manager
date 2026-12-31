@@ -21,7 +21,7 @@ export function ErrorPage({ code = 404, title, message, error, compact, onRetry 
   const details = error ? [error.status && `Status ${error.status}`, error.message, error.stack].filter(Boolean).join('\n') : '';
   const canGoBack = window.history.length > 1;
   return (
-    <div className={cx('err', info.tone, compact && 'compact')} role="alert">
+    <div className={cx('err', compact && 'compact')} role="alert">
       <div className="err-in">
         <div dangerouslySetInnerHTML={{ __html: SCENE }} />
         <div className={cx('err-code', shown.length > 3 && 'word')} aria-label={`Error ${code}`}>
